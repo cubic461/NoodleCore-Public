@@ -1,0 +1,85 @@
+; NIR Example: Simple Functions
+; Basic arithmetic and function definitions
+
+; Simple addition function
+define @add(i32 %a, i32 %b) -> i32 {
+entry:
+  %result = add %a, %b
+  ret %result
+}
+
+; Simple subtraction function
+define @sub(i32 %a, i32 %b) -> i32 {
+entry:
+  %result = sub %a, %b
+  ret %result
+}
+
+; Multiply and add (fused operation)
+define @mad(f32 %a, f32 %b, f32 %c) -> f32 {
+entry:
+  %product = mul %a, %b
+  %result = add %product, %c
+  ret %result
+}
+
+; Function with local variables
+define @compute(i32 %x, i32 %y) -> i32 {
+entry:
+  %sum = add %x, %y
+  %doubled = mul %sum, 2
+  ret %doubled
+}
+
+; Recursive factorial
+define @factorial(i32 %n) -> i32 {
+entry:
+  %cond = icmp.eq %n, 0
+  br.cond %cond, base_case, recurse
+
+base_case:
+  ret 1
+
+recurse:
+  %n_minus_1 = sub %n, 1
+  %sub_result = call @factorial(%n_minus_1)
+  %result = mul %n, %sub_result
+  ret %result
+}
+
+; Fibonacci using local allocation
+define @fibonacci(i32 %n) -> i32 {
+entry:
+  %cond = icmp.lt %n, 2
+  br.cond %cond, early_return, compute_fib
+
+early_return:
+  ret %n
+
+compute_fib:
+  %i = alloc i32
+  store %i, 2
+  %prev = alloc i32
+  store %prev, 0
+  %curr = alloc i32
+  store %curr, 1
+
+loop:
+  %i_val = load %i
+  %loop_cond = icmp.le %i_val, %n
+  br.cond %loop_cond, loop_body, loop_exit
+
+loop_body:
+  %prev_val = load %prev
+  %curr_val = load %curr
+  %next = add %prev_val, %curr_val
+  store %prev, %curr_val
+  store %curr, %next
+  %i_inc = add %i_val, 1
+  store %i, %i_inc
+  br loop
+
+loop_exit:
+  %result = load %curr
+  ret %result
+}

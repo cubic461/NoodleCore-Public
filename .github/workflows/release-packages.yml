@@ -1,0 +1,93 @@
+name: release-packages
+
+# intern: cross-platform installers via GitHub Actions-matrix.
+# Tag-only: bouwt .deb/.rpm/.pkg/.zip bij elke tag v* en hangt ze aan de
+# GitHub-release van die tag. workflow_dispatch = proefrun zonder release.
+# Pushes naar main raken dit niet (zelfde minuten-discipline als ci.yml).
+#
+# SIGNING/NOTARIZATION: nog niet geconfigureerd (geen certs aanwezig).
+# Unsigned packages zijn lokaal testbaar; signing = Michael-cert-besluit
+# (intern). Windows-zip heeft geen signing nodig om te werken (SmartScreen
+# waarschuwt alleen); macOS .pkg vereist Developer ID voor Gatekeeper.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build payload
+        shell: bash
+        run: |
+          sh packaging/common/build-payload.sh . dist/payload
+          echo "VERSION=$(cat dist/payload/VERSION.txt)" >> "$GITHUB_ENV"
+
+      - name: Build .deb (ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq rpm
+          sh packaging/deb/build-deb.sh dist/payload "$VERSION" dist
+          sh packaging/rpm/build-rpm.sh dist/payload "$VERSION" dist
+          ls -la dist/*.deb dist/*.rpm
+
+      - name: Build .pkg (macos)
+        if: runner.os == 'macOS'
+        run: |
+          sh packaging/macos/build-pkg.sh dist/payload "$VERSION" dist
+          ls -la dist/*.pkg
+
+      - name: Build Windows-zip
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          sh packaging/windows/build-windows-zip.sh dist/payload "$VERSION" dist
+          ls -la dist/*.zip
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.os }}
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.pkg
+            dist/*.zip
+          if-no-files-found: error
+
+  release:
+    # alleen bij echte tag-pushes: artifacts aan de release hangen
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Attach packages to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/*.deb
+            artifacts/*.rpm
+            artifacts/*.pkg
+            artifacts/*.zip

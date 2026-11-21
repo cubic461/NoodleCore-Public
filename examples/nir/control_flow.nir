@@ -1,0 +1,237 @@
+; NIR Example: Control Flow
+; Branches, loops, and conditional execution
+
+; Absolute value using conditional branch
+define @abs(i32 %x) -> i32 {
+entry:
+  %cond = icmp.gt %x, 0
+  br.cond %cond, positive, negative
+
+positive:
+  ret %x
+
+negative:
+  %neg = sub 0, %x
+  ret %neg
+}
+
+; Maximum of two values
+define @max(i32 %a, i32 %b) -> i32 {
+entry:
+  %cond = icmp.gt %a, %b
+  br.cond %cond, return_a, return_b
+
+return_a:
+  ret %a
+
+return_b:
+  ret %b
+}
+
+; Minimum of two values
+define @min(i32 %a, i32 %b) -> i32 {
+entry:
+  %cond = icmp.lt %a, %b
+  br.cond %cond, return_a, return_b
+
+return_a:
+  ret %a
+
+return_b:
+  ret %b
+}
+
+; Clamp value between bounds
+define @clamp(i32 %value, i32 %low, i32 %high) -> i32 {
+entry:
+  %below_low = icmp.lt %value, %low
+  br.cond %below_low, return_low, check_high
+
+check_high:
+  %above_high = icmp.gt %value, %high
+  br.cond %above_high, return_high, return_value
+
+return_low:
+  ret %low
+
+return_high:
+  ret %high
+
+return_value:
+  ret %value
+}
+
+; Sign function (-1, 0, or 1)
+define @sign(i32 %x) -> i32 {
+entry:
+  %is_zero = icmp.eq %x, 0
+  br.cond %is_zero, return_zero, check_positive
+
+check_positive:
+  %is_positive = icmp.gt %x, 0
+  br.cond %is_positive, return_positive, return_negative
+
+return_zero:
+  ret 0
+
+return_positive:
+  ret 1
+
+return_negative:
+  ret -1
+}
+
+; Count up loop
+define @sum_to_n(i32 %n) -> i32 {
+entry:
+  %sum = alloc i32
+  store %sum, 0
+  %i = alloc i32
+  store %i, 1
+  br loop
+
+loop:
+  %i_val = load %i
+  %cond = icmp.le %i_val, %n
+  br.cond %cond, loop_body, loop_exit
+
+loop_body:
+  %sum_val = load %sum
+  %new_sum = add %sum_val, %i_val
+  store %sum, %new_sum
+  %i_next = add %i_val, 1
+  store %i, %i_next
+  br loop
+
+loop_exit:
+  %result = load %sum
+  ret %result
+}
+
+; Nested conditionals - classify number
+define @classify(i32 %x) -> i32 {
+entry:
+  %is_neg = icmp.lt %x, 0
+  br.cond %is_neg, negative_branch, check_positive
+
+negative_branch:
+  %is_even_neg = call @is_even(%x)
+  br.cond %is_even_neg, neg_even, neg_odd
+
+neg_even:
+  ret 1
+
+neg_odd:
+  ret 2
+
+check_positive:
+  %is_zero = icmp.eq %x, 0
+  br.cond %is_zero, zero_case, positive_branch
+
+zero_case:
+  ret 0
+
+positive_branch:
+  %is_even_pos = call @is_even(%x)
+  br.cond %is_even_pos, pos_even, pos_odd
+
+pos_even:
+  ret 3
+
+pos_odd:
+  ret 4
+}
+
+; Helper: check if even
+define @is_even(i32 %x) -> bool {
+entry:
+  %two = const 2
+  %rem = mod %x, %two
+  %result = icmp.eq %rem, 0
+  ret %result
+}
+
+; While loop with break
+define @find_first_divisor(i32 %n, i32 %start) -> i32 {
+entry:
+  %i = alloc i32
+  store %i, %start
+  br loop
+
+loop:
+  %i_val = load %i
+  %squared = mul %i_val, %i_val
+  %too_big = icmp.gt %squared, %n
+  br.cond %too_big, not_found, check_divisor
+
+check_divisor:
+  %rem = mod %n, %i_val
+  %divides = icmp.eq %rem, 0
+  br.cond %divides, found, continue_loop
+
+continue_loop:
+  %i_next = add %i_val, 1
+  store %i, %i_next
+  br loop
+
+found:
+  ret %i_val
+
+not_found:
+  ret -1
+}
+
+; Switch-like using chained conditionals
+define @weekday_name(i32 %day) -> string {
+entry:
+  %is_mon = icmp.eq %day, 1
+  br.cond %is_mon, return_mon, check_tue
+
+check_tue:
+  %is_tue = icmp.eq %day, 2
+  br.cond %is_tue, return_tue, check_wed
+
+check_wed:
+  %is_wed = icmp.eq %day, 3
+  br.cond %is_wed, return_wed, check_thu
+
+check_thu:
+  %is_thu = icmp.eq %day, 4
+  br.cond %is_thu, return_thu, check_fri
+
+check_fri:
+  %is_fri = icmp.eq %day, 5
+  br.cond %is_fri, return_fri, check_sat
+
+check_sat:
+  %is_sat = icmp.eq %day, 6
+  br.cond %is_sat, return_sat, check_sun
+
+check_sun:
+  %is_sun = icmp.eq %day, 7
+  br.cond %is_sun, return_sun, return_invalid
+
+return_mon:
+  ret "Monday"
+
+return_tue:
+  ret "Tuesday"
+
+return_wed:
+  ret "Wednesday"
+
+return_thu:
+  ret "Thursday"
+
+return_fri:
+  ret "Friday"
+
+return_sat:
+  ret "Saturday"
+
+return_sun:
+  ret "Sunday"
+
+return_invalid:
+  ret "Invalid"
+}

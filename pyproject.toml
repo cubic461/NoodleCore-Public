@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "noodle-lang"
+version = "1.1.0"
+description = "NoodleCore — Easy as Python, fast as C. A programming language that compiles to native C."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+license = {text = "PolyForm Noncommercial License 1.0.0"}
+authors = [
+    {name = "Michael van Erp", email = "michael@noodlecore.io"}
+]
+keywords = ["compiler", "programming-language", "c", "native", "systems-programming"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: Other/Proprietary License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Compilers",
+]
+
+[project.urls]
+Homepage = "https://github.com/cubic461/NoodleCore-Public"
+Documentation = "https://github.com/cubic461/NoodleCore-Public/tree/main/docs"
+Repository = "https://github.com/cubic461/NoodleCore-Public"
+
+[project.scripts]
+noodle = "noodlecore.public_runner:main"
+noodlec = "noodle_lang.compiler:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+# intern: the wheel must ship the non-Python compiler assets, otherwise a
+# non-editable install cannot compile anything: nc_to_c.py inlines
+# nc_runtime_builtins.h from its own directory, cli.py resolves
+# include "x.nc" against ../stdlib_nc, and build_binary compiles
+# runtime/nc_runtime_min.c into every binary.
+[tool.setuptools.package-data]
+"noodlecore.nir" = ["*.h", "*.c"]
+"noodlecore.runtime" = ["*.c", "*.h", "*.toml"]
+"stdlib_nc" = ["*.nc", "*.c", "*.h"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"

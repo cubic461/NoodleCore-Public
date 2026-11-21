@@ -1,0 +1,451 @@
+; NIR Example: AI Operations
+; Attention mechanisms, normalization, and neural network primitives
+
+; ============================================
+; ATTENTION MECHANISMS
+; ============================================
+
+; Scaled dot-product attention
+; Attention(Q, K, V) = softmax(Q @ K^T / sqrt(d_k)) @ V
+define @scaled_dot_product_attention(
+    tensor<f32, [batch, heads, seq_q, d_k]> %query,
+    tensor<f32, [batch, heads, seq_k, d_k]> %key,
+    tensor<f32, [batch, heads, seq_k, d_v]> %value,
+    tensor<f32, [batch, heads, seq_q, seq_k]> %mask
+) -> tensor<f32, [batch, heads, seq_q, d_v]> {
+entry:
+  %attn_output = attn.scaled_dot %query, %key, %value, %mask
+  ret %attn_output
+}
+
+; Multi-head attention
+define @multi_head_attention(
+    tensor<f32, [batch, seq, embed_dim]> %x,
+    tensor<f32, [embed_dim, embed_dim]> %wq,
+    tensor<f32, [embed_dim, embed_dim]> %wk,
+    tensor<f32, [embed_dim, embed_dim]> %wv,
+    tensor<f32, [embed_dim, embed_dim]> %wo,
+    i32 %num_heads,
+    tensor<f32, [batch, 1, 1, seq]> %mask
+) -> tensor<f32, [batch, seq, embed_dim]> {
+entry:
+  ; Project Q, K, V
+  %q = tensor.matmul %x, %wq
+  %k = tensor.matmul %x, %wk
+  %v = tensor.matmul %x, %wv
+  
+  ; Reshape for multi-head: [batch, seq, embed] -> [batch, heads, seq, head_dim]
+  %head_dim = div %embed_dim, %num_heads
+  %q_heads = tensor.reshape %q, [batch, num_heads, seq, head_dim]
+  %k_heads = tensor.reshape %k, [batch, num_heads, seq, head_dim]
+  %v_heads = tensor.reshape %v, [batch, num_heads, seq, head_dim]
+  
+  ; Compute attention
+  %attn_out = attn.multi_head %q_heads, %k_heads, %v_heads, %num_heads, %mask
+  
+  ; Reshape back and project
+  %concat = tensor.reshape %attn_out, [batch, seq, embed_dim]
+  %output = tensor.matmul %concat, %wo
+  
+  ret %output
+}
+
+; Flash attention (optimized)
+define @flash_attention(
+    tensor<f32, [batch, heads, seq, d]> %q,
+    tensor<f32, [batch, heads, seq, d]> %k,
+    tensor<f32, [batch, heads, seq, d]> %v,
+    tensor<f32, [batch, 1, seq, seq]> %mask
+) -> tensor<f32, [batch, heads, seq, d]> {
+entry:
+  ; Memory-efficient attention implementation
+  %output = attn.flash %q, %k, %v, %mask, dropout=0.0, causal=false
+  ret %output
+}
+
+; Cross-attention (encoder-decoder attention)
+define @cross_attention(
+    tensor<f32, [batch, tgt_seq, embed]> %query,
+    tensor<f32, [batch, src_seq, embed]> %key_value,
+    tensor<f32, [embed, embed]> %wq,
+    tensor<f32, [embed, embed]> %wk,
+    tensor<f32, [embed, embed]> %wv,
+    tensor<f32, [embed, embed]> %wo,
+    i32 %num_heads
+) -> tensor<f32, [batch, tgt_seq, embed]> {
+entry:
+  %q = tensor.matmul %query, %wq
+  %k = tensor.matmul %key_value, %wk
+  %v = tensor.matmul %key_value, %wv
+  
+  %attn_out = attn.cross %q, %k, %v, %num_heads
+  %output = tensor.matmul %attn_out, %wo
+  ret %output
+}
+
+; Self-attention with RoPE (Rotary Position Embedding)
+define @rope_attention(
+    tensor<f32, [batch, heads, seq, head_dim]> %q,
+    tensor<f32, [batch, heads, seq, head_dim]> %k,
+    tensor<f32, [batch, heads, seq, head_dim]> %v,
+    tensor<f32, [seq, head_dim]> %cos,
+    tensor<f32, [seq, head_dim]> %sin
+) -> tensor<f32, [batch, heads, seq, head_dim]> {
+entry:
+  ; Apply rotary embeddings
+  %q_rope = rope.apply %q, %cos, %sin
+  %k_rope = rope.apply %k, %cos, %sin
+  
+  ; Standard attention
+  %output = attn.scaled_dot %q_rope, %k_rope, %v, mask=null
+  ret %output
+}
+
+; ============================================
+; NORMALIZATION
+; ============================================
+
+; Layer normalization
+define @layer_norm(
+    tensor<f32, [batch, seq, features]> %x,
+    tensor<f32, [features]> %gamma,
+    tensor<f32, [features]> %beta,
+    f32 %eps
+) -> tensor<f32, [batch, seq, features]> {
+entry:
+  %normalized = norm.layer %x, %gamma, %beta, eps=%eps
+  ret %normalized
+}
+
+; Root Mean Square Layer Normalization (RMSNorm)
+define @rms_norm(
+    tensor<f32, [batch, seq, features]> %x,
+    tensor<f32, [features]> %weight,
+    f32 %eps
+) -> tensor<f32, [batch, seq, features]> {
+entry:
+  %normalized = norm.rms %x, %weight, eps=%eps
+  ret %normalized
+}
+
+; Batch normalization (training)
+define @batch_norm_train(
+    tensor<f32, [batch, channels, h, w]> %x,
+    tensor<f32, [channels]> %gamma,
+    tensor<f32, [channels]> %beta,
+    tensor<f32, [channels]> %running_mean,
+    tensor<f32, [channels]> %running_var,
+    f32 %momentum,
+    f32 %eps
+) -> tensor<f32, [batch, channels, h, w]> {
+entry:
+  %normalized = norm.batch %x, %gamma, %beta, %running_mean, %running_var, 
+                         momentum=%momentum, eps=%eps, training=true
+  ret %normalized
+}
+
+; Group normalization
+define @group_norm(
+    tensor<f32, [batch, channels, h, w]> %x,
+    tensor<f32, [channels]> %gamma,
+    tensor<f32, [channels]> %beta,
+    i32 %num_groups,
+    f32 %eps
+) -> tensor<f32, [batch, channels, h, w]> {
+entry:
+  %normalized = norm.group %x, %gamma, %beta, groups=%num_groups, eps=%eps
+  ret %normalized
+}
+
+; Instance normalization
+define @instance_norm(
+    tensor<f32, [batch, channels, h, w]> %x,
+    tensor<f32, [channels]> %gamma,
+    tensor<f32, [channels]> %beta,
+    f32 %eps
+) -> tensor<f32, [batch, channels, h, w]> {
+entry:
+  %normalized = norm.instance %x, %gamma, %beta, eps=%eps
+  ret %normalized
+}
+
+; ============================================
+; ACTIVATION FUNCTIONS
+; ============================================
+
+; ReLU activation
+define @relu(tensor<f32, [?, ?]> %x) -> tensor<f32, [?, ?]> {
+entry:
+  %activated = act.relu %x
+  ret %activated
+}
+
+; GELU activation (Gaussian Error Linear Unit)
+define @gelu(tensor<f32, [?, ?]> %x) -> tensor<f32, [?, ?]> {
+entry:
+  %activated = act.gelu %x
+  ret %activated
+}
+
+; SiLU / Swish activation
+define @silu(tensor<f32, [?, ?]> %x) -> tensor<f32, [?, ?]> {
+entry:
+  %activated = act.silu %x
+  ret %activated
+}
+
+; GLU (Gated Linear Unit)
+define @glu(tensor<f32, [batch, seq, 2*features]> %x) -> tensor<f32, [batch, seq, features]> {
+entry:
+  %activated = act.glu %x, dim=-1
+  ret %activated
+}
+
+; Softmax
+define @softmax(tensor<f32, [batch, seq, vocab]> %logits) -> tensor<f32, [batch, seq, vocab]> {
+entry:
+  %probs = act.softmax %logits, dim=-1
+  ret %probs
+}
+
+; Log softmax (for numerical stability)
+define @log_softmax(tensor<f32, [batch, vocab]> %logits) -> tensor<f32, [batch, vocab]> {
+entry:
+  %log_probs = act.log_softmax %logits, dim=-1
+  ret %log_probs
+}
+
+; Sigmoid
+define @sigmoid(tensor<f32, [?, ?]> %x) -> tensor<f32, [?, ?]> {
+entry:
+  %activated = act.sigmoid %x
+  ret %activated
+}
+
+; Tanh
+define @tanh(tensor<f32, [?, ?]> %x) -> tensor<f32, [?, ?]> {
+entry:
+  %activated = act.tanh %x
+  ret %activated
+}
+
+; ============================================
+; FEED-FORWARD NETWORKS
+; ============================================
+
+; Standard MLP (used in transformers)
+define @mlp_block(
+    tensor<f32, [batch, seq, d_model]> %x,
+    tensor<f32, [d_model, d_ff]> %w1,
+    tensor<f32, [d_ff]> %b1,
+    tensor<f32, [d_ff, d_model]> %w2,
+    tensor<f32, [d_model]> %b2,
+    f32 %dropout_prob
+) -> tensor<f32, [batch, seq, d_model]> {
+entry:
+  ; First linear + activation
+  %h1 = tensor.matmul %x, %w1
+  %h1_bias = tensor.add_bias %h1, %b1
+  %activated = act.gelu %h1_bias
+  
+  ; Dropout (training mode)
+  %h1_drop = tensor.dropout %activated, %dropout_prob, training=true
+  
+  ; Second linear
+  %h2 = tensor.matmul %h1_drop, %w2
+  %output = tensor.add_bias %h2, %b2
+  
+  ret %output
+}
+
+; SwiGLU MLP (used in LLaMA, etc.)
+define @swiglu_mlp(
+    tensor<f32, [batch, seq, d_model]> %x,
+    tensor<f32, [d_model, d_ff]> %w_gate,
+    tensor<f32, [d_model, d_ff]> %w_up,
+    tensor<f32, [d_ff, d_model]> %w_down
+) -> tensor<f32, [batch, seq, d_model]> {
+entry:
+  %gate = tensor.matmul %x, %w_gate
+  %gate_act = act.silu %gate
+  
+  %up = tensor.matmul %x, %w_up
+  
+  %gated = tensor.mul %gate_act, %up
+  
+  %output = tensor.matmul %gated, %w_down
+  ret %output
+}
+
+; ============================================
+; EMBEDDING & POSITIONAL ENCODING
+; ============================================
+
+; Token embedding lookup
+define @token_embedding(
+    tensor<i32, [batch, seq]> %token_ids,
+    tensor<f32, [vocab, d_model]> %embedding_table
+) -> tensor<f32, [batch, seq, d_model]> {
+entry:
+  %embeddings = tensor.embedding %token_ids, %embedding_table
+  ret %embeddings
+}
+
+; Positional encoding (sinusoidal)
+define @positional_encoding(
+    i32 %max_seq,
+    i32 %d_model
+) -> tensor<f32, [max_seq, d_model]> {
+entry:
+  %pe = pos.sinusoidal %max_seq, %d_model
+  ret %pe
+}
+
+; Learned position embeddings
+define @learned_position_embedding(
+    tensor<i32, [batch, seq]> %positions,
+    tensor<f32, [max_seq, d_model]> %pos_embedding
+) -> tensor<f32, [batch, seq, d_model]> {
+entry:
+  %pe = tensor.embedding %positions, %pos_embedding
+  ret %pe
+}
+
+; ============================================
+; TRANSFORMER BLOCKS
+; ============================================
+
+; Pre-norm transformer block
+define @transformer_block_pre_norm(
+    tensor<f32, [batch, seq, d_model]> %x,
+    tensor<f32, [d_model]> %ln1_gamma,
+    tensor<f32, [d_model]> %ln1_beta,
+    tensor<f32, [d_model, d_model]> %wq,
+    tensor<f32, [d_model, d_model]> %wk,
+    tensor<f32, [d_model, d_model]> %wv,
+    tensor<f32, [d_model, d_model]> %wo,
+    tensor<f32, [d_model]> %ln2_gamma,
+    tensor<f32, [d_model]> %ln2_beta,
+    tensor<f32, [d_model, d_ff]> %w1,
+    tensor<f32, [d_ff]> %b1,
+    tensor<f32, [d_ff, d_model]> %w2,
+    tensor<f32, [d_model]> %b2,
+    i32 %num_heads,
+    tensor<f32, [batch, 1, 1, seq]> %mask
+) -> tensor<f32, [batch, seq, d_model]> {
+entry:
+  ; Pre-norm self-attention
+  %normed1 = norm.layer %x, %ln1_gamma, %ln1_beta
+  %attn_out = call @multi_head_attention(%normed1, %wq, %wk, %wv, %wo, %num_heads, %mask)
+  %residual1 = tensor.add %x, %attn_out
+  
+  ; Pre-norm MLP
+  %normed2 = norm.layer %residual1, %ln2_gamma, %ln2_beta
+  %mlp_out = call @mlp_block(%normed2, %w1, %b1, %w2, %b2, 0.0)
+  %output = tensor.add %residual1, %mlp_out
+  
+  ret %output
+}
+
+; ============================================
+; LOSS FUNCTIONS
+; ============================================
+
+; Cross-entropy loss
+define @cross_entropy_loss(
+    tensor<f32, [batch, vocab]> %logits,
+    tensor<i32, [batch]> %targets
+) -> tensor<f32, []> {
+entry:
+  %loss = loss.cross_entropy %logits, %targets, reduction="mean"
+  ret %loss
+}
+
+; KL divergence loss
+define @kl_div_loss(
+    tensor<f32, [batch, vocab]> %p,
+    tensor<f32, [batch, vocab]> %q
+) -> tensor<f32, []> {
+entry:
+  %loss = loss.kl_div %p, %q, reduction="batchmean"
+  ret %loss
+}
+
+; Mean squared error
+define @mse_loss(
+    tensor<f32, [?, ?]> %pred,
+    tensor<f32, [?, ?]> %target
+) -> tensor<f32, []> {
+entry:
+  %loss = loss.mse %pred, %target, reduction="mean"
+  ret %loss
+}
+
+; Binary cross-entropy
+define @bce_loss(
+    tensor<f32, [batch, 1]> %pred,
+    tensor<f32, [batch, 1]> %target
+) -> tensor<f32, []> {
+entry:
+  %loss = loss.binary_cross_entropy %pred, %target, reduction="mean"
+  ret %loss
+}
+
+; ============================================
+; CONVOLUTION OPERATIONS (for vision)
+; ============================================
+
+; 2D Convolution
+define @conv2d(
+    tensor<f32, [batch, in_ch, h, w]> %x,
+    tensor<f32, [out_ch, in_ch, kh, kw]> %weight,
+    tensor<f32, [out_ch]> %bias,
+    i32 %stride,
+    i32 %padding
+) -> tensor<f32, [batch, out_ch, oh, ow]> {
+entry:
+  %conv_out = conv2d %x, %weight, %bias, stride=%stride, padding=%padding
+  ret %conv_out
+}
+
+; Convolution with normalization and activation
+define @conv_bn_relu(
+    tensor<f32, [batch, in_ch, h, w]> %x,
+    tensor<f32, [out_ch, in_ch, kh, kw]> %conv_weight,
+    tensor<f32, [out_ch]> %conv_bias,
+    tensor<f32, [out_ch]> %bn_gamma,
+    tensor<f32, [out_ch]> %bn_beta,
+    tensor<f32, [out_ch]> %bn_mean,
+    tensor<f32, [out_ch]> %bn_var
+) -> tensor<f32, [batch, out_ch, oh, ow]> {
+entry:
+  %conv = conv2d %x, %conv_weight, %conv_bias, stride=1, padding=1
+  %bn = norm.batch %conv, %bn_gamma, %bn_beta, %bn_mean, %bn_var, training=false
+  %relu = act.relu %bn
+  ret %relu
+}
+
+; ============================================
+; POOLING OPERATIONS
+; ============================================
+
+; Max pooling 2D
+define @maxpool2d(tensor<f32, [batch, ch, h, w]> %x, i32 %kernel, i32 %stride) -> tensor<f32, [batch, ch, oh, ow]> {
+entry:
+  %pooled = pool.max2d %x, kernel=%kernel, stride=%stride
+  ret %pooled
+}
+
+; Average pooling 2D
+define @avgpool2d(tensor<f32, [batch, ch, h, w]> %x, i32 %kernel, i32 %stride) -> tensor<f32, [batch, ch, oh, ow]> {
+entry:
+  %pooled = pool.avg2d %x, kernel=%kernel, stride=%stride
+  ret %pooled
+}
+
+; Adaptive average pooling
+define @adaptive_avgpool(tensor<f32, [batch, ch, h, w]> %x, i32 %out_h, i32 %out_w) -> tensor<f32, [batch, ch, out_h, out_w]> {
+entry:
+  %pooled = pool.adaptive_avg2d %x, output_size=[%out_h, %out_w]
+  ret %pooled
+}

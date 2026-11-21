@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.dylib
+*.dll
+*.o
+*.a
+.Python
+build/
+dist/
+*.egg-info/
+*.egg
+
+# Virtual environments
+venv/
+ENV/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+*.log
+*.tmp
+
+# === PROPRIETARY — DO NOT COMMIT ===
+src/noodlecore/transpile/
+src/noodlecore/accelerate.py
+src/noodlecore/ai/nbc_*
+src/noodlecore/simd/auto_vectorizer.py
+src/noodlecore/template_engine.py
+metal_inference/

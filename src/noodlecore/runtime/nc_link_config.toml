@@ -1,0 +1,43 @@
+# NC Link Configuration
+# This file describes external libraries that NC programs may link against.
+# The native-build pipeline reads this and adds the appropriate flags.
+# 
+# Format: each library is a block with name, detection, and link flags.
+# A library is only linked if its detect_path exists.
+
+[[libraries]]
+name = "libssh2"
+detect_path = "external/lib/libssh2.dylib"
+include_flags = ["-Iexternal/include"]
+link_flags = ["-Lexternal/lib", "-lssh2", "-lssl", "-lcrypto"]
+rpath = "external/lib"
+
+[[libraries]]
+name = "libzip"
+detect_path = "/usr/local/opt/libzip/lib/libzip.dylib"
+include_flags = ["-I/usr/local/opt/libzip/include"]
+link_flags = ["-L/usr/local/opt/libzip/lib", "-lzip", "-lz"]
+rpath = "/usr/local/opt/libzip/lib"
+
+[[libraries]]
+name = "openssl"
+detect_path = "/usr/local/opt/openssl/lib/libcrypto.dylib"
+include_flags = ["-I/usr/local/opt/openssl/include"]
+link_flags = ["-L/usr/local/opt/openssl/lib", "-lssl", "-lcrypto"]
+rpath = "/usr/local/opt/openssl/lib"
+
+# intern: Linux-detectie. Rocky/RHEL/Fedora leveren openssl-headers in de
+# base-install (__has_include ziet ze -> SHA256()-call in nc_runtime_min.c),
+# maar zonder -lcrypto faalt de link ("undefined reference to SHA256",
+# bewezen Rocky 9.8 testserver 21nov). Debian/Ubuntu-variant voor als libssl-dev
+# geinstalleerd is; zonder dev-headers valt de runtime op de standalone
+# FIPS 180-4 fallback en is geen van deze paden nodig.
+[[libraries]]
+name = "openssl-linux-el"
+detect_path = "/usr/lib64/libcrypto.so"
+link_flags = ["-L/usr/lib64", "-lssl", "-lcrypto"]
+
+[[libraries]]
+name = "openssl-linux-deb"
+detect_path = "/usr/lib/x86_64-linux-gnu/libcrypto.so"
+link_flags = ["-L/usr/lib/x86_64-linux-gnu", "-lssl", "-lcrypto"]

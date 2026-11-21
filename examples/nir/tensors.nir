@@ -1,0 +1,176 @@
+; NIR Example: Tensor Operations
+; Matrix operations, reshaping, and tensor manipulations
+
+; Matrix multiplication
+define @matmul(tensor<f32, [?, ?]> %a, tensor<f32, [?, ?]> %b) -> tensor<f32, [?, ?]> {
+entry:
+  %result = tensor.matmul %a, %b
+  ret %result
+}
+
+; Matrix multiplication with bias
+define @linear(tensor<f32, [?, ?]> %x, tensor<f32, [?, ?]> %w, tensor<f32, [?]> %bias) -> tensor<f32, [?, ?]> {
+entry:
+  %matmul_result = tensor.matmul %x, %w
+  %result = tensor.add_bias %matmul_result, %bias
+  ret %result
+}
+
+; Fused matmul + ReLU (optimization example)
+define @matmul_relu(tensor<f32, [?, ?]> %a, tensor<f32, [?, ?]> %b) -> tensor<f32, [?, ?]> {
+entry:
+  ; Standard approach (two separate ops):
+  ; %c = tensor.matmul %a, %b
+  ; %out = tensor.relu %c
+  
+  ; Optimized fused approach:
+  %fused = tensor.fused_matmul_relu %a, %b
+  ret %fused
+}
+
+; Batch matrix multiplication
+define @batch_matmul(tensor<f32, [batch, ?, ?]> %a, tensor<f32, [batch, ?, ?]> %b) -> tensor<f32, [batch, ?, ?]> {
+entry:
+  %result = tensor.bmm %a, %b
+  ret %result
+}
+
+; Element-wise operations
+define @elementwise_ops(tensor<f32, [?, ?]> %x) -> tensor<f32, [?, ?]> {
+entry:
+  %squared = tensor.mul %x, %x
+  %cubed = tensor.mul %squared, %x
+  %neg = tensor.neg %x
+  %abs = tensor.abs %x
+  %exp = tensor.exp %x
+  %log = tensor.log %x
+  %sqrt = tensor.sqrt %x
+  ret %squared
+}
+
+; Tensor reshape operations
+define @reshape_example(tensor<f32, [64]> %flat) -> tensor<f32, [8, 8]> {
+entry:
+  %reshaped = tensor.reshape %flat, [8, 8]
+  ret %reshaped
+}
+
+; Flatten tensor
+define @flatten(tensor<f32, [batch, channels, height, width]> %x) -> tensor<f32, [batch, ?]> {
+entry:
+  %flat = tensor.flatten %x, start=1
+  ret %flat
+}
+
+; Transpose operations
+define @transpose_example(tensor<f32, [batch, seq, features]> %x) -> tensor<f32, [batch, features, seq]> {
+entry:
+  %transposed = tensor.transpose %x, [0, 2, 1]
+  ret %transposed
+}
+
+; Permute dimensions
+define @permute_example(tensor<f32, [b, c, h, w]> %x) -> tensor<f32, [b, h, w, c]> {
+entry:
+  %permuted = tensor.permute %x, [0, 2, 3, 1]
+  ret %permuted
+}
+
+; Squeeze and unsqueeze
+define @dimension_ops(tensor<f32, [batch, 1, seq, 1]> %x) -> tensor<f32, [batch, 1, seq, features]> {
+entry:
+  %squeezed = tensor.squeeze %x
+  %expanded = tensor.unsqueeze %squeezed, dim=1
+  %final = tensor.expand %expanded, [batch, 1, seq, features]
+  ret %final
+}
+
+; Tensor concatenation
+define @concat_example(tensor<f32, [batch, a]> %x, tensor<f32, [batch, b]> %y) -> tensor<f32, [batch, ?]> {
+entry:
+  %concatenated = tensor.cat [%x, %y], dim=1
+  ret %concatenated
+}
+
+; Stack tensors
+define @stack_example(tensor<f32, [batch, features]> %a, tensor<f32, [batch, features]> %b) -> tensor<f32, [2, batch, features]> {
+entry:
+  %stacked = tensor.stack [%a, %b], dim=0
+  ret %stacked
+}
+
+; Split tensor
+define @split_example(tensor<f32, [batch, 256]> %x) -> (tensor<f32, [batch, 128]>, tensor<f32, [batch, 128]>) {
+entry:
+  %parts = tensor.split %x, [128, 128], dim=1
+  %first = tensor.get %parts, 0
+  %second = tensor.get %parts, 1
+  ret (%first, %second)
+}
+
+; Indexing and slicing
+define @slice_example(tensor<f32, [batch, seq, features]> %x) -> tensor<f32, [batch, 10, features]> {
+entry:
+  %sliced = tensor.slice %x, [null, 0:10, null]
+  ret %sliced
+}
+
+; Gather operation
+define @gather_example(tensor<f32, [batch, vocab, dim]> %embeddings, tensor<i32, [batch, seq]> %indices) -> tensor<f32, [batch, seq, dim]> {
+entry:
+  %gathered = tensor.gather %embeddings, %indices, dim=1
+  ret %gathered
+}
+
+; Scatter operation
+define @scatter_example(tensor<f32, [batch, vocab]> %output, tensor<i32, [batch, n]> %indices, tensor<f32, [batch, n]> %values) -> tensor<f32, [batch, vocab]> {
+entry:
+  %scattered = tensor.scatter %output, %indices, %values, dim=1
+  ret %scattered
+}
+
+; Reductions
+define @reductions(tensor<f32, [batch, seq, features]> %x) -> (tensor<f32, [batch, features]>, tensor<f32, [batch, 1, features]>, tensor<f32, []>) {
+entry:
+  %sum = tensor.sum %x, dim=1
+  %mean = tensor.mean %x, dim=1, keepdim=true
+  %global_max = tensor.max %x
+  ret (%sum, %mean, %global_max)
+}
+
+; Argmax and argmin
+define @argmax_example(tensor<f32, [batch, classes]> %logits) -> tensor<i32, [batch]> {
+entry:
+  %indices = tensor.argmax %logits, dim=1
+  ret %indices
+}
+
+; Cumulative operations
+define @cumulative(tensor<f32, [batch, seq]> %x) -> tensor<f32, [batch, seq]> {
+entry:
+  %cumsum = tensor.cumsum %x, dim=1
+  ret %cumsum
+}
+
+; Tensor initialization
+define @create_tensors(i32 %batch, i32 %features) -> (tensor<f32, [?, ?]>, tensor<f32, [?, ?]>, tensor<f32, [?]>) {
+entry:
+  %zeros = tensor.zeros [%batch, %features], dtype=f32
+  %ones = tensor.ones [%batch, %features], dtype=f32
+  %randn = tensor.randn [%features], mean=0.0, std=0.02
+  ret (%zeros, %ones, %randn)
+}
+
+; Identity matrix
+define @eye(i32 %n) -> tensor<f32, [?, ?]> {
+entry:
+  %identity = tensor.eye [%n, %n]
+  ret %identity
+}
+
+; Range tensor
+define @arange(i32 %start, i32 %end, i32 %step) -> tensor<i32, [?]> {
+entry:
+  %range = tensor.arange %start, %end, %step
+  ret %range
+}

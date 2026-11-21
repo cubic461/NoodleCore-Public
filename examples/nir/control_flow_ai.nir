@@ -1,0 +1,340 @@
+; NIR Example: Control Flow + AI Operations
+; Demonstrates conditionals, loops, and early returns in AI contexts
+
+; ============================================
+; CONDITIONAL EXECUTION
+; ============================================
+
+; Conditional activation based on threshold
+define @adaptive_activation(tensor<f32, [batch, features]> %x, f32 %threshold) -> tensor<f32, [batch, features]> {
+entry:
+  %max_val = tensor.max %x
+  %cond = icmp.gt %max_val, %threshold
+  br.cond %cond, use_gelu, use_relu
+
+use_gelu:
+  %gelu_out = act.gelu %x
+  br merge
+
+use_relu:
+  %relu_out = act.relu %x
+  br merge
+
+merge:
+  %result = phi [%gelu_out, use_gelu], [%relu_out, use_relu]
+  ret %result
+}
+
+; Early return for edge case
+define @safe_softmax(tensor<f32, [batch, vocab]> %logits, f32 %eps) -> tensor<f32, [batch, vocab]> {
+entry:
+  %has_nans = tensor.has_nan %logits
+  br.cond %has_nans, error_case, normal_case
+
+error_case:
+  %zeros = tensor.zeros [batch, vocab], dtype=f32
+  ret %zeros
+
+normal_case:
+  %probs = act.softmax %logits, dim=-1
+  ret %probs
+}
+
+; ============================================
+; LOOPS FOR SEQUENTIAL PROCESSING
+; ============================================
+
+; Process sequence step-by-step (RNN style)
+define @rnn_loop(
+    tensor<f32, [batch, seq, input_dim]> %inputs,
+    tensor<f32, [hidden_dim, hidden_dim]> %wh,
+    tensor<f32, [input_dim, hidden_dim]> %wx,
+    tensor<f32, [hidden_dim]> %bh,
+    tensor<f32, [hidden_dim]> %bx,
+    i32 %seq_len
+) -> tensor<f32, [batch, seq, hidden_dim]> {
+entry:
+  %i = alloc i32
+  store %i, 0
+  %hidden = alloc tensor<f32, [batch, hidden_dim]>
+  store %hidden, tensor.zeros([batch, hidden_dim])
+  %outputs = alloc tensor<f32, [batch, seq, hidden_dim]>
+  
+loop:
+  %i_val = load %i
+  %cond = icmp.lt %i_val, %seq_len
+  br.cond %cond, loop_body, loop_exit
+
+loop_body:
+  %prev_h = load %hidden
+  %x_t = tensor.slice %inputs, [null, %i_val:%i_val+1, null]
+  %x_t = tensor.squeeze %x_t, dim=1
+  
+  %h_proj = tensor.matmul %prev_h, %wh
+  %h_bias = tensor.add_bias %h_proj, %bh
+  
+  %x_proj = tensor.matmul %x_t, %wx
+  %x_bias = tensor.add_bias %x_proj, %bx
+  
+  %new_h = tensor.add %h_bias, %x_bias
+  %new_h_act = act.tanh %new_h
+  
+  store %hidden, %new_h_act
+  
+  %out_slice = tensor.unsqueeze %new_h_act, dim=1
+  %updated_outputs = tensor.scatter_update %outputs, %i_val, %out_slice
+  store %outputs, %updated_outputs
+  
+  %i_next = add %i_val, 1
+  store %i, %i_next
+  br loop
+
+loop_exit:
+  %final_outputs = load %outputs
+  ret %final_outputs
+}
+
+; Iterative refinement (diffusion style)
+define @diffusion_denoise(
+    tensor<f32, [batch, channels, h, w]> %noisy_input,
+    tensor<f32, [batch, 1, 1, 1]> %noise_level,
+    tensor<f32, [channels, channels, 3, 3]> %conv_weight,
+    i32 %num_steps
+) -> tensor<f32, [batch, channels, h, w]> {
+entry:
+  %step = alloc i32
+  store %step, 0
+  %current = alloc tensor<f32, [batch, channels, h, w]>
+  store %current, %noisy_input
+
+denoise_loop:
+  %step_val = load %step
+  %cond = icmp.lt %step_val, %num_steps
+  br.cond %cond, denoise_step, denoise_done
+
+denoise_step:
+  %x = load %current
+  %denoised = conv2d %x, %conv_weight, bias=null, stride=1, padding=1
+  
+  ; Residual connection
+  %refined = tensor.add %x, %denoised
+  
+  ; Reduce noise level
+  %new_level = mul %noise_level, 0.9
+  
+  store %current, %refined
+  %step_next = add %step_val, 1
+  store %step, %step_next
+  br denoise_loop
+
+denoise_done:
+  %final = load %current
+  ret %final
+}
+
+; ============================================
+; DYNAMIC COMPUTATION GRAPHS
+; ============================================
+
+; Adaptive depth based on input complexity
+define @adaptive_depth_mlp(
+    tensor<f32, [batch, features]> %x,
+    tensor<f32, [features, features]> %w1,
+    tensor<f32, [features, features]> %w2,
+    tensor<f32, [features, features]> %w3,
+    f32 %complexity_threshold
+) -> tensor<f32, [batch, features]> {
+entry:
+  %complexity = tensor.norm %x
+  %cond1 = icmp.gt %complexity, %complexity_threshold
+  br.cond %cond1, deep_path, shallow_path
+
+shallow_path:
+  %h1 = tensor.matmul %x, %w1
+  %h1_act = act.relu %h1
+  br final_output
+
+deep_path:
+  %d1 = tensor.matmul %x, %w1
+  %d1_act = act.relu %d1
+  %d2 = tensor.matmul %d1_act, %w2
+  %d2_act = act.relu %d2
+  br final_output
+
+final_output:
+  %h = phi [%h1_act, shallow_path], [%d2_act, deep_path]
+  %output = tensor.matmul %h, %w3
+  ret %output
+}
+
+; Mixture of Experts routing
+define @moe_layer(
+    tensor<f32, [batch, features]> %x,
+    tensor<f32, [features, num_experts]> %router_weight,
+    tensor<f32, [features, expert_dim]> %expert1_w,
+    tensor<f32, [features, expert_dim]> %expert2_w,
+    tensor<f32, [expert_dim, features]> %expert_out_w,
+    i32 %top_k
+) -> tensor<f32, [batch, features]> {
+entry:
+  ; Compute routing weights
+  %router_logits = tensor.matmul %x, %router_weight
+  %router_probs = act.softmax %router_logits, dim=-1
+  
+  ; Select top-k experts
+  %topk_indices = tensor.topk %router_probs, %top_k, dim=-1
+  %topk_weights = tensor.gather %router_probs, %topk_indices
+  
+  ; Route to experts (simplified - just 2 experts for demo)
+  %expert1_score = tensor.slice %router_probs, [null, 0:1]
+  %expert2_score = tensor.slice %router_probs, [null, 1:2]
+  
+  %expert1_out = tensor.matmul %x, %expert1_w
+  %expert1_out = act.relu %expert1_out
+  %expert1_out = tensor.matmul %expert1_out, %expert_out_w
+  %expert1_out = tensor.mul %expert1_out, %expert1_score
+  
+  %expert2_out = tensor.matmul %x, %expert2_w
+  %expert2_out = act.relu %expert2_out
+  %expert2_out = tensor.matmul %expert2_out, %expert_out_w
+  %expert2_out = tensor.mul %expert2_out, %expert2_score
+  
+  ; Combine expert outputs
+  %output = tensor.add %expert1_out, %expert2_out
+  
+  ret %output
+}
+
+; ============================================
+; RECURSIVE STRUCTURES
+; ============================================
+
+; Tree-structured processing (recursive)
+define @tree_aggregate(
+    tensor<f32, [features]> %node_value,
+    tensor<f32, [features, features]> %aggregation_weight
+) -> tensor<f32, [features]> {
+entry:
+  ; Base case: leaf node (no children)
+  %is_leaf = icmp.eq %has_children, 0
+  br.cond %is_leaf, return_value, aggregate_children
+
+return_value:
+  ret %node_value
+
+aggregate_children:
+  ; Recursive case: aggregate child values
+  %left_child_value = call @tree_aggregate(%left_node, %aggregation_weight)
+  %right_child_value = call @tree_aggregate(%right_node, %aggregation_weight)
+  
+  %combined = tensor.add %left_child_value, %right_child_value
+  %combined = tensor.add %combined, %node_value
+  
+  %aggregated = tensor.matmul %combined, %aggregation_weight
+  %aggregated = act.relu %aggregated
+  
+  ret %aggregated
+}
+
+; ============================================
+; GRADIENT CHECKPOINTING (Memory Optimization)
+; ============================================
+
+; Checkpointed transformer block
+define @checkpointed_transformer_block(
+    tensor<f32, [batch, seq, d_model]> %x,
+    tensor<f32, [d_model, d_model]> %wq,
+    tensor<f32, [d_model, d_model]> %wk,
+    tensor<f32, [d_model, d_model]> %wv,
+    tensor<f32, [d_model, d_model]> %wo,
+    tensor<f32, [d_model]> %ln_gamma,
+    tensor<f32, [d_model]> %ln_beta
+) -> tensor<f32, [batch, seq, d_model]> {
+entry:
+  ; Save input for backward pass
+  %checkpoint = tensor.detach %x
+  
+  ; Forward pass
+  %normed = norm.layer %x, %ln_gamma, %ln_beta
+  %attn_out = call @multi_head_attention(%normed, %wq, %wk, %wv, %wo, num_heads=8, mask=null)
+  %residual1 = tensor.add %x, %attn_out
+  
+  ; Mark checkpoint boundary
+  %output = checkpoint.mark %residual1, %checkpoint
+  
+  ret %output
+}
+
+; ============================================
+; DYNAMIC SHAPES
+; ============================================
+
+; Variable length sequence processing
+define @process_variable_length(
+    tensor<f32, [batch, max_seq, features]> %x,
+    tensor<i32, [batch]> %lengths,
+    tensor<f32, [features, features]> %weight
+) -> tensor<f32, [batch, features]> {
+entry:
+  %batch_size = tensor.shape %x, dim=0
+  %output = alloc tensor<f32, [batch, features]>
+  
+  %i = alloc i32
+  store %i, 0
+  
+process_loop:
+  %i_val = load %i
+  %cond = icmp.lt %i_val, %batch_size
+  br.cond %cond, process_item, process_done
+
+process_item:
+  %seq_len = tensor.gather %lengths, %i_val
+  %row = tensor.slice %x, [%i_val:%i_val+1, 0:%seq_len, null]
+  
+  %mean = tensor.mean %row, dim=1
+  %encoded = tensor.matmul %mean, %weight
+  
+  %updated_output = tensor.scatter_update %output, %i_val, %encoded
+  store %output, %updated_output
+  
+  %i_next = add %i_val, 1
+  store %i, %i_next
+  br process_loop
+
+process_done:
+  %final = load %output
+  ret %final
+}
+
+; ============================================
+; EARLY EXIT NETWORKS
+; ============================================
+
+; Early exit based on confidence
+define @early_exit_classifier(
+    tensor<f32, [batch, features]> %x,
+    tensor<f32, [features, num_classes]> %classifier1,
+    tensor<f32, [features, features]> %layer2,
+    tensor<f32, [features, num_classes]> %classifier2,
+    f32 %confidence_threshold
+) -> tensor<f32, [batch, num_classes]> {
+entry:
+  ; First classification attempt
+  %logits1 = tensor.matmul %x, %classifier1
+  %probs1 = act.softmax %logits1, dim=-1
+  %max_prob1 = tensor.max %probs1, dim=-1
+  
+  ; Check if confident enough
+  %confident = icmp.gt %max_prob1, %confidence_threshold
+  br.cond %confident, early_exit, continue_processing
+
+early_exit:
+  ret %logits1
+
+continue_processing:
+  ; Process through another layer
+  %h2 = tensor.matmul %x, %layer2
+  %h2_act = act.relu %h2
+  %logits2 = tensor.matmul %h2_act, %classifier2
+  ret %logits2
+}
