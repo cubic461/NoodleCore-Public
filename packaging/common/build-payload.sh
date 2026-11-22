@@ -15,12 +15,15 @@ best=""; bestv=0
 for cand in $(command -v python3.15 python3.14 python3.13 python3.12 python3.11 python3 python 2>/dev/null | sort -u); do
     v=$("$cand" -c 'import sys; print("%d%d"%sys.version_info[:2])' 2>/dev/null) || continue
     [ "$v" -ge 311 ] 2>/dev/null || continue
+    # build-tijd heeft pip nodig (pip install --target); een python zonder pip
+    # liet de bouw stil falen (bewezen op de bouw-machine)
+    "$cand" -m pip --version >/dev/null 2>&1 || continue
     if [ "$v" -gt "$bestv" ]; then best="$cand"; bestv=$v; fi
 done
-if [ "${PY:-}" != "python3" ] && [ -n "${PY:-}" ] && "$PY" -c 'import sys; assert sys.version_info >= (3,11)' 2>/dev/null; then
+if [ "${PY:-}" != "python3" ] && [ -n "${PY:-}" ] && "$PY" -c 'import sys; assert sys.version_info >= (3,11)' 2>/dev/null && "$PY" -m pip --version >/dev/null 2>&1; then
     best="$PY"    # expliciete override geldig
 fi
-[ -n "$best" ] || { echo "[payload] geen python >= 3.11 gevonden" >&2; exit 1; }
+[ -n "$best" ] || { echo "[payload] geen python >= 3.11 met pip gevonden" >&2; exit 1; }
 PY="$best"
 echo "[payload] python: $PY ($($PY --version 2>&1))"
 
