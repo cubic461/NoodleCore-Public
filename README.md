@@ -1,6 +1,6 @@
 # NoodleCore
 
-> Easy as Python, faster than C.
+> Easy as Python, faster than C. Installs in under a minute — 278 modules included.
 
 [![CI](https://github.com/cubic461/NoodleCore-Public/actions/workflows/ci.yml/badge.svg)](https://github.com/cubic461/NoodleCore-Public/actions/workflows/ci.yml)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](LICENSE)
@@ -150,7 +150,7 @@ fn main() {
 - **Arrays & structs** — Native data structures with typed fields
 - **Classes & inheritance** — OOP with `super()` calls
 - **C interop** — Compiles to native C, loads as `.dylib`/`.so` via ctypes
-- **Standard library** — 305 modules including I/O, math, strings, arrays, crypto
+- **Standard library** — 278 modules including I/O, math, strings, arrays, crypto
 - **Auto-vectorization** — Clang SIMD auto-vectorization for eligible loops
 
 ## Architecture
@@ -213,7 +213,7 @@ NoodleCore/
   src/
     noodle_lang/          Compiler entry points (parser, lexer, CLI)
     noodlecore/           Core compiler (NIR, C code generator, runtime)
-    stdlib_nc/            Standard library (305 .nc modules)
+    stdlib_nc/            Standard library (278 .nc modules)
   examples/               Example NoodleCore programs
   tests/                  Test suite
   docs/                   Documentation

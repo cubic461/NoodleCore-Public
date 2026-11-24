@@ -62,7 +62,7 @@ Depends: python3 (>= 3.11)
 Recommends: gcc
 Installed-Size: $SIZE_KB
 Maintainer: Michael van Erp <michael@noodle-lang.org>
-Description: NoodleCore toolchain - easy as Python, faster than C
+Description: NoodleCore toolchain - easy as Python, faster than C. Installs in under a minute — 278 modules included
  Compiler en runtime voor de NoodleCore-taal: NC broncode naar
  geoptimaliseerde native C. Bevat noodle/noodlec launchers,
  stdlib en voorbeelden. Zelftest: sh -c 'noodle --version && noodle run /usr/share/noodlecore/examples/hello.nc'

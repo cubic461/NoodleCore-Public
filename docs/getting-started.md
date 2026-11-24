@@ -318,4 +318,4 @@ You now know how to:
 4. Use functions, loops, structs, and error handling
 5. Understand the type system
 
-NoodleCore is easy as Python, faster than C. Welcome aboard.
+NoodleCore: Easy as Python, faster than C. Installs in under a minute — 278 modules included. Welcome aboard.
