@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 NoodleCore / Michael van Erp
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-// benchmark_matmul.nc — Matrix multiply (Mojo-style SIMD+parallel benchmark)
+// benchmark_matmul.nc — Matrix multiply (SIMD+parallel benchmark)
 // C = A × B where A,B,C are N×N matrices (row-major)
 pub fn matmul(N: i64, A: i64, B: i64, C: i64) -> i64 {
     let row = 0

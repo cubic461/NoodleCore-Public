@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 NoodleCore / Michael van Erp
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-// benchmark_vecdot.nc — Vectorized dot product (Mojo-style SIMD benchmark)
+// benchmark_vecdot.nc — Vectorized dot product (SIMD benchmark)
 // Tests AVX-512 auto-vectorization via vec_dot inline function
 fn main() -> i64 {
     let n = 10000000

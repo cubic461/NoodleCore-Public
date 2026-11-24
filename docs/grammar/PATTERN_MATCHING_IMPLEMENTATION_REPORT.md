@@ -9,7 +9,7 @@ Dit rapport documenteert de succesvolle implementatie van **Pattern Matching** i
 Implementeer moderne pattern matching syntax die:
 
 - Code leesbaarder en minder foutgevoelig maakt
-- Vergelijkbaar is met pattern matching in Rust, Swift, en moderne talen
+- Pattern matching zoals bekend uit moderne talen
 - Integreert met bestaande Noodle taalconstructies
 - Performance-geoptimaliseerd is
 

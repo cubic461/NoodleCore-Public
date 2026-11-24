@@ -588,7 +588,7 @@ class AIOperations:
         weight: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         """
-        RMS normalization (used in LLaMA, etc.).
+        RMS normalization..
 
         Args:
             tensor: Input tensor
