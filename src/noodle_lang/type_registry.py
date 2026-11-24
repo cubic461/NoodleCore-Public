@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Noodle Lang::Type Registry - type_registry.py
-Copyright (c) 2025 Michael van Erp. All rights reserved.
+Copyright (c) 2025-2026 Michael van Erp. All rights reserved.
 
 This file is part of the NoodleCore project.
 Licensed under the PolyForm Noncommercial License 1.0.0 - see LICENSE file for details.

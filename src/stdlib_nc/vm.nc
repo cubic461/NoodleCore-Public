@@ -2,7 +2,7 @@
 // Self-Hosting Stap 4: Bytecode interpreter written in .nc
 // Ported from nbc_vm_v3.py with enhanced opcode support
 //
-// Copyright (c) 2025 Michael van Erp. All rights reserved.
+// Copyright (c) 2025-2026 Michael van Erp. All rights reserved.
 
 // ============================================================
 // OPCODE CONSTANTS

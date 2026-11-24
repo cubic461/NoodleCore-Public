@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Noodle Lang::String Methods Test - test_string_methods.py
-Copyright (c) 2025 Michael van Erp. All rights reserved.
+Copyright (c) 2025-2026 Michael van Erp. All rights reserved.
 
 Comprehensive tests for all string methods in Noodle language.
 """

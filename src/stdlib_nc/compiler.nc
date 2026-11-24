@@ -1,6 +1,6 @@
 #!/usr/bin/env noodle
 // Noodle Lang::Compiler - compiler.nc
-// Copyright (c) 2025 Michael van Erp. All rights reserved.
+// Copyright (c) 2025-2026 Michael van Erp. All rights reserved.
 //
 // DEEL 1 - Bytecode Instruction Set
 //

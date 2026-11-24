@@ -3,7 +3,7 @@
 NoodleCore Compiler - Complete Pipeline
 Lexer -> Parser -> TypeChecker -> NIR -> LLVM -> Native
 
-Copyright (c) 2025 Michael van Erp. All rights reserved.
+Copyright (c) 2025-2026 Michael van Erp. All rights reserved.
 Licensed under the PolyForm Noncommercial License 1.0.0.
 
 TICKET-190: Complete LLVM IR Generator Implementation
