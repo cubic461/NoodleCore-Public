@@ -7,13 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.1.0] - 2026-10-06
 
-> Versiebeheer-notitie (24nov): onderstaande 1.1.0-entries beschrijven de
-> taal-geschiedenis van vóór de publicatievoorbereiding. De installer- en
-> packaging-werkzaamheden (install.sh, deb/rpm/pkg, update-mechanisme,
-> cross-platform self-tests, 15-22nov) zijn in deze tree opgenomen zonder
-> eigen changelog-sectie; bij een volgende release krijgen ze hun eigen
-> versienummer en sectie. Module-aantallen in oudere entries zijn
-> momentopnames van hun datum (245 toen, 278 nu in src/stdlib_nc).
+> Versioning note: the 1.1.0 entries below describe the language history
+> from before publication prep. The installer and packaging work
+> (install.sh, deb/rpm/pkg, update mechanism, cross-platform self-tests)
+> is included in this tree without its own changelog section yet; it gets
+> its own version number and section with the next release. Module counts
+> in older entries are snapshots of their date (245 then, 278 now).
 
 ### Fixed
 - **pip-install was broken**: `noodle_lang/__init__.py` imported 17 modules
