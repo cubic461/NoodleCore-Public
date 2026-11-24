@@ -110,7 +110,7 @@ def _resolve_includes(source: str, file_path: Path, _seen: set | None = None) ->
     source = use_pattern.sub(_replace, source)
     source = use_pattern2.sub(_replace, source)
 
-    # intern: __init__.nc-gestuurde her-export. Een `pub use naam` in een
+    # __init__.nc-gestuurde her-export. Een `pub use naam` in een
     # ge-include-de module betekent: die crate-fn is ook voor gebruikerscode
     # aanroepbaar. Implementatie: herschrijf in de SAMENGESTELDE source de
     # regel naar `pub(crate) use naam` (marker-syntax) en documenteer hem in
@@ -121,7 +121,7 @@ def _resolve_includes(source: str, file_path: Path, _seen: set | None = None) ->
                             re.MULTILINE)
 
     def _pub_use_repl(m):
-        return f"{m.group(1)}pub(crate) use {m.group(2)}  // intern re-export"
+        return f"{m.group(1)}pub(crate) use {m.group(2)}  // her-export"
 
     source = pub_use_re.sub(_pub_use_repl, source)
 
@@ -429,7 +429,7 @@ def cmd_nc_compile(args) -> int:
         
         # Convert .nc AST to NIR
         converter = NCToNIRConverter()
-        # intern fase-2: regel->bestand-map voor de priv-veld-check (werkt
+        # regel->bestand-map voor de priv-veld-check (werkt
         # op de gepreprocesde source; zonder includes is de check een no-op).
         converter.build_line_file_map(source, str(file_path))
         nir_module = converter.convert(nc_ast)
@@ -556,7 +556,7 @@ def _get_nc_link_flags() -> list:
 
 
 def _module_uses_mgpu(nir_module) -> bool:
-    """intern: detecteert nc_mgpu_* aanroepen in de NIR-module.
+    """Detecteert nc_mgpu_* aanroepen in de NIR-module.
 
     Scant CallInst-targets op de nc_mgpu_ prefix (bridge-ABI:
     nc_mgpu_ndev/_dev_name/_run_vscale/_run_gemm/...). Net als de
@@ -909,7 +909,7 @@ def cmd_native_build(args) -> int:
         
         # Convert .nc AST to NIR
         converter = NCToNIRConverter()
-        # intern fase-2: regel->bestand-map voor de priv-veld-check (werkt
+        # regel->bestand-map voor de priv-veld-check (werkt
         # op de gepreprocesde source; zonder includes is de check een no-op).
         converter.build_line_file_map(source, str(file_path))
         nir_module = converter.convert(nc_ast)
@@ -919,13 +919,13 @@ def cmd_native_build(args) -> int:
         # Dit omvat: constant folding, DCE, CSE.
         # SIMD auto-vectorisatie is alleen actief voor LLVM backend.
         opt_level = getattr(args, 'opt_level', 2)
-        # intern fase 4: --hal-chain impliceert --hal. MOET voor de
+        # --hal-chain impliceert --hal. MOET voor de
         # hal_mode-beslissing hieronder: anders draait de NIR-optimizer
         # (CSE/constant-folding) die de loop-structuren herschrijft
         # waardoor MSL-translatie (en dus pin-policy) stil degradeert.
         if getattr(args, 'hal_chain', False):
             args.hal = True
-        # intern fase 2 (17 aug): in HAL-mode (backend=adaptive) NIET
+        # HAL-mode (backend=adaptive): NIET
         # optimaliseren voor scheduling. CSE/constant-folding herschrijft
         # loops (GEP-index != gid, mov-copies) waardoor
         # NIRToMSLConverter de kernels niet meer herkent -> gpu-metal
@@ -974,7 +974,7 @@ def cmd_native_build(args) -> int:
         # Detecteert echte hardware (CPU caps + GPU's) en laat de
         # HALScheduler de per-functie keuze herberekenen. Legacy
         # Backend enum blijft leidend voor de build-pipeline zelf.
-        gpu_names = []  # intern fase 2: gpu-metal functies (voor wrappers)
+        gpu_names = []  # gpu-metal functies (voor wrappers)
         # intern: platform-GPU-backend overal beschikbaar (ook zonder
         # --hal; de LLVM-fallback-link gebruikt hem voor hal-runtimes).
         _gpu_be_name = None

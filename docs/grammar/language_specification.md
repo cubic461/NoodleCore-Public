@@ -199,9 +199,10 @@ async def parallel_verwerking():
 
 ## Runtime Gedrag
 
-### Actor Model
+### Actor Model (concept — niet geimplementeerd)
 
-Noodle ondersteunt een actor-based concurrency model:
+> Status: actor-syntax staat in de parser als concept; er is geen runtime
+> met actor-berichtenverkeer. Onderstaande is ontwerp-historie.
 
 ```noodle
 # Actor definitie
@@ -239,8 +240,6 @@ Noodle gebruikt een progressief type systeem met:
 ### AI Integratie
 
 - **Type Inferentie**: Automatische type detectie
-- **Code Generatie**: AI-ondersteunde optimalisaties
-- **Pattern Matching**: Intelligente code transformaties
 
 ## Performance Kenmerken
 
@@ -252,10 +251,12 @@ Noodle gebruikt een progressief type systeem met:
 
 ### Runtime Optimalisaties
 
-- **Memory Management**: Regio-based geheugenallocatie
-- **Garbage Collection**: Automatisch opruimen
-- **Instruction Caching**: Veelgebruikte operaties cachen
-- **Vectorisatie**: SIMD instructies waar mogelijk
+- **Garbage Collection**: Automatisch opruimen (noodle_lang/gc.py, cyclisch,
+  mark-sweep — bewezen door tests/test_gc.py)
+- **Vectorisatie**: SIMD-instructies via stdlib (simd.nc, zie
+  src/stdlib_nc/docs/SIMD_USAGE.md)
+
+Niet geimplementeerd: regio-based geheugen, instruction caching.
 
 ## Best Practices
 

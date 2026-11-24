@@ -1,5 +1,5 @@
 #!/bin/sh
-# NoodleCore installer (intern fase 1 + fase 2: versioned layout).
+# NoodleCore installer (versioned layout).
 #
 # Installs NoodleCore from a repo checkout on a clean Linux/macOS machine:
 #   - creates a versioned install:  $PREFIX/versions/vX.Y.Z/venv

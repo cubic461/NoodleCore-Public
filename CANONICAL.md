@@ -1,7 +1,7 @@
 # CANONICAL.md - waar woont wat (ene bron van waarheid)
 
 Datum: 17 nov 2026. Onderhoud: bij elke structurele wijziging dit bestand
-mee-updaten. Doel: nooit meer gokken welke kopie levend is (les intern:
+mee-updaten. Doel: nooit meer gokken welke kopie levend is (les geleerd:
 17 compiler-kopieen over 8 mappen; een verse agent moet binnen 5 minuten
 de juiste module vinden).
 
@@ -50,8 +50,8 @@ vandaag is de Python-toolchain hierboven.
 
 | Component | Canonieke locatie | Bewijs |
 |---|---|---|
-| Installer | `install.sh` (repo-root) | bewezen van-nul op Rocky-9.8 VM (intern fase 1, 15nov) |
-| Update + rollback | `noodle update` in `public_runner.py` | bewezen 1.1.0 -> 1.2.0 + rollback (fase 2) |
+| Installer | `install.sh` (repo-root) | bewezen van-nul op Rocky-9.8 VM (15nov) |
+| Update + rollback | `noodle update` in `public_runner.py` | bewezen 1.1.0 -> 1.2.0 + rollback |
 | Versie | `NOODLE_VERSION` in `public_runner.py` (== pyproject == RELEASE_NOTES) | consistentie-check 15nov |
 
 ## Docs (na consolidatie 17nov)
@@ -66,7 +66,7 @@ vandaag is de Python-toolchain hierboven.
 | `docs/grammar/language_specification.md` | taal-specificatie (status-marker bovenaan) |
 | `RELEASE_NOTES.md` | release-notes per versie |
 
-Verwijderde docs (17nov, intern-lijn): interne TICKET-verslagen,
+Verwijderde docs (17nov): TICKET-verslagen,
 UltraMemory-benchmarks, JIT-research, NBC-strategie, async-gidsen en
 async-implementatieverslag (niet geimplementeerde syntax), oude
 quickstarts, SPECIFICATION-stub (wees naar dode mappen) en

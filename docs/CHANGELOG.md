@@ -30,12 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `nc_runtime_min.c`.
 - `noodle run` used `./{absolute-temp-path}` when executing the binary —
   now uses the path directly.
-- **Standard library sync (intern follow-up)**: all 237 shared stdlib
+- **Standard library sync**: all 237 shared stdlib
   modules refreshed from the main repo (207 had diverged: `pub fn`
   visibility, headers, fixes) and the NoodleDB core sources added
   (SQL parser/executor/api/persist/txn/wal/perf + C helpers) — 245 modules
   total. Internal ops/test/bench modules deliberately excluded.
-- **Wheel now ships compiler assets (intern follow-up)**: a
+- **Wheel now ships compiler assets**: a
   non-editable `pip install noodle-lang` could not compile anything
   (`print_int undeclared`) because nc_runtime_builtins.h, stdlib_nc/ and
   runtime/*.c were missing from the wheel. Added as package-data.

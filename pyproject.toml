@@ -38,7 +38,7 @@ noodlec = "noodle_lang.compiler:main"
 [tool.setuptools]
 package-dir = {"" = "src"}
 
-# intern: the wheel must ship the non-Python compiler assets, otherwise a
+# the wheel must ship the non-Python compiler assets, otherwise a
 # non-editable install cannot compile anything: nc_to_c.py inlines
 # nc_runtime_builtins.h from its own directory, cli.py resolves
 # include "x.nc" against ../stdlib_nc, and build_binary compiles

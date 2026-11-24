@@ -1,6 +1,6 @@
 name: release-packages
 
-# intern: cross-platform installers via GitHub Actions-matrix.
+# Cross-platform installers via GitHub Actions-matrix.
 # Tag-only: bouwt .deb/.rpm/.pkg/.zip bij elke tag v* en hangt ze aan de
 # GitHub-release van die tag. workflow_dispatch = proefrun zonder release.
 # Pushes naar main raken dit niet (zelfde minuten-discipline als ci.yml).
