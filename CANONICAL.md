@@ -64,8 +64,6 @@ vandaag is de Python-toolchain hierboven.
 | `docs/CHANGELOG.md` | versie-geschiedenis |
 | `docs/windows-install.md` | Windows/MSYS2-installatie |
 | `docs/grammar/language_specification.md` | taal-specificatie (status-marker bovenaan) |
-| `docs/grammar/phase2_language_extensions.md` | extensie-ontwerpen (status-marker bovenaan; async = niet geimplementeerd) |
-| `docs/grammar/*_IMPLEMENTATION_REPORT.md` | historische implementatie-verslagen (pattern-matching, collections, generics, io) |
 | `RELEASE_NOTES.md` | release-notes per versie |
 
 Verwijderde docs (17nov, intern-lijn): interne TICKET-verslagen,
