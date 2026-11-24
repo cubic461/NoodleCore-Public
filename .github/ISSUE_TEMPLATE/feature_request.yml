@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest an idea or improvement for the language or toolchain
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the task or friction behind your idea — the "why" matters more than the "how".
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to see?
+      description: Your suggested syntax, module, tool or behaviour. A small code sketch helps.
+    validations:
+      required: true

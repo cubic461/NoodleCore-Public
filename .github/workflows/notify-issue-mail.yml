@@ -1,0 +1,50 @@
+name: Notify business@ on new issues
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  notify:
+    if: ${{ github.repository == 'cubic461/NoodleCore-Public' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mail notification
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          python3 - << 'EOF'
+          import os, smtplib
+          from email.message import EmailMessage
+
+          host, user, pw = os.environ.get("SMTP_HOST"), os.environ.get("SMTP_USER"), os.environ.get("SMTP_PASS")
+          if not (host and user and pw):
+              print("SMTP secrets not configured — skipping notification (issue tracker still works).")
+              raise SystemExit(0)
+
+          msg = EmailMessage()
+          msg["Subject"] = f"[NoodleCore] New issue #{os.environ['ISSUE_NUMBER']}: {os.environ['ISSUE_TITLE']}"
+          msg["From"] = user
+          msg["To"] = "business@noodlecore.io"
+          body = os.environ.get("ISSUE_BODY") or "(no body)"
+          if len(body) > 8000:
+              body = body[:8000] + "\n\n[... truncated ...]"
+          msg.set_content(
+              f"New issue on cubic461/NoodleCore-Public\n\n"
+              f"#{os.environ['ISSUE_NUMBER']}: {os.environ['ISSUE_TITLE']}\n"
+              f"By: {os.environ['ISSUE_AUTHOR']}\n"
+              f"URL: {os.environ['ISSUE_URL']}\n\n"
+              f"---\n\n{body}\n"
+          )
+          with smtplib.SMTP(host, 587, timeout=30) as s:
+              s.starttls()
+              s.login(user, pw)
+              s.send_message(msg)
+          print("notification sent")
+          EOF
