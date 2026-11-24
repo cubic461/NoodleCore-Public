@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "noodle-lang"
 version = "1.1.0"
-description = "NoodleCore — Easy as Python, fast as C. A programming language that compiles to native C."
+description = "NoodleCore — Easy as Python, faster than C. A programming language that compiles to native C."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []

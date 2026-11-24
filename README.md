@@ -1,6 +1,6 @@
 # NoodleCore
 
-> Easy as Python, fast as C.
+> Easy as Python, faster than C.
 
 [![CI](https://github.com/cubic461/NoodleCore-Public/actions/workflows/ci.yml/badge.svg)](https://github.com/cubic461/NoodleCore-Public/actions/workflows/ci.yml)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](LICENSE)

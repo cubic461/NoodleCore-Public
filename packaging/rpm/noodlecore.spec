@@ -10,7 +10,7 @@
 Name:           noodlecore
 Version:        1.1.0
 Release:        1%{?dist}
-Summary:        NoodleCore toolchain - easy as Python, fast as C
+Summary:        NoodleCore toolchain - easy as Python, faster than C
 License:        PolyForm Noncommercial License 1.0.0
 URL:            https://noodlecore.io
 Source0:        noodlecore-payload-%{version}.tar.gz

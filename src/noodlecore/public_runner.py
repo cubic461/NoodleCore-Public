@@ -847,7 +847,7 @@ def cmd_version(args):
 def main():
     parser = argparse.ArgumentParser(
         prog="noodle",
-        description="NoodleCore - Easy as Python, fast as C.",
+        description="NoodleCore - Easy as Python, faster than C.",
     )
     parser.add_argument("-v", "--version", action="store_true",
                         help="Show version")
