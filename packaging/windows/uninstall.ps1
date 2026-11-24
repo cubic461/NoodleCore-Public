@@ -1,4 +1,4 @@
-# NoodleCore Windows-uninstaller (intern).
+# NoodleCore Windows-uninstaller.
 # Gebruik:  powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 [-InstallDir "C:\NoodleCore"]
 
 param(

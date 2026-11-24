@@ -22,7 +22,7 @@ use "string.nc"
 // ========================================
 
 // ========================================
-// EXTERN: Vectorized execution (intern)
+// EXTERN: Vectorized execution
 // ========================================
 
 // Build columnar cache from linked list (returns num rows cached)
@@ -63,7 +63,7 @@ extern fn ndb_like_scan(col_idx: int64, col_is_text: int64,
 extern fn ndb_vec_simd_available() -> int64
 
 // ========================================
-// EXTERN: VECTOR type (intern)
+// EXTERN: VECTOR type
 // ========================================
 extern fn ndb_vec_alloc(dim: int64) -> int64
 extern fn ndb_vec_dim(vec_ptr: int64) -> int64
@@ -80,7 +80,7 @@ extern fn ndb_vec_to_text(vec_ptr: int64, buf: *int8, buf_len: int64) -> int64
 extern fn ndb_vec_magnitude(vec_ptr: int64) -> int64
 
 // ========================================
-// EXTERN: TENSOR type (intern)
+// EXTERN: TENSOR type
 // ========================================
 extern fn ndb_tensor_alloc(ndim: int64, dims: *int64) -> int64
 extern fn ndb_tensor_ndim(t: int64) -> int64
@@ -111,7 +111,7 @@ extern fn ndb_tensor_flatten(t: int64) -> int64
 extern fn ndb_tensor_cosine(a: int64, b: int64) -> int64
 
 // ========================================
-// EXTERN: SCIENTIFIC TENSOR type (intern)
+// EXTERN: SCIENTIFIC TENSOR type
 // index-semantiek: variance bits + symmetrie in de header.
 // Waarde-ABI identiek aan intern (IEEE754 bits in int64).
 // ========================================
@@ -795,7 +795,7 @@ fn ndb_txn_rollback_nc(db: *SqlDatabase) -> int64 {
 // ========================================
 // intern: SAVEPOINT / ROLLBACK TO / RELEASE — sub-transactions.
 //
-// Ontwerp op de bestaande MVCC-invarianten (intern):
+// Ontwerp op de bestaande MVCC-invarianten:
 //   - SAVEPOINT <naam>: teken de HUIDIGE txn-id (g_mvcc_snapshot) als
 //     savepoint-marker en bump daarna de snapshot-id (ndb_mvcc_next_txn).
 //     Alle writes ná het savepoint krijgen dus xmin/xmax >= marker+1,
@@ -1104,7 +1104,7 @@ let g_noo656_srf_cur: int64 = 0
 // over de enkele impliciete const-rij i.p.v. door te vallen naar
 // ndb_eval_scalar_fn (unknown-fn -> g_expr_error_sticky -> vals 42883
 // "type mismatch: text vs numeric comparison"). Model = g_noo326_srf_active
-// (intern). Buiten dat pad (subquery in ndb_exec_select, WHERE): reset.
+//. Buiten dat pad (subquery in ndb_exec_select, WHERE): reset.
 let g_no713_agg_active: int64 = 0
 
 // intern: kolom-resolutie voor de FROM-loze target-list (PG 42703-restklasse).
@@ -1192,7 +1192,7 @@ fn ndb326_eval_series_args(gnode: *AstNode, ctx: *EvalContext) -> int64 {
     // intern: timestamp/interval-variant (generate_series(ts, ts, step))
     // VÓÓR het numerieke pad: ts-args evalueren naar stamp-pointers en
     // vielen eerder stil door het int-pad (0 rijen — het sweep-defect).
-    // static typing (intern) bepaalt de variant via arg-kinds:
+    // static typing bepaalt de variant via arg-kinds:
     // 0 = numeriek, 2 = ts-achtig, 3 = interval, 4 = TEXT/unknown.
     // r2 (7sep, reopen): volledige PG-resolutie over unknowns:
     //  - alle args unknown-strings (2- of 3-arg) -> PG 42725 ambigu
@@ -1339,7 +1339,7 @@ fn ndb326_eval_series_args(gnode: *AstNode, ctx: *EvalContext) -> int64 {
 // als de intern/intern SRF-globals (één ctx per aanroep, geen
 // struct-return over de NC-ABI).
 let g_noo805_iv_secs: int64 = 0    // interval: tijd-seconden
-let g_noo805_iv_mons: int64 = 0    // interval: kalender-maanden (intern)
+let g_noo805_iv_mons: int64 = 0    // interval: kalender-maanden
 let g_noo805_epoch: int64 = 0      // tijdelijk epoch-slot
 let g_noo805_is_ts: int64 = 0      // 1 = ts/interval-variant actief
 
@@ -2214,7 +2214,7 @@ pub fn ndb_tblcheck_col_allows(table: *SqlTable, col_idx: int64, is_null: int64,
 }
 
 // intern debug: dump alle actieve slots naar stdout.
-// intern: raakt de FK-registry (intern) deze tabel? C-fastpath bail-out.
+// intern: raakt de FK-registry deze tabel? C-fastpath bail-out.
 pub fn ndb1132_table_has_fks(table: *SqlTable) -> int64 {
     if g_ndb610_fks == null_ptr() as *int64 { return 0 }
     let j1132: int64 = 0
@@ -5414,7 +5414,7 @@ fn ndb357_cache_fill(node: *AstNode, ctx: *EvalContext, params: *int64, num_para
     g_outer_from_alias_len = g_from_alias_len
     g_outer_join_alias = g_join_alias
     g_outer_join_alias_len = g_join_alias_len
-    // match-buffer isolatie (intern): binnen-exec krijgt eigen buffers op
+    // match-buffer isolatie: binnen-exec krijgt eigen buffers op
     // verhoogde diepte, de buiten-scan wordt niet gecorrumpeerd.
     g_noo233_depth = g_noo233_depth + 1
     let rs: *ResultSet = ndb_execute_ast(g_subquery_db, sub_ast, params, num_params)
@@ -8446,7 +8446,7 @@ fn ndb763_render_element(val: int64, node: *AstNode, ctx: *EvalContext) -> int64
 // 0 = geen temp (g_ccat_ptr = originele waarde, niet door ons geleend).
 // Typing komt uit exec_expr_static_type (kolom-schema / literal / CAST /
 // intern-functies) — NIET uit pointer-range heuristiek: de pg-wire server
-// (Python/ctypes, testserver) malloc't z'n brk-heap LAAG (< 1TB), zodat
+// (Python/ctypes-host) malloc't z'n brk-heap LAAG (< 1TB), zodat
 // ndb_ptr_is_heapish geldige text-pointers vals afwees en text||text
 // op :5433 tot '' collapste (server-only regressie, 27aug bewezen met
 // /tmp/noo412_py_probe.py: bits 0x1853bf0, floor 0x10000000000).
@@ -9694,7 +9694,7 @@ fn ndb1228_node_statically_text(node: *AstNode, ctx: *EvalContext) -> int64 {
         if exec_expr_static_type(node, ctx) == SQL_TYPE_BLOB { return 1 }
         return 0
     }
-    // ||-concat is altijd tekst (intern).
+    // ||-concat is altijd tekst.
     if node.node_type == AST_EXPR_BINARY {
         if node.op == TK_OP_CONCAT { return 1 }
     }
@@ -9870,7 +9870,7 @@ fn exec_is_string_operand(node: *AstNode, ctx: *EvalContext) -> bool {
     // en gaf het TEXT-vs-INT error-blok vals 42883-gedrag (0 rijen).
     if node.node_type == AST_EXPR_ROW { return 1 }
     // intern: PARAM (?) — type-onbekende placeholder. Oude pad
-    // (intern) classify met ndb_ptr_is_heapish (adres-range); dat wees
+    // classify met ndb_ptr_is_heapish (adres-range); dat wees
     // pymalloc-buffers (<512 B, adres < NDB_PTR_FLOOR) en kleine brk-mallocs
     // (intern: 0x1853bf0) vals af -> param op int-pad -> vergelijking
     // nooit gelijk -> STIL 0 rijen (intern m5: buffer 10 B = 0 rijen,
@@ -10573,7 +10573,7 @@ let g_ovf331_err: int64 = 0   // 1 = integer out of range (22003)
 // intern: math-domein-fouten (PG 2201E/2201F) + generic "value out of
 // range: overflow" (22003) voor exp/power. Zelfde sticky-markerpatroon
 // als 331; de tail-choosers lezen de markers via ndb329_math_error_rs.
-let g_math329_err: int64 = 0  // 1 = 2201E log, 2 = 2201F sqrt(-)/pow(0,neg), 3 = 22003 overflow, 4 = 22012 div0; 20 = 22P02 text->int literal (intern), 21 = 42883 text-kolom in arith (intern)
+let g_math329_err: int64 = 0  // 1 = 2201E log, 2 = 2201F sqrt(-)/pow(0,neg), 3 = 22003 overflow, 4 = 22012 div0; 20 = 22P02 text->int literal, 21 = 42883 text-kolom in arith
 let g_math329_div0: int64 = 0 // compat: mod/div deler-nul (1 = 22012)
 // intern: to_number-fouten (22P02 invalid numeric-input / 22003 field
 // overflow) — zelfde sticky-markerpatroon als 331/329; chooser levert
@@ -10643,7 +10643,7 @@ fn ndb329_math_error_rs() -> *ResultSet {
     // intern: extract/date_part op unknown/tekst-bron - PG 18.1
     // orakel 24sep. 35 = extract 42725; 37 = extract 42883;
     // 38/39 = date_part-zelfde zonder pg_catalog-prefix.
-    // Wire: "is not unique" -> 42725 (intern), FN_RE -> 42883
+    // Wire: "is not unique" -> 42725, FN_RE -> 42883
     // (intern/723) - geen wire-wijziging nodig.
     if g_math329_err == 35 {
         return exec_error_rs("function pg_catalog.extract(unknown, unknown) is not unique")
@@ -11009,7 +11009,7 @@ fn ndb564_chr_encode(cp: int64) -> int64 {
 // = rint(cents*f) half-even; money/int = cents/k trunc (22012);
 // money/flt = rint(cents/f); money/money = float8 (cash_div_cash);
 // scalar*money = money (mirror-ops); scalar/money, money*money,
-// money%int = 42883. money = intern int64 cents (intern).
+// money%int = 42883. money = intern int64 cents.
 fn ndb870_other_num(t: int64) -> int64 {
     if t == SQL_TYPE_INTEGER { return 1 }
     if t == SQL_TYPE_INT2 { return 1 }
@@ -12593,7 +12593,7 @@ fn exec_eval_expr(node: *AstNode, ctx: *EvalContext) -> int64 {
                     // k als f64-BITS meegeven; int-k ook via bits-pad
                     // (helper herkent int-vorm via is_real==0 en leest
                     // de waarde dan als int64). REAL-literal-eval
-                    // (intern) retourneert AL raw f64-bits, dus
+                    // retourneert AL raw f64-bits, dus
                     // k726_val is in beide gevallen het juiste slot.
                     let k726_bits: int64 = k726_val
                     // intern (N18): µs-exacte variant — tijd-frac via
@@ -12724,7 +12724,7 @@ fn exec_eval_expr(node: *AstNode, ctx: *EvalContext) -> int64 {
             let l641ts: int64 = exec_expr_is_ts_tree(node.left, ctx)
             let r641ts: int64 = exec_expr_is_ts_tree(node.right, ctx)
             if l641ts == 1 && r641ts == 1 {
-                // date - date = int-days (intern); alleen echte
+                // date - date = int-days; alleen echte
                 // timestamp-kanten (of gemengd date/ts) gaan hierheen.
                 let l641d: int64 = exec_expr_is_date_tree(node.left, ctx)
                 let r641d: int64 = exec_expr_is_date_tree(node.right, ctx)
@@ -12803,7 +12803,7 @@ fn exec_eval_expr(node: *AstNode, ctx: *EvalContext) -> int64 {
         //   '1 day' + '24 hours' = '1 day 24:00:00'  (time blijft 24h)
         // Slots per kant: string_val_len = kalender-mons, limit_val =
         // tijd-component (intern: sec/min/hour + fracties), int_val =
-        // sec-totaal incl. mons*30d-equivalent (intern). day-secs =
+        // sec-totaal incl. mons*30d-equivalent. day-secs =
         // int_val - mons*30d - time (altijd veelvoud van 86400 — sub-dag
         // seconden zitten volledig in time). Eén C-helper (Bug #46),
         // NC doet alléén dispatch.
@@ -14434,7 +14434,7 @@ fn exec_eval_expr(node: *AstNode, ctx: *EvalContext) -> int64 {
                 extern fn ndb629_json_op(op: int64, l: int64, r: int64, rt: int64) -> int64
                 // intern: rty bepalen zoals het pijl-blok — een INT rechts
                 // (literal of expressie) is een raw int-slot; hard-coded 0
-                // deed de C-kant jr=strlen((char*)0x1) -> SEGV (intern).
+                // deed de C-kant jr=strlen((char*)0x1) -> SEGV.
                 let rty637m: int64 = 0
                 let rstat637: int64 = exec_expr_static_type(node.right, ctx)
                 if rstat637 == SQL_TYPE_INTEGER || rstat637 == SQL_TYPE_INT8
@@ -14809,7 +14809,7 @@ if node.op == TK_OP_BITAND || node.op == TK_OP_BITOR
             // viel % hier dóór naar het int-pad (l_num % r_num) dat de raw
             // f64-SLOT-bits als int64 modde: 7.5 % 2 = 0 (bits even), 7 % 2.5
             // = 3.5E-323 (ruis). PG-mod = C fmod (teken van de deeltal) —
-            // ndb_fmod_bits bestaat al voor de mod()-fn-vorm (intern).
+            // ndb_fmod_bits bestaat al voor de mod()-fn-vorm.
             if node.op == TK_OP_PERCENT {
                 extern fn ndb331_f64_is_zero(bits: int64) -> int64
                 extern fn ndb366_quantize_bits(real_bits: int64, scale: int64) -> int64
@@ -16861,7 +16861,7 @@ if node.op == TK_OP_BITAND || node.op == TK_OP_BITOR
         }
     }
 
-    // ILIKE pattern (intern) — zelfde structuur als LIKE hierboven, maar
+    // ILIKE pattern — zelfde structuur als LIKE hierboven, maar
     // met exec_ilike_match (case-fold). Geen colcache-fastpath: die is
     // case-sensitief; ILIKE valt door naar deze generieke evaluator.
     if node.node_type == AST_EXPR_ILIKE {
@@ -17034,7 +17034,7 @@ if node.op == TK_OP_BITAND || node.op == TK_OP_BITOR
         return 0
     }
 
-    // CASE WHEN ... THEN ... ELSE ... END (intern)
+    // CASE WHEN ... THEN ... ELSE ... END
     if node.node_type == AST_EXPR_CASE {
         // intern F2: waarde congruent maken met de statisch bepaalde
         // coltype (exec_expr_static_type). Zonder coercie kon THEN 42
@@ -17223,7 +17223,7 @@ if node.op == TK_OP_BITAND || node.op == TK_OP_BITOR
         // i.p.v. alleen de matches (16 i.p.v. 2, sweep ronde 10 X1-klasse).
         // Render van de NULL zelf loopt via exec_expr_static_type
         // (SQL_TYPE_NULL -> None-render, bewezen door X6) en vergelijkingen
-        // resetten de vlag vóór hun operanden (intern) -> geen lekkage.
+        // resetten de vlag vóór hun operanden -> geen lekkage.
         g_eval_null = 1
         return 0  // no match, no ELSE
     }
@@ -18532,7 +18532,7 @@ fn ndb_real_to_str_scaled617(val: int64, scale: int64) -> int64 {
 
 
 // intern F2: waarde-coercie naar het statisch bepaalde doeltype. Zelfde
-// conversie-matrix als ndb_alter_convert_value (intern), maar dan voor de
+// conversie-matrix als ndb_alter_convert_value, maar dan voor de
 // expressie-evaluator: waarborgt dat het executor-slot congruent is met
 // de coltype-metadata die exec_expr_static_type rapporteert. Zonder dit
 // kon een INT-slot onder TEXT-metadata vallen -> render cast(int als
@@ -19452,7 +19452,7 @@ fn ndb617_eval_dscale(node: *AstNode, ctx: *EvalContext) -> int64 {
 // literals. Voor / worden de operand-waarden via exec_eval_expr geëvalueerd
 // (letterlijk — goedkoop, en het no_from-pad heeft nog geen rij-context).
 // Kolom-refs/andere fn's -> -1 (legacy render); ::numeric-cast -> bron-
-// dscale (intern).
+// dscale.
 // intern: is het extract/date_part-input-argument een date (zonder tijd)?
 // Detectie: CAST-op=date, of een string-literal van exact 10 tekens in het
 // YYYY-MM-DD-patroon (zo rendert PG de epoch kaal).
@@ -19731,7 +19731,7 @@ fn ndb598_static_scale(node: *AstNode, ctx: *EvalContext) -> int64 {
 
 // intern: scale van één operand binnen de aritmetiek-propagatie.
 // Literal -> int_val (REAL) / 0 (INT); AVG-fn -> de avg-global;
-// ::numeric-cast (intern) -> static_scale van de binnenboom; anders -1
+// ::numeric-cast -> static_scale van de binnenboom; anders -1
 // (onbekend — bovenliggende combinatie valt dan terug op legacy -1).
 fn ndb598_operand_scale(opnd: *AstNode, ctx: *EvalContext) -> int64 {
     if opnd == null_ptr() as *AstNode { return -1 }
@@ -20145,8 +20145,8 @@ pub fn exec_expr_static_type(node: *AstNode, ctx: *EvalContext) -> int64 {
     // intern: predicaten in de SELECT-list zijn boolean (OID 16), niet
     // int (orakel PG18.1 :54330, 2sep: SELECT (1 BETWEEN 0 AND 2) ->
     // ('?column?', 16, True); idem IS NULL / IN / LIKE). Vergelijkingen
-    // (TK_OP_EQ-familie), IN/EXISTS (intern), AND/OR/NOT (intern) en
-    // regex (intern) hadden dit al — deze drie node-types vielen door
+    // (TK_OP_EQ-familie), IN/EXISTS, AND/OR/NOT en
+    // regex hadden dit al — deze drie node-types vielen door
     // naar de INTEGER-default en renderten 1/0 onder int-OID.
     if node.node_type == AST_EXPR_IS_NULL { return SQL_TYPE_BOOLEAN }
     if node.node_type == AST_EXPR_BETWEEN { return SQL_TYPE_BOOLEAN }
@@ -20216,7 +20216,7 @@ pub fn exec_expr_static_type(node: *AstNode, ctx: *EvalContext) -> int64 {
         // die alle drie niets. ALLEEN bij table_name_len==0: bij gekwalifi-
         // ceerde kolommen (b.c0) doet exec_is_real_operand een qualifier-
         // alias-dance die een ándere tabel kan treffen dan de broad lookup
-        // hierboven (intern) — dat pad onaangetast laten.
+        // hierboven — dat pad onaangetast laten.
         if node.table_name_len == 0 {
             if cty392 == SQL_TYPE_INTEGER || cty392 == SQL_TYPE_INT8
                 || cty392 == SQL_TYPE_INT2 { return cty392 }
@@ -20358,7 +20358,7 @@ pub fn exec_expr_static_type(node: *AstNode, ctx: *EvalContext) -> int64 {
             if node.left != null_ptr() as *AstNode {
                 // intern F2: kale element-KOLOM eerst via de echte coltype
                 // raadplegen — de COLUMN-tak van static_type dampt numeric-
-                // kolommen (intern) naar REAL, waardoor bare decimals uit
+                // kolommen naar REAL, waardoor bare decimals uit
                 // VALUES/derived als float8[] (1022) annuleerden i.p.v.
                 // numeric[] (1231). Orakel :54330: pg_typeof array_agg-
                 // element van (VALUES (1.5),(2.5)) = numeric[].
@@ -20451,7 +20451,7 @@ pub fn exec_expr_static_type(node: *AstNode, ctx: *EvalContext) -> int64 {
         }
         // intern: avg(int2/int4/int8) -> numeric (OID 1700, PG-pariteit);
         // avg(real/float8) -> float8 (OID 701). Waarde blijft f64-bits
-        // (intern) — alleen de RowDescription-OID verandert.
+        // — alleen de RowDescription-OID verandert.
         // intern: arg-check nu op static type (float8-herkomst), niet
         // is_real_tree — een decimal-literal is f64-SLOT maar numeric-
         // presentatie (PG: avg(1.5)=numeric, avg(real_col)=float8).
@@ -20495,7 +20495,7 @@ pub fn exec_expr_static_type(node: *AstNode, ctx: *EvalContext) -> int64 {
         }
         if node.op == KW_MAX || node.op == KW_MIN {
             // intern: float8 -> REAL; numeric-herkomst -> NUMERIC;
-            // integer: breedte volgen (intern).
+            // integer: breedte volgen.
             let mmt332: int64 = SQL_TYPE_NULL
             if node.left != null_ptr() as *AstNode {
                 mmt332 = exec_expr_static_type(node.left, ctx)
@@ -21495,7 +21495,7 @@ pub fn exec_expr_static_type(node: *AstNode, ctx: *EvalContext) -> int64 {
                 && exec_expr_is_ts_tree(node.left, ctx) == 1
                 && exec_expr_is_ts_tree(node.right, ctx) == 1
                 // date - date = integer (PG); current_date is óók een
-                // ts-tree (intern) — beide date-trees -> int-days.
+                // ts-tree — beide date-trees -> int-days.
                 && (exec_expr_is_date_tree(node.left, ctx) == 0
                     || exec_expr_is_date_tree(node.right, ctx) == 0))) {
             return SQL_TYPE_INTERVAL569
@@ -21924,7 +21924,7 @@ if node.op == TK_OP_LSHIFT || node.op == TK_OP_RSHIFT {
     // Voorheen miste exec_expr_static_type AST_EXPR_CAST volledig en viel
     // door naar INTEGER, terwijl de evaluator bij CAST(x AS TEXT) een
     // ndb_int_to_str-pointer retourneert -> coltype INT + pointer-bits in
-    // het slot -> SIGSEGV-waiting (intern). Nu congruent met de evaluator.
+    // het slot -> SIGSEGV-waiting. Nu congruent met de evaluator.
     if node.node_type == AST_EXPR_CAST {
         return node.op
     }
@@ -22618,7 +22618,7 @@ fn exec_agg_pure_fn_val(node: *AstNode, ctx: *EvalContext,
             return l827a
         }
         // intern: char_length/character_length rond agg-exprs
-        // (char_length(max(naam))-vorm) — codepoint-telling (intern).
+        // (char_length(max(naam))-vorm) — codepoint-telling.
         if ndb_fn_name_eq(node.name, node.name_len, "char_length", 11) == 1
             || ndb_fn_name_eq(node.name, node.name_len, "character_length", 16) == 1 {
             g_eval_null = 0
@@ -22817,7 +22817,7 @@ fn exec_agg_pure_fn_val(node: *AstNode, ctx: *EvalContext,
         // intern: TRUNC over aggregate (trunc(avg(x)) / trunc(sum(x),2))
         // viel door naar exec_eval_expr -> binnen-agg zonder rij-context
         // -> vals sticky "type mismatch: text vs numeric". Spiegel van het
-        // round-pad hierboven (intern); slot-type via ndb332 (REAL/numeric).
+        // round-pad hierboven; slot-type via ndb332 (REAL/numeric).
         if ndb_fn_name_eq(node.name, node.name_len, "trunc", 5) == 1 {
             g_eval_null = 0
             let tv_f: int64 = exec_agg_expr_val(node.left, ctx, match_rows, match_rows2, num_matches, table, table2)
@@ -23990,7 +23990,7 @@ pub fn ndb735_default_for(dnode: *AstNode, arg_is_real: int64, arg_is_text: int6
         ndb735_g_null = 0
         return 1
     }
-    // REAL-literal: int_val bevat de f64-bits (intern).
+    // REAL-literal: int_val bevat de f64-bits.
     if dnode.node_type == AST_EXPR_REAL {
         if arg_is_text != 0 { return 0 }
         let bits735: int64 = mem_read(ndb_ptr_add_bytes(dnode as int64, 32))
@@ -24759,7 +24759,7 @@ fn ndb872_render_subq_array(node: *AstNode, ctx: *EvalContext) -> int64 {
                 noodle_free(out872)
                 out872 = tj872
             } else {
-                // numeriek: real-bits vs int onderscheiden (intern)
+                // numeriek: real-bits vs int onderscheiden
                 if fty872 == SQL_TYPE_REAL || fty872 == SQL_TYPE_FLOAT4
                     || fty872 == SQL_TYPE_FLOAT8 || fty872 == SQL_TYPE_NUMERIC {
                     extern fn ndb_real_to_str(bits: int64) -> int64
@@ -25298,9 +25298,9 @@ fn ndb593_render_array(vals: *int64, nulls: *int64, n: int64,
 //   (2e arg, literal-vorm), DISTINCT dedup (intern-machine), optionele
 //   ORDER BY single-key (insertion sort, text via exec_str_compare).
 // f64 altijd als bits (intern-conventie). Vlakke sequentiële ifs
-// (Bug #46); geen fn-calls in short-circuit-operanden (intern).
+// (Bug #46); geen fn-calls in short-circuit-operanden.
 // == intern: STAR-arg op non-count aggregates =====================
-// Keyword-aggregaten hebben name=null (intern); de r341b-guards riepen
+// Keyword-aggregaten hebben name=null; de r341b-guards riepen
 // ndb328_mark_unknown_fn(node.name=0, len=0) -> g_fn328_len=0 -> de
 // consumers vielen door op generieke "type mismatch: text vs numeric
 // comparison"-tekst i.p.v. "function sum() does not exist" (PG 18.1).
@@ -26681,7 +26681,7 @@ fn exec_agg_expr_val(node: *AstNode, ctx: *EvalContext,
                     }
                     return ndb_fdiv(acc, nf366)
                 }
-                // integer-AVG: som is int-bits -> eerst naar f64 (intern)
+                // integer-AVG: som is int-bits -> eerst naar f64
                 // intern: idem — som eerst naar f64-bits voor de scale.
                 extern fn ndb598_div_rscale(num_bits: int64, den_bits: int64,
                                             ds1: int64, ds2: int64) -> int64
@@ -26771,7 +26771,7 @@ fn exec_agg_expr_val(node: *AstNode, ctx: *EvalContext,
             if n1024 == 1 || v1024 != 0 { return 1 } else { return 0 }
         }
         // op 4/5 = IS [NOT] DISTINCT FROM (unary-shape): rechts recursief,
-        // dan zelfde NULL-veilige compare als het per-rij-pad (intern).
+        // dan zelfde NULL-veilige compare als het per-rij-pad.
         if node.op == 4 || node.op == 5 {
             g_eval_null = 0
             let rv1024: int64 = exec_agg_expr_val(node.right, ctx, match_rows, match_rows2, num_matches, table, table2)
@@ -27090,7 +27090,7 @@ fn exec_agg_expr_val(node: *AstNode, ctx: *EvalContext,
         // CONCAT / % e.a. met geneste aggs: buiten scope (zeldzaam)
         // intern (defect B rest-gap): || rond agg-exprs (CAST(avg(x) AS
         // TEXT) || '') viel door naar exec_eval_expr -> binnen-agg zonder
-        // rij-context -> '0'. Zelfde concat als exec_eval_expr (intern),
+        // rij-context -> '0'. Zelfde concat als exec_eval_expr,
         // maar operanden recursief agg-aware.
         if bop == TK_OP_CONCAT {
             g_eval_null = 0
@@ -27771,7 +27771,7 @@ fn ndb_tensor_resolve_cached(sptr: *int8, slen: int64) -> int64 {
 // graceful error-vlag (PG 42883 undefined_function), -1 -> oud pad
 // (ndb_c_safe_strlen-vingnet in de helpers vangt afwijkende gevallen).
 // intern: PG-pariteit message "function <fn>(<type>) does not exist".
-// g_strfn_name: 0=lower 1=upper 2=length 3=left 4=right 5=chr (intern);
+// g_strfn_name: 0=lower 1=upper 2=length 3=left 4=right 5=chr;
 // arg_int: 1=int 0=real 2=numeric 3=multi/empty-args.
 // intern: geo-error-render — 42883-pariteit (r287). g_geo740_type is een
 // korte categorie-code: 0=area, 1=center, 2=distance, 3=contains, 4=overlap,
@@ -30818,7 +30818,7 @@ fn ndb647_c_el() -> int64 {
     g_647_re_guards_n = g_647_re_guards_n + 1
     if mode == 1 {
         // '*': s=SPLIT(ae, xj); ad → pg(PROGRESS) → jb(JMP s); xj
-        // lazy (intern): SPLIT(xj, ae) — exit eerst, body als alternatief
+        // lazy: SPLIT(xj, ae) — exit eerst, body als alternatief
         let s: int64 = ndb647_emit(4, ae, 0)
         if s < 0 { return 0 }
         let pg: int64 = ndb647_emit(11, gslot, 0)
@@ -32520,7 +32520,7 @@ fn ndb961_decode_fmt(fcode: int64, s: int64, slen: int64) -> int64 {
 
 // intern + intern: hash/encoding-familie — md5(text|bytea)->text,
 // sha256(bytea)->bytea (\x-cel), encode(bytea,fmt)->text,
-// decode(text,fmt)->bytea (intern).
+// decode(text,fmt)->bytea.
 // Orakel PG18.1 :54330 (14sep): md5 hash't TEXT-input als ruwe
 // lettertekens (ook \\x-vormen: md5('\x616263') = md5 van 8 chars),
 // bytea-input via canon-cel hex-decode; sha256/encode lezen ELKE
@@ -32592,7 +32592,7 @@ fn ndb722_eval_hash_fns(node: *AstNode, ctx: *EvalContext, arg1: int64, num_args
     // md5: text (1) + unknown (3) + bytea (2) alle geldig.
     // sha256/encode: bytea (2) + unknown (3) geldig; getypt text (1)
     // = 42883 (orakel: sha256('abc'::text) bestaat niet).
-    // decode (intern): text (1) + unknown (3) geldig; bytea (2) en
+    // decode: text (1) + unknown (3) geldig; bytea (2) en
     // numeriek (0) = 42883 (orakel: decode('abc'::bytea,'hex') en
     // decode(sha256('x'),'hex') bestaan niet — spiegel van encode).
     if is_md5 == 0 && is_dec == 0 && acls == 1 {
@@ -32701,7 +32701,7 @@ fn ndb722_eval_hash_fns(node: *AstNode, ctx: *EvalContext, arg1: int64, num_args
         }
         return rv
     }
-    // -- DECODE(text, fmt) -> bytea (intern) ----------------------
+    // -- DECODE(text, fmt) -> bytea ----------------------
     if is_dec == 1 {
         let second: *AstNode = ndb_get_next(first)
         if second == null_ptr() as *AstNode {
@@ -35135,7 +35135,7 @@ extern fn ndb658_guc_get(name: *int8, name_len: int64) -> *int8
         }
         if dp_f.node_type == AST_EXPR_STRING { ndb_maybe_free(fv_dp, 0, 0) }
         // intern: gebruik de intern-motor (zelfde 19 velden als EXTRACT);
-        // ndb_dt_extract kent er maar 6. Retour = f64-bits (intern).
+        // ndb_dt_extract kent er maar 6. Retour = f64-bits.
         // intern: interval-bron eerst checken (zelfde detectie als het
         // EXTRACT-pad) — anders gaat een interval-slotwaarde als string-
         // pointer de 729-motor in -> strlen op klein int -> SEGV (live
@@ -35154,7 +35154,7 @@ extern fn ndb658_guc_get(name: *int8, name_len: int64) -> *int8
             extern fn ndb729_iv_text_parts(sptr: int64, slen: int64,
                                            out_secs: *int64, out_mons: *int64) -> int64
             if dp_t.node_type == AST_EXPR_INTERVAL {
-                // maanden staan parse-time in string_val_len (intern)
+                // maanden staan parse-time in string_val_len
                 let iv_secs_dp: int64 = dp_t.int_val
                 let mons_dp: int64 = dp_t.string_val_len
                 // intern: µs-slot (offset_val) meenemen (S4/S5).
@@ -35236,7 +35236,7 @@ extern fn ndb658_guc_get(name: *int8, name_len: int64) -> *int8
         let v665_1: int64 = exec_eval_expr(a665_1, ctx)
         let v665_2: int64 = exec_eval_expr(a665_2, ctx)
         let v665_3: int64 = exec_eval_expr(a665_3, ctx)
-        // duur-slots: interval-node evalueert naar int-seconden (intern)
+        // duur-slots: interval-node evalueert naar int-seconden
         let d665_1: int64 = v665_1
         if a665_1.node_type == AST_EXPR_INTERVAL { d665_1 = ndb_node_get_int_val(a665_1) }
         let d665_3: int64 = v665_3
@@ -35412,7 +35412,7 @@ extern fn ndb658_guc_get(name: *int8, name_len: int64) -> *int8
 
     // intern/intern: extract(field from ts|interval) — special form
     // uit de parser: node.left = INT-node met veldcode, node.right =
-    // bron-expressie. Veldcodes 1-6 = kale tm-componenten (intern),
+    // bron-expressie. Veldcodes 1-6 = kale tm-componenten,
     // 7-19 = PG-uitbreiding (intern, orakel :54330). Retour = f64-BITS
     // (intern-conventie); static_type zet SQL_TYPE_NUMERIC (wire 1700,
     // PG: extract -> numeric — was int4, sweep r283 D03/D09).
@@ -35440,7 +35440,7 @@ extern fn ndb658_guc_get(name: *int8, name_len: int64) -> *int8
         }
         if iv_729 == 1 {
             // maanden staan parse-time in string_val_len van de INTERVAL-
-            // node (intern); de side-channel global is per-statement
+            // node; de side-channel global is per-statement
             // onbetrouwbaar bij meerdere literals.
             if node.right.node_type == AST_EXPR_INTERVAL {
                 let iv_secs: int64 = node.right.int_val
@@ -35946,7 +35946,7 @@ extern fn ndb658_guc_get(name: *int8, name_len: int64) -> *int8
     // PG14+ semantiek: n<0 = "all but last |n|" (left) resp.
     // "all but first |n|" (right); n=0 = ''; n>len = hele string.
     // arg1 = string (al geëvalueerd boven), n = 2e arg uit de chain.
-    // Literal-string-args zijn per-row dups (intern) → bevrijden na
+    // Literal-string-args zijn per-row dups → bevrijden na
     // gebruik (intern-patroon, kept=dst).
     if ndb_fn_name_eq(fname, fname_len, "left", 4) == 1
         || ndb_fn_name_eq(fname, fname_len, "right", 5) == 1 {
@@ -36740,7 +36740,7 @@ extern fn ndb658_guc_get(name: *int8, name_len: int64) -> *int8
         return 0
     }
 
-    // NULLIF(a, b) — return NULL if a == b, else return a (intern)
+    // NULLIF(a, b) — return NULL if a == b, else return a
     // intern: twee stil-defecten op de TEXT-tak:
     // 1) Raw `arg1 == arg2` is een POINTER-vergelijking voor strings: de
     //    match-rij (a == b qua inhoud, maar verschillende allocaties) gaf
@@ -38983,16 +38983,16 @@ fn ndb_astptrarr_get(arr: **AstNode, idx: int64) -> *AstNode {
 }
 
 // Helper: set int64 in flat array at linear index
-let g_window_arg_cols: *int64 = null  // arg column index per output column (intern)
-let g_window_part_cols: *int64 = null  // partition column index (intern)
-let g_window_sort_cols: *int64 = null  // sort column index (intern)
-let g_window_offset: *int64 = null     // LAG/LEAD offset per output column (intern)
+let g_window_arg_cols: *int64 = null  // arg column index per output column
+let g_window_part_cols: *int64 = null  // partition column index
+let g_window_sort_cols: *int64 = null  // sort column index
+let g_window_offset: *int64 = null     // LAG/LEAD offset per output column
 // intern: ORDER BY-richting (DESC=1) per window-kolom. De window-pass
 // rangschikte hardgecodeerd ASC (rn/rank/dense telden "value < my"),
 // waardoor ORDER BY x DESC stilletjes ASC bleef: top-1-per-groep gaf
-// de MIN i.p.v. de MAX. Parser slaat sort_desc al in de AST (intern);
+// de MIN i.p.v. de MAX. Parser slaat sort_desc al in de AST;
 // executor negeerde hem.
-let g_window_sort_desc: *int64 = null  // sort direction per output column (intern)
+let g_window_sort_desc: *int64 = null  // sort direction per output column
 
 // intern: window-evaluatie-context voor de per-rij expressie-evalua-
 // tie. Geneste windows (rank() OVER (..)::text) kunnen niet in de
@@ -39050,7 +39050,7 @@ pub fn ndb_rs_set_coltype(rs: *ResultSet, idx: int64, val: int64) {
 // type (1.5::real -> "float4", 1.5::int -> "int4", 1.5::int8 ->
 // "int8", 1.5::text -> "text"). De intern-kaart dekte alleen
 // text/numeric/integer/real(3) en mapte REAL->"numeric" —::real levert
-// echter FLOAT4(13) (intern), dus zelfs dát kwam op ?column? uit.
+// echter FLOAT4(13), dus zelfs dát kwam op ?column? uit.
 fn ndb582_item_colname(rs: *ResultSet, idx: int64, node0: *AstNode) -> int64 {
     // Kern zoeken: cast-ketens afpellen (PG kijkt door TypeCast heen).
     let core: *AstNode = node0
@@ -41295,7 +41295,7 @@ fn ndb700_agg_display_name_len(op: int64) -> int64 {
 // intern: maximaal aantal argumenten per aggregaat volgens de
 // geregistreerde signatures. 0 = deze agg kent geen extra args
 // (elke comma-vorm is 42883 "function <n>(t1, t2) does not exist").
-// corr-familie = exact 2 (intern), string_agg = exact 2 (intern),
+// corr-familie = exact 2, string_agg = exact 2,
 // rest = 1 (PG: geen 2-arg count/sum/max/min/avg/stddev/array_agg/...).
 fn ndb700_arity_max(op: int64) -> int64 {
     if ndb882_is_corr_family(op) == 1 { return 2 }
@@ -41745,7 +41745,7 @@ pub fn ndb_exec_select_no_from(ast: *AstNode, params: *int64, num_params: int64)
     }
 
     // intern: unnest in de target-list (r312: SELECT unnest(ARRAY[1,2,3])
-    // -> 3 rijen). Lockstep-model als jsonb_path_query (intern): count
+    // -> 3 rijen). Lockstep-model als jsonb_path_query: count
     // eerst, dan per-rij element-render via cursor-globals.
     let has_646srf: int64 = 0
     let si646: int64 = 0
@@ -42031,7 +42031,7 @@ pub fn ndb_exec_select_no_from(ast: *AstNode, params: *int64, num_params: int64)
                 // NULL::real -> 700, NULL=NULL -> bool/16, abs(NULL) ->
                 // 701). De oude wipe naar SQL_TYPE_NULL adverteerde 25
                 // (text) voor élke NULL-cel; string_to_array-uitzondering
-                // (intern) is hiermee overbodig — alles houdt zijn type.
+                // is hiermee overbodig — alles houdt zijn type.
             }
             // intern: NUMERIC-render-schaal zetten (globals zijn vers door
             // de evaluatie hierboven; NULL-cel genegeerd door de wire).
@@ -43303,7 +43303,7 @@ fn noo242_copy_item_fields(dst: *AstNode, src: *AstNode) -> void {
 // intern-D residual (296564fb): hoe bereikt een clausule-item de
 // ordinal-check? Bare 2 -> AST_EXPR_INT (klassiek). Maar -1 parst NIET
 // als negative INT op het exponent-operand-pad: sql_parse_exponent_
-// operand (intern) wikkelt unair min bewust als BINARY(op=MINUS,
+// operand wikkelt unair min bewust als BINARY(op=MINUS,
 // left=NULL, right=INT) zonder fold — de fold naar negative INT-literal
 // bestaat alléén in sql_parse_primary_inner, dat het minteken op dit
 // pad nooit ziet. Gevolg: ORDER BY -1 ontsnapte de AST_EXPR_INT-check,
@@ -43482,7 +43482,7 @@ fn ndb386_key_eq(a: int64, b: int64, a_null: int64, b_null: int64,
 // ========================================
 // intern: LAG/LEAD pre-pass O(n log n)
 // ========================================
-// Oud pad (intern): per rij een O(n) my_pos-scan + per kandidaat een
+// Oud pad: per rij een O(n) my_pos-scan + per kandidaat een
 // verse O(n) wpos-scan = O(n^3) totaal (9259 rijen ~ 2 uur, dossier
 // intern). Nieuw pad: EEN heapsort van scan-indices op
 // (partitie-key, order-key, scan-pos) en dan een wandeling die
@@ -43743,7 +43743,7 @@ fn noo702_group_of(match_rows: **SqlRow, num_matches: int64, idx: int64,
 }
 
 // intern: rijk-op-rijk frame-membership voor first_value/last_value/
-// nth_value — identiek berekeningsmodel als het aggregate-pad (intern).
+// nth_value — identiek berekeningsmodel als het aggregate-pad.
 // excl: 0=NO OTHERS, 1=CURRENT ROW, 2=GROUP, 3=TIES.
 fn noo702_in_frame(match_rows: **SqlRow, num_matches: int64, j: int64, me: int64,
                    part_col_idx: int64, my_part_v: int64, my_part_null: int64,
@@ -44024,7 +44024,7 @@ fn ndb294_col_in_scope(tbl: *SqlTable, name: *int8, name_len: int64) -> int64 {
     return 0
 }
 
-// intern: is "name" een USING-join-kolom (intern)? Dan NIET ambigu —
+// intern: is "name" een USING-join-kolom? Dan NIET ambigu —
 // PG merged de USING-kolom tot één output-kolom en resolveert unqualified
 // refs naar de primaire kant (JOIN ... USING (id): "SELECT id" is legaal).
 fn ndb294_is_using_col(ast: *AstNode, name: *int8, name_len: int64) -> int64 {
@@ -44045,7 +44045,7 @@ fn ndb294_is_using_col(ast: *AstNode, name: *int8, name_len: int64) -> int64 {
 }
 
 // intern: unqualified AST_EXPR_COLUMN-ref ambigu? telt primary + join +
-// extra-tabellen (intern). Retour 1 = ambigu (kolom bestaat in >=2
+// extra-tabellen. Retour 1 = ambigu (kolom bestaat in >=2
 // tabellen in scope en is géén USING-kolom). Zet g_amb294_buf/len bij
 // ambiguïteit (voor het PG-bericht met kolomnaam). ORDINALS niet raken:
 // AST_EXPR_INT hoort hier niet thuis.
@@ -44321,7 +44321,7 @@ fn ndb718_natural_desugar(db: *SqlDatabase, ast: *AstNode) -> int64 {
     ast.join_using_cols = ucols
     ast.num_join_using = un
     // equijoin-AST (identieke shape als sql_parse_join_using)
-    let acc: int64 = 0  // int64 chain-walk (intern)
+    let acc: int64 = 0  // int64 chain-walk
     let ui: int64 = 0
     while ui < un {
         let cptr: *int8 = ndb_arr_get(ucols, ui * 2) as *int8
@@ -47121,7 +47121,7 @@ pub fn ndb_exec_select(db: *SqlDatabase, ast: *AstNode,
     // C1-instrument: 1 page-safe wandeling per query). Guards identiek
     // aan het colcache-pad: geen JOIN, geen snapshot, geen RLS, >=1000
     // rijen of columnar, kolom-type TEXT, geen index (anders pakken de
-    // index-paden hierboven), waarde-kant rij-onafhankelijk (intern).
+    // index-paden hierboven), waarde-kant rij-onafhankelijk.
     if index_fast_hit == 0 && table2 == null_ptr() && g_extra_n == 0 && ast.where_expr != null_ptr() {
         let snap1228s: int64 = 0
         if g_mvcc_snapshot != 0 { snap1228s = 1 }
@@ -47451,7 +47451,7 @@ pub fn ndb_exec_select(db: *SqlDatabase, ast: *AstNode,
         }
     }
 
-    // intern r9: HASH JOIN fast path (intern). Alleen voor pure equi-join
+    // intern r9: HASH JOIN fast path. Alleen voor pure equi-join
     // (colA = colB, beide INTEGER-kolommen, geen snapshot actief). Bouwt
     // hashtable over de inner-tabel, probed per outer-rij. WHERE wordt
     // hieronder per paar via exec_eval_where geevalueerd (zelfde pad als
@@ -50954,7 +50954,7 @@ pub fn ndb_exec_select(db: *SqlDatabase, ast: *AstNode,
                         } else {
                             // intern: null-extended rij (row==null) -> cel
                             // NULL; null-status-mismatch = niet-gelijk. De
-                            // waarde-vergelijking hieronder (intern) loopt
+                            // waarde-vergelijking hieronder loopt
                             // alleen bij gelijke null-status (v1n==v2n==0).
                             let v1n: int64 = 0
                             let v2n: int64 = 0
@@ -52245,7 +52245,7 @@ pub fn ndb_exec_select(db: *SqlDatabase, ast: *AstNode,
         }
     }
 
-    // Apply LIMIT + OFFSET (intern)
+    // Apply LIMIT + OFFSET
     let offset_start: int64 = 0
     if ast.limit_with_ties == 1 {
         // intern: venster+peers zijn al geselecteerd en gecompacteerd in
@@ -54172,7 +54172,7 @@ fn exec_build_aggregate(ast: *AstNode, ctx: *EvalContext,
     noodle_free(agg_dis_cnt)
     noodle_free(agg_dis_str)
 
-    // intern (intern): HAVING op de globale aggregate. Dit pad (geen
+    // intern: HAVING op de globale aggregate. Dit pad (geen
     // GROUP BY, enkelvoudig aggregaat) negeerde ast.having_expr volledig
     // -> false positives (SELECT count(*) ... HAVING count(*) > 999 gaf
     // toch de rij terug). De globale vorm heeft precies één impliciete
@@ -54203,7 +54203,7 @@ fn exec_build_aggregate(ast: *AstNode, ctx: *EvalContext,
 }
 
 // ========================================
-// HAVING CLAUSE EVALUATION (intern)
+// HAVING CLAUSE EVALUATION
 // ========================================
 
 // Compute an aggregate value for a specific group by scanning its rows.
@@ -54423,7 +54423,7 @@ fn exec_having_agg_value(node: *AstNode,
                 }
                 return ndb_fdiv(sum_val, nf1036)
             }
-            // integer-AVG: som is int-bits -> eerst naar f64 (intern),
+            // integer-AVG: som is int-bits -> eerst naar f64,
             // zelfde staart als het per-rij pad.
             extern fn ndb598_div_rscale(num_bits: int64, den_bits: int64,
                                         ds1: int64, ds2: int64) -> int64
@@ -54826,7 +54826,7 @@ pub fn exec_having_value(node: *AstNode,
     // eerste rij. Hergebruikt het intern-pad van exec_eval_expr (cache-
     // markers name_len 42/43): cached uncorrelated resultaat komt uit
     // node.int_val, anders verse executie met outer-context-save en
-    // depth-isolatie (intern). HAVING-condities zijn per groep constant
+    // depth-isolatie. HAVING-condities zijn per groep constant
     // t.o.v. correlatie tegen de buiten-tabel (geen ctx.row-reset), dus
     // eval via exec_eval_expr is hier veilig en memoized.
     if node.node_type == AST_EXPR_SUBQUERY {
@@ -55069,7 +55069,7 @@ fn exec_eval_having_for_group(having_expr: *AstNode,
         }
         // intern: op 6..9 (IS [NOT] TRUE/FALSE) vielen hier vroeger
         // stil-door naar return 1 (altijd-pass). Nu de echte tabel:
-        // NULL telt als "niet true en niet false" (intern).
+        // NULL telt als "niet true en niet false".
         if having_expr.op == 6 {
             if is_null_h == 0 && sv != 0 { return 1 }
             return 0
@@ -55182,7 +55182,7 @@ fn exec_group_pure_fn_val(node: *AstNode, gi: int64, row_group_map: *int64,
             return l827g
         }
         // intern: char_length/character_length in group-context —
-        // spiegel van de length-tak hierboven, codepoints (intern).
+        // spiegel van de length-tak hierboven, codepoints.
         if ndb_fn_name_eq(node.name, node.name_len, "char_length", 11) == 1
             || ndb_fn_name_eq(node.name, node.name_len, "character_length", 16) == 1 {
             let clg_cls: int64 = ndb_strfn_arg_is_text(node.left, ctx)
@@ -55733,7 +55733,7 @@ pub fn exec_group_expr_value(node: *AstNode, gi: int64,
     // intern (defect B, GROUP-pad): CAST rond een aggregate (CAST(avg(x)
     // AS TEXT)) — zelfde gat als exec_agg_expr_val: zonder CAST-tak viel
     // de knoop door naar exec_eval_expr -> binnen-agg zonder group-ctx ->
-    // stil '0'. Spiegelt de CAST-tak uit exec_agg_expr_val (intern).
+    // stil '0'. Spiegelt de CAST-tak uit exec_agg_expr_val.
     if node.node_type == AST_EXPR_CAST {
         let val_g: int64 = exec_group_expr_value(node.left, gi, row_group_map, match_rows, match_rows2, num_matches, ctx)
         let src_ty_g: int64 = exec_expr_static_type(node.left, ctx)
@@ -56608,7 +56608,7 @@ fn exec_build_group_aggregate(ast: *AstNode, ctx: *EvalContext,
     let gb_agg_types: *int64 = noodle_alloc(num_aggs * sizeof(int64))
     // intern: agg-arg kan uit RECHTER join-tabel komen (SUM(c.price)) —
     // bijhouden uit welke tabel de kolom komt zodat de read-loop uit
-    // ctx.row2 leest. Ook REAL-detectie (intern): SUM/MAX/MIN/AVG over
+    // ctx.row2 leest. Ook REAL-detectie: SUM/MAX/MIN/AVG over
     // REAL-kolommen moet met ndb_fadd/ndb_i64_to_f64_cmp accumuleren,
     // anders worden IEEE754-bits als int opgeteld (= garbage).
     let gb_agg_is_t2: *int64 = noodle_alloc(num_aggs * sizeof(int64))
@@ -59038,7 +59038,7 @@ fn exec_build_group_aggregate(ast: *AstNode, ctx: *EvalContext,
         }
     }
 
-    // Build result set — count groups that pass HAVING filter (intern)
+    // Build result set — count groups that pass HAVING filter
     // intern: HAVING-count loopt in group_order-volgorde (ORDER BY); LIMIT
     // cap wordt ná de count toegepast (PG: LIMIT ná sort + filter).
     let num_output_groups: int64 = 0
@@ -59339,7 +59339,7 @@ fn exec_build_group_aggregate(ast: *AstNode, ctx: *EvalContext,
         c = c + 1
     }
 
-    // Fill result data — only groups that pass HAVING (intern)
+    // Fill result data — only groups that pass HAVING
     // intern: iteratie in group_order-volgorde (ORDER BY); stop bij LIMIT.
     let gi2: int64 = 0
     let out_row: int64 = 0
@@ -59473,7 +59473,7 @@ fn exec_build_group_aggregate(ast: *AstNode, ctx: *EvalContext,
                 // stil verkeerd; live :5433 repro 25aug). Evalueer de
                 // expressie per groep via exec_group_expr_value (spiegel
                 // van exec_agg_expr_val internB, rijen gefilterd op
-                // real_gi). Expressie-keys (intern) zijn hierboven al
+                // real_gi). Expressie-keys zijn hierboven al
                 // afgehandeld; has_agg-expressies kunnen per definitie
                 // geen kale key-projectie zijn (PG staat dat niet toe).
                 // intern: bare window-items nemen de wv_all-pad
@@ -60723,7 +60723,7 @@ fn ndb_exec_insert(db: *SqlDatabase, ast: *AstNode,
         ki = ki + 1
     }
 
-    // Initialize all columns to their default values (intern)
+    // Initialize all columns to their default values
     // intern: kolommen ZONDER default (geen 16/128/256/512, geen
     // autoincrement-8) zijn NULL als ze niet expliciet een waarde krijgen
     // (PG-semantiek: omitted -> default -> NULL). De init-bits gaan de
@@ -61113,7 +61113,7 @@ fn ndb_exec_insert(db: *SqlDatabase, ast: *AstNode,
                         }
                         // intern: index-entries opruimen vóór free — het
                         // evict-pad bevrijdde de rij zonder ndb_index_on_delete_nc,
-                        // waardoor de PK-auto-index (intern) een dangling
+                        // waardoor de PK-auto-index een dangling
                         // row-pointer hield. Eén volgende index-lookup
                         // (SELECT ... WHERE id=x / PK-uniekheidscheck) las de
                         // bevrijde rij -> SIGSEGV (bewezen: OR REPLACE + float
@@ -61194,7 +61194,7 @@ fn ndb_exec_insert(db: *SqlDatabase, ast: *AstNode,
         viol = ndb_check_unique_nc(table, value_arr, n_cols, null_mask)
     }
     // intern: bij checked_via_index=1 short-circuitte het oude pad de
-    // UNIQUE-kolommen — met de PK-auto-index (intern) bestáát de index
+    // UNIQUE-kolommen — met de PK-auto-index bestáát de index
     // altijd, dus UNIQUE-c0-schendingen gingen altijd stilletjes door.
     // Alleen de PK-kolom is dan al gecheckt; de rest wordt alsnog gescand.
     if viol == 0 && checked_via_index == 1 {
@@ -61590,7 +61590,7 @@ pub fn ndb_exec_insert_batch_nulls(db: *SqlDatabase, ast: *AstNode,
         row_mask = noo393_cell[0]
         noodle_free(noo393_cell)
         // intern: via constraint-aware insert i.p.v. kale ndb_insert_row —
-        // het batch-pad sloeg PK/UNIQUE (intern) én CHECK/FK (intern)
+        // het batch-pad sloeg PK/UNIQUE én CHECK/FK
         // volledig over. rowid<=0 = constraint-violatie: batch afbreken
         // met error (rijen vóór de overtreding blijven — pre-existing
         // non-atomiciteit, buiten scope).
@@ -63506,7 +63506,7 @@ fn ndb_exec_create_index(db: *SqlDatabase, ast: *AstNode) -> *ResultSet {
 }
 
 // ========================================
-// DROP INDEX EXECUTOR (intern)
+// DROP INDEX EXECUTOR
 // ========================================
 
 fn ndb_exec_drop_index(db: *SqlDatabase, ast: *AstNode) -> *ResultSet {
@@ -63571,7 +63571,7 @@ let g_899_count: int64 = 0
 //
 // Elke geregistreerde verbinding (NdbConnection via de API-laag) krijgt
 // een eigen executor-scope: MVCC-snapshot, AS OF, 834-xid(+cache),
-// savepoint-stack (intern) en DDL-journal (intern). De executor-
+// savepoint-stack en DDL-journal. De executor-
 // globals blijven dé bron van waarheid op de hot path; sessie-wissel
 // (per statement, aangeroepen door ndb_api_execute*) is een O(1)
 // save/restore + pointer-swap van de stack-arrays. Geen enkele scan-
@@ -63912,7 +63912,7 @@ fn ndb899_init() -> void {
 
 // Kloon één rij: velden via letterlijke byte-offsets (intern + GEP-bug:
 // field-access op param/let-ptrs zwijgt stil), data-array apart, TEXT-
-// cellen deep-copy (intern). SqlRow: rowid 0, data 8, num_cols 16,
+// cellen deep-copy. SqlRow: rowid 0, data 8, num_cols 16,
 // next 24, xmin 32, xmax 40, prev_version 48, null_mask 56.
 fn ndb899_clone_row(src: int64, cols_ptr: int64) -> int64 {
     let nr: int64 = noodle_alloc(64)
@@ -64300,7 +64300,7 @@ fn ndb_exec_drop_table(db: *SqlDatabase, ast: *AstNode) -> *ResultSet {
 }
 
 // ========================================
-// CREATE VIEW / DROP VIEW EXECUTOR (intern)
+// CREATE VIEW / DROP VIEW EXECUTOR
 // ========================================
 
 
@@ -64322,7 +64322,7 @@ fn ndb817_parse(sql: *int8, sql_len: int64) -> *AstNode {
 // __ndb_matviews-registry-tabel (intern-idioom: CREATE TABLE IF NOT EXISTS
 // bij eerste gebruik, herstart-veilig). Storage = echte tabel met de
 // mv-naam (lazy: pas bij populatie). __ndb* verborgen in wire-catalogi
-// (intern) en in __ndbtmp-vorm via de persist-guard (intern).
+// en in __ndbtmp-vorm via de persist-guard.
 let NDB817_MAX: int64 = 64
 let NDB817_NAME_MAX: int64 = 128
 let NDB817_SQL_MAX: int64 = 2048
@@ -64352,7 +64352,7 @@ fn ndb817_init_arrays() -> void {
 
 // intern r4: mv-definitie kopiëren naar het eigen (niet-arena) blok.
 // string_val wijst in de parse-arena die tussen statements hergebruikt
-// wordt (intern) — kopiëren is verplicht. -1 = te lang (cap = weigert,
+// wordt — kopiëren is verplicht. -1 = te lang (cap = weigert,
 // nooit stil afkappen).
 fn ndb817_defsql_store(i: int64, s: *int8) -> int64 {
     let base: *int8 = ndb_ptr_add_bytes(g817_defsql, i * NDB817_SQL_MAX) as *int8
@@ -65232,7 +65232,7 @@ fn ndb_view_find_col_idx(rs: *ResultSet, col_node: *AstNode) -> int64 {
 }
 
 // ========================================
-// CREATE TRIGGER / DROP TRIGGER EXECUTOR (intern)
+// CREATE TRIGGER / DROP TRIGGER EXECUTOR
 // ========================================
 
 // intern: Helper to read AstNode.name_len safely (avoids GEP aliasing in caller)
@@ -65450,7 +65450,7 @@ fn ndb_debug_trigger_count() -> int64 {
 }
 
 // ========================================
-// ALTER TABLE EXECUTOR (intern)
+// ALTER TABLE EXECUTOR
 // ========================================
 
 // intern: ALTER TABLE implemented in C (ndb_fast_stubs.c) to avoid NC codegen GEP bugs
@@ -65947,7 +65947,7 @@ fn ndb_exec_alter_table(db: *SqlDatabase, ast: *AstNode) -> *ResultSet {
         return exec_alloc_resultset(0, 0)
     }
 
-    // ---- ALTER COLUMN TYPE (intern) ----
+    // ---- ALTER COLUMN TYPE ----
     if action == ALTER_ALTER_TYPE {
         let result: int64 = ndb_alter_alter_type_nc(table, ast.name, ast.name_len, ast.op)
         if result < 0 {
@@ -65957,7 +65957,7 @@ fn ndb_exec_alter_table(db: *SqlDatabase, ast: *AstNode) -> *ResultSet {
         return exec_alloc_resultset(0, 0)
     }
 
-    // ---- ALTER COLUMN c SET DEFAULT <expr> (intern) ----
+    // ---- ALTER COLUMN c SET DEFAULT <expr> ----
     // ast.op: 2 = nextval(seq) -> CONSTR_AUTOINCREMENT (bit 8; vulling
     // door ndb_auto_pk_fill = max+1, NDB kent geen sequence-objecten),
     // 1 = letterlijke (INT in limit_val / TEXT-ptr bij has_limit=2) ->
@@ -66071,7 +66071,7 @@ fn ndb_exec_alter_table(db: *SqlDatabase, ast: *AstNode) -> *ResultSet {
             ac_nnd = (ast.limit_with_ties >> 1) - ((ast.limit_with_ties >> 1) / 2) * 2
         }
 
-        // ---- PRIMARY KEY (intern) ----
+        // ---- PRIMARY KEY ----
         if ac_kind == 2 {
             // Kolom-indexen resolvengen; ontbrekende kolom = 42703 (PG p8).
             let ac_cidx: *int64 = noodle_alloc(ac_ncols * sizeof(int64))
@@ -68566,7 +68566,7 @@ fn ndb_point_select_hit_count() -> int64 {
 //   SELECT <cols|*> FROM <table> WHERE <col> = <int-literal>
 // met niets daarna (geen ;, geen ORDER/LIMIT/ASOF/... — alles onbekends
 // => return null_ptr => normaal pad, ongewijzigde foutmeldingen).
-// Security (intern read-gate), MVCC-zichtbaarheid (intern), RLS (intern)
+// Security (intern read-gate), MVCC-zichtbaarheid, RLS
 // en index-only toegang (intern-vriendelijk) gespiegeld aan het normale pad.
 let g_select_fastpath_hits: int64 = 0
 
@@ -69283,13 +69283,13 @@ fn ndb_is_tmp_220(t: *SqlTable) -> int64 {
         if ndb_byte_get(t.name, 7) != 112 { return 0 }  // p
         return 1
     }
-    if b5 == 114 {  // r -> __ndbrec (intern)
+    if b5 == 114 {  // r -> __ndbrec
         if t.name_len < 9 { return 0 }
         if ndb_byte_get(t.name, 6) != 101 { return 0 }  // e
         if ndb_byte_get(t.name, 7) != 99 { return 0 }   // c
         return 1
     }
-    if b5 == 100 {  // d -> __ndbdel (intern)
+    if b5 == 100 {  // d -> __ndbdel
         if t.name_len < 9 { return 0 }
         if ndb_byte_get(t.name, 6) != 101 { return 0 }  // e
         if ndb_byte_get(t.name, 7) != 108 { return 0 }  // l
@@ -69768,7 +69768,7 @@ fn ndb972_set_sub_err() {
     // columns specified' in de g_ndb220_sub_err-capture-buffer (96 bytes,
     // NUL-getermineerd — zelfde contract als ndb220_capture_sub_err) zodat
     // de bestaande caller-takken (derived_table/join/LATERAL) de tekst
-    // 1-op-1 overnemen. Orakel PG18.1-tekstvorm letterlijk (intern).
+    // 1-op-1 overnemen. Orakel PG18.1-tekstvorm letterlijk.
     if g_ndb220_sub_errbuf == 0 {
         g_ndb220_sub_errbuf = noodle_alloc(96)
     }
@@ -70615,7 +70615,7 @@ fn ndb805_exec_ts_series(gast: *AstNode) -> *ResultSet {
 
 fn ndb_exec_gen_series(db: *SqlDatabase, ast: *AstNode,
                        params: *int64, num_params: int64) -> *ResultSet {
-    // NC-pitfall (intern): struct-ptr param rechtstreeks als call-arg
+    // NC-pitfall: struct-ptr param rechtstreeks als call-arg
     // geeft *_v_deref — via lokale let doorgeven.
     let gast: *AstNode = ast
 
@@ -70849,7 +70849,7 @@ fn ndb_exec_gen_series(db: *SqlDatabase, ast: *AstNode,
 //   col_defs/num_col_defs = optionele col-list (t(n,c))
 fn ndb_exec_values(db: *SqlDatabase, ast: *AstNode,
                    params: *int64, num_params: int64) -> *ResultSet {
-    // NC-pitfall (intern): struct-ptr param rechtstreeks als call-arg
+    // NC-pitfall: struct-ptr param rechtstreeks als call-arg
     // geeft *_v_deref — via lokale let doorgeven.
     let vast: *AstNode = ast
 
@@ -72885,7 +72885,7 @@ pub fn ndb_execute(db: *SqlDatabase, sql: *int8, sql_len: int64,
     }
 
     // intern FIX A: vroege cache-hit voor param-loze statements. Alléén
-    // SELECTs zijn gecacht (intern), dus de DML hieronder (INSERT fastpath,
+    // SELECTs zijn gecacht, dus de DML hieronder (INSERT fastpath,
     // UPDATE/DELETE exec) bereikt deze return nooit — de arena blijft bij de
     // entry. Vóór de INSERT-fastpath geplaatst: in point-lookup loops is er
     // per iteratie óf een DELETE (geen cache-lookup, globale clear blijft

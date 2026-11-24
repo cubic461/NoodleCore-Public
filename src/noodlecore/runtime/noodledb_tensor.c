@@ -1,4 +1,4 @@
-// noodledb_tensor.c -- NoodleDB TENSOR type C runtime (intern)
+// noodledb_tensor.c -- NoodleDB TENSOR type C runtime
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
 // Tensor storage: N-dimensional double array with shape metadata.

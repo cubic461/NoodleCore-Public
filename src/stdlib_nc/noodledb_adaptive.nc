@@ -1,8 +1,8 @@
-// noodledb_adaptive.nc - NDB Adaptive Storage: hot/cold auto-placement (intern)
+// noodledb_adaptive.nc - NDB Adaptive Storage: hot/cold auto-placement
 // Database observeert access patterns en migreert data automatisch:
 //   HOT  -> ongecomprimeerd in memory (score >= NDB_AS_HOT_MIN)
 //   WARM -> ongecomprimeerd, lagere prioriteit
-//   COLD -> blok-gecomprimeerd met tier-2 pipeline codec (intern)
+//   COLD -> blok-gecomprimeerd met tier-2 pipeline codec
 //
 // Access tracking: decayed frequency (score = score/2 + 1 per access),
 // O(1) per access, geen timestamps. Read-path: transparante decompressie.
@@ -19,7 +19,7 @@ extern fn ndb_arr_set(arr: *int64, idx: int64, val: int64) -> void
 extern fn ndb_ptr_add_bytes(base: int64, offset: int64) -> int64
 extern fn nc_strlen(s: int64) -> int64
 
-// Tier-2 pipeline codec (intern)
+// Tier-2 pipeline codec
 extern fn ndbc2_pipeline_bound(n: int64) -> int64
 extern fn ndbc2_pipeline_encode(values: *int64, n: int64, out: int64) -> int64
 extern fn ndbc2_pipeline_decode(buf: int64, values: *int64, n: int64) -> int64

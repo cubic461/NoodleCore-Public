@@ -578,7 +578,7 @@ pub fn ndb_insert_row(table: *SqlTable, values: *int64, num_values: int64, null_
     // -> rij stilletjes geweigerd (rowid=0, geen error). Bewezen met
     // noo208_diag/lldb: 3 unieke TEXT-PK inserts -> count=1..2.
     // De rij-data bevat per kolom de eigen ndb_strdup_if_text-kopie
-    // (intern) die pas bij row-delete wordt bevrijd (index-on-delete
+    // die pas bij row-delete wordt bevrijd (index-on-delete
     // draait dan eerst) — keys blijven dus geldig zolang de entry leeft.
     ndb_index_on_insert_nc(table as int64, ndb_row_get_data(row), num_values, row as int64)
 

@@ -338,7 +338,7 @@ class NoodleGC:
             
             return gc_obj.refcount
 
-    # Backward compat aliases (intern)
+    # Backward compat aliases
     def add_ref(self, obj_id, from_obj_id=None):
         return self.add_reference(obj_id, from_obj_id)
 

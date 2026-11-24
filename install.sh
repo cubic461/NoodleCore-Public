@@ -42,9 +42,7 @@ mkdir -p "$DEST" || fail2 "kan $DEST niet aanmaken"
 VENV_DIR="$DEST/venv"
 BIN_DIR="$PREFIX/bin"
 
-# --- 1. python3 (intern, 16nov Michael: "laatste nieuwe versie, geen oude zooi") ---
-# Kies de nieuwste python3 >= 3.11 uit PATH, niet zomaar de eerste (Michael:
-# "Anders leveren we nieuwe software wat op oude zooi draait!!").
+# --- 1. python3: kies de nieuwste versie (>= 3.11), niet de eerste de beste ---
 # Nieuwste stabiel op 16nov 2026: 3.15.2 (python.org).
 best=""
 bestmaj=0; bestmin=0

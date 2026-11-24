@@ -1,5 +1,5 @@
 /*
- * ndb_columnar.c -- NDB Columnar Cache for Vectorized Scans (intern)
+ * ndb_columnar.c -- NDB Columnar Cache for Vectorized Scans
  *
  * Problem: NDB stores rows as a linked list. Walking it per-row costs ~5ms
  * for 1M rows (cache misses on every .next pointer). A contiguous array

@@ -117,7 +117,7 @@ static int write_file_contents(const char* path, const char* contents) {
 /* Forward declaration */
 static int find_noodle_root(char* buf, size_t bufsize);
 
-/* Self-hosted test runner (intern) */
+/* Self-hosted test runner */
 static int run_self_hosted_tests(void) {
     /* These functions are defined in vm.nc (compiled into self_hosted_typed.o) */
     extern int64_t test_vm(void);

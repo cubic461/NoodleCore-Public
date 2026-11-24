@@ -3,7 +3,7 @@
 //
 // KILLER FEATURE: hot queries compileren naar native machine code.
 //
-// Ronde 2 (intern): letterlijke SQL-herhaling, ring van 32.
+// Ronde 2: letterlijke SQL-herhaling, ring van 32.
 // intern (ronde 3): TEMPLATE-GEBASEERDE hot-query detectie:
 //   - Query normalisatie: literals -> '?' zodat 'WHERE id=5' en 'WHERE id=7'
 //     als hetzelfde template tellen + whitespace-collapse.

@@ -92,7 +92,7 @@ let g_shard_dbs: *int64 = null_ptr()      // array van node-db pointers (int64 h
 let g_shard_alive: *int64 = null_ptr()    // per node: 1=up, 0=down (failover)
 let g_shard_total_inserts: int64 = 0      // stats
 let g_shard_total_deletes: int64 = 0
-let g_shard_route_mode: int64 = 0         // 0=hash%alive (legacy), 1=Raft-leader (intern)
+let g_shard_route_mode: int64 = 0         // 0=hash%alive (legacy), 1=Raft-leader
 
 // ========================================
 // CLUSTER SETUP
@@ -175,7 +175,7 @@ pub fn ndb_shard_hash_i64(key: int64) -> int64 {
 
 // Route een integer key naar node-index.
 //   mode 0 (legacy): hash % alive (alive-volgorde map)
-//   mode 1 (intern): alle writes naar de Raft-leader; -1 zonder quorum-leader
+//   mode 1: alle writes naar de Raft-leader; -1 zonder quorum-leader
 // Return: node index, of -1 als er geen actieve nodes zijn.
 // intern codegen-safe: GEEN "i = num_nodes" break-trick — de -O2 codegen
 // compileerde de variabelen-swap (found=i + i=num_nodes in zelfde block)

@@ -957,7 +957,7 @@ fn fts_suggest(ix: *FtsIndex, s: int64, len: int64) -> *int8 {
 // ========================================
 
 // score = wk * bm25 + wv * cosine(query_vec, rij_vec)
-// BM25 over de FTS index; cosine via VECTOR kolom (intern) per kandidaat-rij.
+// BM25 over de FTS index; cosine via VECTOR kolom per kandidaat-rij.
 pub fn fts_search_hybrid(ix: *FtsIndex, query: *int8, query_len: int64, k: int64, fuzzy: int64,
                      db_raw: int64, table: *int8, vec_col_idx: int64,
                      qvec: int64, wk_bits: int64, wv_bits: int64,

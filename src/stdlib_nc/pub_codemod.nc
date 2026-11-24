@@ -34,7 +34,7 @@
 //   Conservatief: name( in comments/strings telt mee (kan alleen maar meer
 //   pub suggereren, nooit minder -- veilige richting voor gedragbehoud).
 //
-// Conventies: helpers top-level (intern), if-haakjes, geen append/push,
+// Conventies: helpers top-level, if-haakjes, geen append/push,
 // x = x + 1, lengtes expliciet, geen mutable top-level let (state-handle).
 
 // ========================================

@@ -260,7 +260,7 @@ void nc_print_str(int64_t ptr) {
 }
 
 /* =========================================================================
- * assert (intern): NC stdlib test-functions call assert(cond, msg) as a
+ * assert: NC stdlib test-functions call assert(cond, msg) as a
  * plain call, but C's assert() is an assert.h macro, not a linkable symbol,
  * so the final link fails with "Undefined symbols: _assert". Standard
  * semantics: message to stderr + exit(1) when the condition is false.
@@ -2948,7 +2948,7 @@ int64_t __builtin_exe_dir(void) {
     /* Get executable directory path */
     char path[4096];
     /* intern: _NSGetExecutablePath is macOS-only. Linux: readlink
-     * /proc/self/exe. Windows: GetModuleFileNameA (intern). */
+     * /proc/self/exe. Windows: GetModuleFileNameA. */
 #ifdef _WIN32
     DWORD len = GetModuleFileNameA(NULL, path, sizeof(path) - 1);
     if (len == 0 || len >= sizeof(path) - 1) {
@@ -3788,11 +3788,11 @@ int64_t nc_db_delete(int64_t table_ptr, int64_t key_ptr) {
 
 /* =========================================================================
  * SHA-256 hash using OpenSSL (already linked via -lcrypto)
- * intern: op systemen zonder OpenSSL dev headers (testserver Ubuntu zonder
+ * op systemen zonder OpenSSL dev headers (Ubuntu zonder
  * libssl-dev) valt dit terug op nc_sha256_stub.c-achtige eigen impl.
  * ========================================================================= */
 /* intern had al een standalone FIPS 180-4 fallback voor systemen zonder
- * OpenSSL dev-headers (testserver). Op macOS is Homebrew-openssl geinstalleerd
+ * OpenSSL dev-headers (Linux). Op macOS is Homebrew-openssl geinstalleerd
  * maar NIET in de default include-path van clang — __has_include detecteert
  * dit netjes: geen header gevonden -> standalone fallback (zelfde interface). */
 /* intern-Windows (16nov): MSYS2 levert openssl-headers maar link_flags

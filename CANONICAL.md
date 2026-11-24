@@ -18,7 +18,7 @@ niet "herstellen" vanuit een kopie.
 | AST -> NIR | `src/noodlecore/nir/nc_to_nir.py` (`NCToNIRConverter`) | aangeroepen door public_runner + cli |
 | NIR -> C | `src/noodlecore/nir/nc_to_c.py` (`CCodeGenerator`) | idem |
 | NIR -> LLVM | `src/noodlecore/nir/llvm_generator.py`, `nir_to_llvm.py` | `--backend llvm` in `nir/cli.py` |
-| CLI (intern) | `src/noodlecore/nir/cli.py` (`noodle compile/build/run`) | entrypoints zie pyproject |
+| CLI | `src/noodlecore/nir/cli.py` (`noodle compile/build/run`) | entrypoints zie pyproject |
 | CLI (publiek) | `src/noodlecore/public_runner.py` (`noodle` script, incl. `update`) | pyproject [project.scripts] |
 
 Let op naamgevingsval: `src/noodle_lang/lexer.py` (levend, Python) verwijst NIET

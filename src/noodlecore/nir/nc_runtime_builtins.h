@@ -4080,7 +4080,7 @@ static inline int64_t __nc_unknown_callable(int64_t arg1, ...) {
     return 0;
 }
 
-// NoodleDB flat bridge (intern): de echte implementaties leven in
+// NoodleDB flat bridge: de echte implementaties leven in
 // noodledb_bridge.c / ndb_rt_* (v2-runtime). Deze static-inline stubs
 // shadowden de bridge -> ndb_db_init werd een no-op en g_ndb.cas.entries
 // bleef NULL -> SEGV in ndb_cas_store (spike break 2, bewezen lldb).

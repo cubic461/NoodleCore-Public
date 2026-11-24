@@ -67,7 +67,7 @@ extern fn ndb_find_table(db: *SqlDatabase, name: *int8, name_len: int64) -> *Sql
 // ============================================================================
 
 type V2Store = struct {
-    table_name: *int8,      // eigenaar via string_dup_len (intern)
+    table_name: *int8,      // eigenaar via string_dup_len
     table_name_len: int64,
     n_cols: int64,          // kolommen per rij (excl. rowid/null_mask)
     n_rows: int64,          // rijen in de store

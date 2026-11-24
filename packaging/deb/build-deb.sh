@@ -1,5 +1,5 @@
 #!/bin/sh
-# Bouwt noodcore_*.deb vanuit een pure-python payload (intern).
+# Bouwt noodcore_*.deb vanuit een pure-python payload.
 # Werkt op elke machine met dpkg-deb (Debian/Ubuntu, of NixOS met dpkg).
 #
 # Gebruik:  build-deb.sh <payload-dir> <versie> <output-dir>
@@ -71,7 +71,7 @@ EOF
 
 cat >"$STAGE/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
-# NoodleCore deb postrm (intern): opruimen wat dpkg laat liggen.
+# NoodleCore deb postrm: opruimen wat dpkg laat liggen.
 # python schrijft __pycache__ tijdens gebruik (zelftest/gebruiker) — die mappen
 # zijn niet in de md5-sums van het pakket en blijven anders achter.
 if [ "$1" = "purge" ] || [ "$1" = "remove" ]; then

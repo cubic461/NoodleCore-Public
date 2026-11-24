@@ -1,4 +1,4 @@
-# NoodleCore RPM spec (intern).
+# NoodleCore RPM spec.
 # Bouwt vanaf een payload-tarball (pure python, gebouwd met pip install --target).
 # Bron-tarball layout:  noodlecore-payload-<versie>/lib/...  (noodlecore/, noodle_lang/, ...)
 #
@@ -80,4 +80,4 @@ echo "NoodleCore geinstalleerd. Zelftest: noodle --version && noodle run /usr/sh
 
 %changelog
 * Sat Nov 21 2026 Michael van Erp <michael@noodle-lang.org> - 1.1.0-1
-- Eerste pakket (intern): payload-based, python3 >= 3.11, gcc als Recommends.
+- Eerste pakket: payload-based, python3 >= 3.11, gcc als Recommends.

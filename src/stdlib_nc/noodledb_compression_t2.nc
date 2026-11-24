@@ -1,4 +1,4 @@
-// noodledb_compression_t2.nc - NDB Compression Tier-2 (intern)
+// noodledb_compression_t2.nc - NDB Compression Tier-2
 // General-purpose codecs volgens NDB VISION 2030 principe 16 (vervolg intern):
 //   - LZ4 block format (greedy hash matcher, deterministisch)
 //   - FOR bit-packing (frame-of-reference, 0-64 bits, LSB-first bitstream)
@@ -709,7 +709,7 @@ pub fn ndbc2_choose_int(values: *int64, n: int64) -> int64 {
 }
 
 // ---------------------------------------------------------------- segment API
-// Drop-in integratiepunt voor columnar storage (intern) en persistence:
+// Drop-in integratiepunt voor columnar storage en persistence:
 // comprimeer n int64 waarden naar een self-describing block (scheme 6),
 // decomprimeer terug. Compatibel met ndbc2_pipeline_encode/decode.
 

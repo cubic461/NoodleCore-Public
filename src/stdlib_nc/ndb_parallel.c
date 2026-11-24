@@ -6,7 +6,7 @@
  * Architectuur (intern fase 1):
  *   - Persistent pthread worker pool (lazy init bij eerste parallelle
  *     query; pool groeit monotoor, extra workers slapen).
- *   - Parallel two-phase scan over de columnar cache (intern):
+ *   - Parallel two-phase scan over de columnar cache:
  *       fase 1: elke worker scant een contiguous row-range, schrijft
  *               matches in een PRIVATE buffer (geen locks in de hot loop);
  *       fase 2: main concateneert de buffers in worker-volgorde = row-

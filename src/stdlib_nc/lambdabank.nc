@@ -8,7 +8,7 @@
 //   score = (q . Win) . M                              // query-echo
 // Checkpoint: per-mil fixed-point (intern: quantisatie ok op bank-niveau,
 //   NIET op readout-features).
-// Conventies: top-level fn's (intern), geen pointer-ranges (intern).
+// Conventies: top-level fn's, geen pointer-ranges.
 
 const LB_LAM_PM: int64 = 995    // lambda = 0.995 per-mil
 

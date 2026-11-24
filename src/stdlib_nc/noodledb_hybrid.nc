@@ -35,7 +35,7 @@
 //   hybrid_threshold()                      -> int64
 //   hybrid_bench_now()                      -> int64  (C-klok ns)
 //
-// Ontwerp-regels: geen fn-in-fn (intern), geen append/push (dodenlijst
+// Ontwerp-regels: geen fn-in-fn, geen append/push (dodenlijst
 // 19-20sep), helpers top-level, if-haakjes verplicht, lengte altijd als
 // parameter meegeven. Alles .nc (NDB-REGEL): file-IO via de bewezen
 // ndb_file_* runtime-externs, timing via ndb741_now_ns.

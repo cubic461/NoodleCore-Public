@@ -1,5 +1,5 @@
 #!/bin/sh
-# Bouwt de Windows-distributie-zip (intern). Draait op elke POSIX-machine
+# Bouwt de Windows-distributie-zip. Draait op elke POSIX-machine
 # (CI-linux-runner of lokaal); de zip bevat pure-python payload dus geen
 # Windows-host nodig voor het BOUWEN — alleen voor het TESTEN.
 #

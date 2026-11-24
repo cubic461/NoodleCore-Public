@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   type_system, gc, errors) that were missing from the package —
   `noodle run` failed with ModuleNotFoundError. Modules restored from the
   main repository (PolyForm Noncommercial licensed, no proprietary dependencies).
-- **Compiler sync (intern)**: `nc_to_c.py`, `nc_runtime_builtins.h`,
+- **Compiler sync**: `nc_to_c.py`, `nc_runtime_builtins.h`,
   `nc_link_stubs.c/h` and `nc_runtime_min.c` synced with the main repo
   (fixes the nc_argc/nc_argv extern-vs-static link error).
 - **Entry point**: generated C now appends the `main()` wrapper calling

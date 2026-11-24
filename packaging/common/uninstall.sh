@@ -1,5 +1,5 @@
 #!/bin/sh
-# NoodleCore POSIX-uninstaller (intern) voor install.sh-installaties.
+# NoodleCore POSIX-uninstaller voor install.sh-installaties.
 # Verwijdert $PREFIX (versies, current, bin-wrappers). PREFIX staat in
 # $PREFIX/current/install.json als je het kwijt bent.
 #

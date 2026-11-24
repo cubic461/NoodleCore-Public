@@ -1,4 +1,4 @@
-# packaging/ — NoodleCore cross-platform installers (intern)
+# packaging/ — NoodleCore cross-platform installers
 
 Doel: één-commando installatie van de NoodleCore-toolchain op Linux, Windows
 en macOS, met zelftest na installatie en een uninstaller per platform.
@@ -19,7 +19,7 @@ de aanwezigheid en faalt duidelijk als hij ontbreekt.
 ## Per platform
 
 | Platform | Bouw | Install | Uninstall | Zelftest |
-|---|---|---/|---|---|
+|---|---|---|---|---|
 | Linux .deb | `deb/build-deb.sh` | `apt install ./noodlecore_*.deb` | `apt remove noodlecore` | `common/selftest.sh` |
 | Linux .rpm | `rpm/build-rpm.sh` (Rocky 9 bewezen) | `dnf install ./noodlecore-*.rpm` | `dnf remove noodlecore` | idem |
 | macOS .pkg | `macos/build-pkg.sh` | dubbelklik of `installer -pkg` | `macos/uninstall.sh` | idem |
@@ -34,6 +34,19 @@ Windows-install.ps1 heeft dezelfde checks ingebouwd.
 Een zelftest-FAIL is een installatiefout, geen compiler-bug — zie het err-paad
 in het script.
 
+## Status & bewijs (21 nov 2026)
+
+- Payload: PASS (pure python, 16MB, hello.nc draait)
+- .deb + .rpm: beide gebouwd; .rpm end-to-end bewezen op Rocky 9.8
+  (rpmbuild → dnf install → noodle --version → compileer hello.nc → 42,
+  2026-11-21)
+- macOS .pkg: gebouwd + lokaal geïnstalleerd (target-volumes), zelftest PASS
+- Windows-zip: gebouwd; install.ps1-test gepland (MSYS2-gcc nodig).
+  Notarization (macOS) en code-signing (Windows) zijn optionele
+  certificeringsstappen; installers werken ook zonder, macOS/Windows
+  tonen dan alleen hun standaard "onbekende uitgever"-waarschuwing.
+- POSIX install.sh + uninstall.sh aanwezig.
+
 ## Release-CI (tag-only)
 
 `.github/workflows/release-packages.yml`: bij elke tag `v*` bouwt de matrix
@@ -41,25 +54,9 @@ in het script.
 GitHub-release. `workflow_dispatch` = proefrun zonder release (geen
 Actions-minuten-verbranding op gewone pushes).
 
-## Status & bewijs (21 nov 2026)
+## Volgende stappen (backlog)
 
-- Payload: PASS (pure python, 16MB, hello.nc draait)
-- .deb: gebouwd op testserver (NixOS-dpkg), INSTALL-PROOF op testserver-clone niet
-  mogelijk (geen Debian/Ubuntu-host beschikbaar) — .deb + .rpm beide gebouwd,
-  .rpm end-to-end bewezen op echte Rocky 9
-- .rpm: end-to-end PASS op testserver (Rocky 9.8): rpmbuild → dnf install → noodle
-  --version → compileer hello.nc → 42 (2026-11-21)
-- macOS .pkg: gebouwd + lokaal geïnstalleerd (target-volumes) op de bouwmachine,
-  zelftest PASS
-- Windows-zip: gebouwd; install.ps1-test op testlaptop gepland (MSYS2-gcc
-  nodig); MSI + code-signing = afhankelijk van cert-besluit Michael
-- POSIX install.sh: al aanwezig (intern), uninstall.sh erbij
-- De publicatie van deze packaging-tree naar de publieke mirror = dezelfde
-  release-kaart als de repo-flip (intern release-proces) — geen
-  publieke release vóór die GO.
-
-## Besluiten die nog openstaan
-
-1. Apple Developer ID ($99/jaar) — voor notarized .pkg
-2. Windows code-signing-cert — voor signed MSI
-3. De goedkeuring op de publieke flip zelf (intern release-proces)
+- Apple Developer ID ($99/jaar) voor notarized .pkg — tegen die tijd is
+  de download-waarschuwing op macOS weg
+- Windows code-signing-cert voor signed MSI
+- Windows install.ps1-test ronden (MSYS2-gcc)

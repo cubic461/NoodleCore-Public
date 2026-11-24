@@ -365,7 +365,7 @@ def cmd_compile(args) -> int:
         # Generate LLVM IR
         llvm_ir = generate_llvm_ir(ast_module)
 
-        # Apply inline caching and block layout optimizations (intern)
+        # Apply inline caching and block layout optimizations
         if getattr(args, 'inline_cache', True) and not getattr(args, 'no_inline_cache', False):
             from noodlecore.nir.inline_cache_optimizer import optimize_llvm_ir
             llvm_ir, ic_summary = optimize_llvm_ir(llvm_ir)
@@ -452,7 +452,7 @@ def cmd_nc_compile(args) -> int:
         
         llvm_ir = generate_llvm_ir(nir_module)
         
-        # Apply inline caching and block layout optimizations (intern)
+        # Apply inline caching and block layout optimizations
         if getattr(args, 'inline_cache', False) and not getattr(args, 'no_inline_cache', False):
             from noodlecore.nir.inline_cache_optimizer import optimize_llvm_ir
             llvm_ir, ic_summary = optimize_llvm_ir(llvm_ir)
@@ -586,7 +586,7 @@ def _build_mgpu_backends(output_path: Path, cc: str, verbose: bool) -> bool:
     """intern: bouwt libncu_hal/libnvk_hal naast de output-exe.
 
     De dispatcher (in de exe gelinkt) dlopen't de backends via
-    env-override, OS-zoekpad of dladdr-dir (intern). Door ze naast
+    env-override, OS-zoekpad of dladdr-dir. Door ze naast
     de exe te zetten vindt de bridge ze via _NSGetExecutablePath
     (macOS) of dladdr (Linux) — geen env-vars nodig.
 
@@ -773,7 +773,7 @@ def _ndb_build_module_objs(stdlib_dir: Path, repo_root: Path,
             if is_struct and not is_extern:
                 shared_registry.register_from_ast(st)
 
-    # v2store-C includeert noodledb_runtime.h -> -I v2-dir (intern).
+    # v2store-C includeert noodledb_runtime.h -> -I v2-dir.
     # Zoekvolgorde: hoofdrepo-layout (repo/noodle-core/src/noodledb_v2),
     # dan sibling-checkout (repo-naast elkaar op dezelfde machine), dan
     # binnen de repo zelf.
@@ -970,7 +970,7 @@ def cmd_native_build(args) -> int:
         backend_choice = getattr(args, 'backend', 'adaptive')
         profiles = select_backends(nir_module)
         
-        # === HAL MODE (intern): hardware-bewuste backend-keuze ===
+        # === HAL MODE: hardware-bewuste backend-keuze ===
         # Detecteert echte hardware (CPU caps + GPU's) en laat de
         # HALScheduler de per-functie keuze herberekenen. Legacy
         # Backend enum blijft leidend voor de build-pipeline zelf.
@@ -1098,7 +1098,7 @@ def cmd_native_build(args) -> int:
         except (subprocess.CalledProcessError, FileNotFoundError):
             print(f"[ERROR] '{_cc}' not found in PATH", file=sys.stderr)
             print(f"[HINT] Install LLVM/Clang and add to PATH, or set "
-                  f"NC_CC=/path/to/gcc (intern)", file=sys.stderr)
+                  f"NC_CC=/path/to/gcc", file=sys.stderr)
             return 1
         # intern: gcc kan geen LLVM IR (.ll) consumeren — dwing het
         # C-backend wanneer de geselecteerde compiler gcc is.
@@ -1666,8 +1666,8 @@ def cmd_native_build(args) -> int:
                             print(f"[INFO] Linking NDB helper: {_h.name}")
                 # NoodleDB v2 object files
                 # intern: pad relatief t.o.v. repo-root (werkt op bouwmachine
-                # (bouwmachine én testserver: eerst was een absoluut pad hardgecodeerd,
-                # testserver vond de headers niet — intern).
+                # (meerdere machines: eerst was een absoluut pad hardgecodeerd,
+                # een andere machine vond de headers niet).
                 _repo_root = Path(__file__).resolve().parents[4]
                 ndb_dir = _repo_root / 'noodle-core' / 'src' / 'noodledb_v2'
                 if not ndb_dir.exists():
@@ -1775,7 +1775,7 @@ def cmd_native_build(args) -> int:
                     if _shutil.which('gcc'):
                         clang_args[0] = 'gcc'
                         # intern: gcc -O2 autovectoriseert reduction-loops
-                        # NIET standaard (clang -O2 wel). Bewezen op testserver:
+                        # NIET standaard (clang -O2 wel). Bewezen op Linux:
                         # sum64._omp_fn.0 was pure scalar add (2x speedup).
                         # -O3 + -ftree-vectorize + -fvect-cost-model=dynamic
                         # activeert de vectorizer ook voor gcc.
@@ -2954,7 +2954,7 @@ def main() -> int:
     native_build_parser.add_argument(
         "--hal", action="store_true",
         help="Use HAL scheduler (hardware detection + caps) for backend "
-             "selection instead of static heuristic (intern)"
+             "selection instead of static heuristic"
     )
     native_build_parser.add_argument(
         "--hal-force-gpu", action="store_true",
@@ -2964,7 +2964,7 @@ def main() -> int:
     )
     native_build_parser.add_argument(
         "--hal-chain", action="store_true",
-        help="HAL fase 4 (intern): laat de scheduler keten-optimale "
+        help="HAL fase 4: laat de scheduler keten-optimale "
              "keuzes maken voor modules die nc_hal_pin gebruiken — "
              "reduce-kernels met GPU-resident input gaan naar gpu-metal "
              "(pool-pad: geen upload/readback). Impliceert --hal."

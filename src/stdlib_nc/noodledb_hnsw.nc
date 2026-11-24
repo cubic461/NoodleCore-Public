@@ -12,7 +12,7 @@
 //   - vector = f64[] in SqlRow.data[col] (int64-cel = vec-ptr; dim op ptr-8;
 //     layout zie noodledb_vector.c — ptr wijst naar de doubles)
 //   - metric = 1 - cosine-similarity (afstand in [0,2]) —zelfde metriek als
-//     het bestaande similarity()/cosine()-KNN-pad (intern), zodat HNSW-top-k
+//     het bestaande similarity()/cosine()-KNN-pad, zodat HNSW-top-k
 //     dezelfde rangschikking geeft als brute-force (approximatief in DEKKING,
 //     niet in metriek).
 //   - node-id = index in per-index arrays; nodes_[i] = row-ptr. De executor

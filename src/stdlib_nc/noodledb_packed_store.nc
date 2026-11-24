@@ -1182,7 +1182,7 @@ pub fn ndbps_is_null(ps: *PackedStore, ci: int64, r: int64) -> int64 {
     return ndbps_null_bit_get(ps, ci, r)
 }
 
-// ---- resultaat-kanaal globals (intern) ----
+// ---- resultaat-kanaal globals ----
 let g_ndbps1034_min: int64 = 0
 let g_ndbps1034_max: int64 = 0
 let g_ndbps1034_sum: int64 = 0

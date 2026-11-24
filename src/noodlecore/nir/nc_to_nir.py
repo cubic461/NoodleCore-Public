@@ -1972,7 +1972,7 @@ class NCToNIRConverter:
         
         # === intern FIX D: untyped let-typeclassificatie ===
         # Het inferentie-blok hieronder draaide NOOIT voor literal/expr-
-        # initializers: _convert_type(None) geeft I64 terug (intern), dus
+        # initializers: _convert_type(None) geeft I64 terug, dus
         # var_type was al gezet en de string_vars/float_vars-registratie
         # werd overgeslagen. Gevolg: let naam = "Hav" en let x = 1.5*2
         # bleven ongeclassificeerd → print(naam) gaf het pointer-adres als
@@ -2356,7 +2356,7 @@ class NCToNIRConverter:
             # (het box-adres van reassigned pointer-vars), waardoor een
             # field-write `node.children = cnode` de heap-BOX (8-byte
             # calloc-slot) i.p.v. de pointer zelf opslaat. De executor leest
-            # het veld raw terug (intern-aanname) → garbage (intern).
+            # het veld raw terug (intern-aanname) → garbage.
             # De load laat de C-backend beslissen over de juiste representatie:
             #   - boxed var  → *var (deref box, levert de echte pointer)
             #   - raw var    → *var op int64-slot (zelfde C-vorm)
@@ -3513,7 +3513,7 @@ class NCToNIRConverter:
                 else:
                     # Non-literal step — fall back
                     return self._convert_for_in_generic_range(node)
-            # REGRESSIEFIX (intern): len(args) < 3 (range(stop) /
+            # REGRESSIEFIX: len(args) < 3 (range(stop) /
             # range(start, stop)) hoort hier NIET terug te vallen naar
             # de generic array-path. De else hierboven hoort bij
             # isinstance(step_raw). 6cb44fa1 koppelde hem per ongeluk
@@ -5760,7 +5760,7 @@ class NCToNIRConverter:
             args = []
         else:
             # Unknown callee type - convert as indirect call expression
-            # BUG FIX (intern): str(callee) on AST nodes creates giant debug symbol names
+            # BUG FIX: str(callee) on AST nodes creates giant debug symbol names
             # that become undefined C symbols. Instead, try to convert callee as expression.
             callee_result = self._convert_expression(callee)
             current_block = self._get_current_block()
@@ -6399,7 +6399,7 @@ class NCToNIRConverter:
                     return resolved
             return var_type
         
-        # Case 1b (intern): function call (mk(3).b) — resolve via the
+        # Case 1b: function call (mk(3).b) — resolve via the
         # func_return_types registry. Zonder dit geval returned de resolver
         # None en viel _convert_field_access door naar de stille
         # new_temp("field")-fallback: de CallInst werd NOOIT geëmit,

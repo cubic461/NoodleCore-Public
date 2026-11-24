@@ -350,7 +350,7 @@ fn ndb_test_case_when() -> void {
 }
 
 // ============================================================
-// TEST: VIEWS (intern)
+// TEST: VIEWS
 // ============================================================
 fn ndb_test_views() -> void {
     ndb_test_print_str("=== VIEWS ===")
@@ -650,7 +650,7 @@ fn ndb_test_triggers() -> void {
 }
 
 // ============================================================
-// TEST: EXPLAIN + QUERY PLANNER (intern)
+// TEST: EXPLAIN + QUERY PLANNER
 // ============================================================
 fn ndb_test_explain() -> void {
     ndb_test_print_str("=== EXPLAIN ===")
@@ -697,7 +697,7 @@ fn ndb_test_explain() -> void {
 }
 
 // ============================================================
-// TEST: NC NATIVE QUERY API (intern)
+// TEST: NC NATIVE QUERY API
 // ============================================================
 fn ndb_test_query_builder() -> void {
     ndb_test_print_str("=== QUERY BUILDER ===")
@@ -786,7 +786,7 @@ fn ndb_test_query_builder() -> void {
 }
 
 // ============================================================
-// TEST: SCHEMA EVOLUTION (intern)
+// TEST: SCHEMA EVOLUTION
 // ============================================================
 // Helper: query and compare TEXT result (row 0, col 0) with expected literal
 fn ndb_q_streq(cur: *NdbCursor, sql: *int8, expected: *int8) -> int64 {
@@ -809,7 +809,7 @@ fn ndb_q_streq(cur: *NdbCursor, sql: *int8, expected: *int8) -> int64 {
 }
 
 fn ndb_test_schema_evolution() -> void {
-    ndb_test_print_str("=== SCHEMA EVOLUTION (intern) ===")
+    ndb_test_print_str("=== SCHEMA EVOLUTION ===")
     ndb_test_print_ln()
     let cur: *NdbCursor = ndb_test_fresh_cursor()
 

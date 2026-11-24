@@ -152,7 +152,7 @@ static int lblk_pool_push(int64_t ptr) {
 }
 
 /* -- intern: size-class carve pools --------------------------------
- * Audit 19sep (intern): 161 B/rij bij 1M-rijen load; ~30 B/rij is pure
+ * Audit 19sep: 161 B/rij bij 1M-rijen load; ~30 B/rij is pure
  * allocator-mechanica (nano-malloc quantum-rounding op SqlRow 56 B +
  * data-array + 16 B header per C-side TEXT-strdup). Size-class pools
  * carven EXACT-passende slots (8-byte ladder) uit 64 KB calloc-blokken:
@@ -541,7 +541,7 @@ static int sc_release_sz(void* p, int64_t* out_sz) {
              * per lookup, live==0 na elke free) het hele 64KB-blok terug
              * naar calloc → volgende lookup betaalde 64KB-bzero (+2.2µs/
              * lookup, gate SELECT_WHERE +250%). Met reserve-blok hergebruikt
-             * de churn de freelist (kleine memset); bulk-reclaim (intern)
+             * de churn de freelist (kleine memset); bulk-reclaim
              * convergeert naar max 1 blok per klasse i.p.v. 0. */
             if (cl->nblocks <= 1) {
                 /* enige blok: houd — en terug op de actieve lijst, anders
@@ -896,7 +896,7 @@ int64_t ndb_fsqrt(int64_t a) {
  * glibc 2.39 cbrt(27) = 3.0000000000000004 (+1 ULP) maar PG geeft
  * exact 3.0; één Newton-stap in cube-ruimte herstelt beide (27→3,
  * 10→2.154434690031884 = PG-bitpatroon, 64/125 blijven exact).
- * Gemeten testserver 28aug (probe9) + PG-orakel :54329. */
+ * Gemeten 28aug (probe9). */
 int64_t ndb_fcbrt(int64_t a) {
     double d; memcpy(&d, &a, 8);
     double y;
@@ -933,7 +933,7 @@ int64_t ndb_fround_half_away(int64_t a) {
  * Orakel :54330: numeric-arg -> numeric-round (half-away), maar de
  * float8-overload draait dof_rint -> nearbyint (default FP-mode =
  * ties-to-even, geen inexact-exception). Zelfde nearbyint-idioom als
- * ndb_f64_to_i64_halfeven (intern), nu f64->f64. */
+ * ndb_f64_to_i64_halfeven, nu f64->f64. */
 int64_t ndb_fround_half_even(int64_t a) {
     double d; memcpy(&d, &a, 8);
     double r = nearbyint(d);
@@ -2181,7 +2181,7 @@ int64_t ndb829_expand_numeric(int64_t text_ptr, int64_t text_len) {
         } else if (c == 'e' || c == 'E') {
             break;
         } else if (c == '_') {
-            continue;               /* digit-separator (intern) */
+            continue;               /* digit-separator */
         } else {
             return 0;               /* sign hoort niet in het token */
         }
@@ -2213,7 +2213,7 @@ int64_t ndb829_expand_numeric(int64_t text_ptr, int64_t text_len) {
         has_exp = 1;
     }
     if (i != text_len) return 0;
-    if (!has_exp) return 0;         /* alléén exponent-vormen (intern) */
+    if (!has_exp) return 0;         /* alléén exponent-vormen */
     if (exp > 10000 || exp < -10000) return -1;  /* PG 22003-signaal */
     int64_t k;
     /* leading zeros strippen (orakel: 007e2 -> '700', 0.5e2 -> '50',
@@ -3575,12 +3575,12 @@ int64_t ndb_insert_validate_c(int64_t db_ptr, int64_t table_ptr,
  * Validates constraints, then calls NC ndb_insert_row if all pass.
  * Returns rowid (>0) on success, 0 on constraint violation. */
 /* intern: PK/UNIQUE enforcement in het C-insert-pad.
- * Root cause: de C INSERT-fastpath (intern) en de batch-routes
+ * Root cause: de C INSERT-fastpath en de batch-routes
  * (ndb_exec_insert_batch_nulls interpreter-loop + JIT-3 kernel) callen
  * allemaal ndb_insert_with_constraints_c / ndb_insert_row DIRECT — het
  * PK/UNIQUE-enforcement uit de NC-executor (ndb_exec_insert regels ~10276)
  * werd overgeslagen. Tweede INSERT met zelfde PK werd geaccepteerd
- * (count=2, bewezen 4/4 libs bouwmachine+testserver, noo205_repro B1/B2).
+ * (count=2, bewezen 4/4 libs, B1/B2).
  *
  * Fix: vóór de CHECK/FK-validatie dezelfde uniekheids-semantiek als
  * ndb_check_unique_nc draaien — per kolom met PRIMARY_KEY(1)/UNIQUE(2)
@@ -3621,7 +3621,7 @@ int64_t ndb_pk_unique_violated_c(int64_t table_ptr, int64_t values_ptr,
     /* intern: PK-kolom eerst via B-tree index (O(log n)) — alleen als er
      * een index bestaat en er géén OR REPLACE/IGNORE-mode is (deze helper
      * draait alléén op het pure-insert-pad, mode is hier altijd 0).
-     * intern: géén early-return meer — met de PK-auto-index (intern)
+     * intern: géén early-return meer — met de PK-auto-index
      * bestaat de index altijd, en het oude pad sloeg daardoor de
      * UNIQUE-kolommen stilletjes over. Nu: PK via index, UNIQUE via scan.
      * intern: TEXT-PK mag NIET via de index — index keys zijn row-owned
@@ -3858,7 +3858,7 @@ extern int64_t ndb_tensor_parse_literal(const char *text, int64_t text_len);
  * Linux x86_64 PIE: brk/mmap-regio's vanaf ~0x10000000000 (1 TB); typisch
  * 0x55xx/0x7fxx — ONDER de macOS-drempel. De oude macOS-only drempel
  * classificeerde Linux string-pointers als int -> TEXT werd de decimale
- * pointerwaarde (100% repro op testserver; bouwmachine goed). */
+ * pointerwaarde (100% repro op één machine; elders goed). */
 #if defined(__linux__)
 #  define NDB_PTR_FLOOR 0x10000000000LL
 #else
@@ -3866,7 +3866,7 @@ extern int64_t ndb_tensor_parse_literal(const char *text, int64_t text_len);
 #endif
 
 /* -- intern: TEXT-cell lifecycle -------------------------------------
- * Root cause (bewezen intern, testserver ASAN A/B, 23aug): per TEXT-value
+ * Root cause (bewezen ASAN A/B, 23aug): per TEXT-value
  * worden tot 3 heap-kopieën gemaakt (eval-temporary uit exec_eval_expr,
  * coerce-dup uit ndb_coerce_text_val, stored copy uit ndb_strdup_if_text)
  * en geen enkele werd ooit bevrijd — delete_row/drop_table/table_free/
@@ -4023,7 +4023,7 @@ void ndb_maybe_free(int64_t v, int64_t kept_a, int64_t kept_b) {
 }
 
 /* -- intern: type-aware free-gate ------------------------------------
- * Root cause (bewezen fuzz seed 232130, bouwmachine rc=134 + testserver rc=139):
+ * Root cause (bewezen fuzz seed 232130, rc=134/rc=139 per machine):
  * `INSERT INTO t1 VALUES (..., 125853083859600)` — INT-literal in
  * TEXT-kolom. ndb_coerce_text_val maakt correct een strdup, maar daarna
  * bevrijdde ndb_maybe_free(ev, cv, 0) de RAUWE INT 125853083859600
@@ -4214,7 +4214,7 @@ int64_t ndb669_num_to_money(int64_t f64bits);
  * intern: msync-gebaseerde adresseerbaarheidscheck voor de val_kind==0
  * text-coercie (vervangt access(ptr,0) uit intern). access() resolvet de
  * tekst-bytes als RELATIEF PAD tegen de process-CWD: op een FUSE-mount
- * (NTFS Noodleschijf op testserver) kost dat 43,2us/probe i.p.v. 2,3us op ext4 —
+ * (NTFS-schijf) kost dat 43,2us/probe i.p.v. 2,3us op ext4 —
  * INSERT@10K flippte daardoor 10x afhankelijk van cwd (intern bewijs:
  * 11.005 access()-calls bij 11.000 INSERTs). msync raakt het bestandssysteem
  * NIET (puur page-table check, cwd-onafhankelijk).
@@ -4282,7 +4282,7 @@ int ndb1228_param_is_text(int64_t idx) {
 /* ===========================================================================
  * intern Fix B: content-hash index keys voor TEXT-kolommen.
  * Root cause TEXT-eq verlies (intern/intern): index keys zijn de raw
- * int64-slotwaarde — voor TEXT een strdup-pointer (intern). Zoeken op
+ * int64-slotwaarde — voor TEXT een strdup-pointer. Zoeken op
  * inhoud matcht dus NOOIT (lookup-ptr != cel-ptr), sortering is
  * pointer-adres-willekeur: CREATE INDEX hielp 0 ms bij TEXT-eq.
  * Oplossing: keys voor TEXT/BLOB-kolommen = FNV-1a hash over de string-
@@ -4714,7 +4714,7 @@ int64_t ndb_coerce_text_val(int64_t table_ptr, int64_t col_idx,
         }
         /* exp == 0: pointer (< 2^48) of int < 2^52.
          * intern/Linux-fix: NDB_PTR_FLOOR is een platform-heuristic;
-         * non-PIE processen (testserver: python dlopen .so) hebben brk-heap
+         * non-PIE processen (python dlopen .so) hebben brk-heap
          * rond 0x2000_0000 (~550MB) — ONDER de Linux-drempel 1TB, zodat
          * strdup'd string-pointers als int werden geformatteerd en TEXT
          * de decimale pointerwaarde werd (100% repro, verse memory-DB).
@@ -4802,7 +4802,7 @@ int64_t ndb_strdup_if_text(int64_t table_ptr, int64_t col_idx, int64_t val) {
 }
 
 /* ===========================================================================
- * INSERT FAST-PATH (intern): bypass SQL parser for simple INSERTs.
+ * INSERT FAST-PATH: bypass SQL parser for simple INSERTs.
  *
  * Profiling showed 81% of simple INSERT time is PARSING. This function
  * handles "INSERT [OR REPLACE|IGNORE] INTO <table> VALUES (v1, v2, ...)"
@@ -5290,7 +5290,7 @@ int64_t ndb1132_delete_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
         if (exec_rls_check(table, row) == 0) continue;
 
         if (g_fp_txn_id != 0) {
-            /* MVCC: tombstone (intern) + index-entry weg (intern). */
+            /* MVCC: tombstone + index-entry weg. */
             ndb_mvcc_tombstone(row, g_fp_txn_id);
             ndb_index_on_delete_nc(table, row);
             *(int64_t*)(intptr_t)(table + 32) -= 1;
@@ -5407,7 +5407,7 @@ int64_t ndb1132_update_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
      * delete-fastpath hierboven (INT-key, geen TEXT). */
     int64_t n_match = ndb_index_find_all_nc(table, widx, wval, -1, match_buf, 1048576);
 
-    /* Pre-pass 1: RXW-conflict (intern) — executor geeft de 40001. */
+    /* Pre-pass 1: RXW-conflict — executor geeft de 40001. */
     if (g_fp_txn_id != 0) {
         for (int64_t m = 0; m < n_match; m++) {
             int64_t target = ndb_ptrarr_get(match_buf, m);
@@ -5470,7 +5470,7 @@ int64_t ndb1132_update_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
         }
 
         if (g_fp_txn_id != 0) {
-            /* MVCC: nieuwe versie (intern/199) + index her-point (intern). */
+            /* MVCC: nieuwe versie (intern/199) + index her-point. */
             int64_t new_row = ndb_mvcc_create_version(row, g_fp_txn_id, n_cols);
             if (new_row == 0) return -1;
             int64_t ndata = *(int64_t*)(intptr_t)(new_row + 8);
@@ -5486,7 +5486,7 @@ int64_t ndb1132_update_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
             continue;
         }
 
-        /* autocommit in-place (intern): snapshot vóór SET, dan index-
+        /* autocommit in-place: snapshot vóór SET, dan index-
          * maintain met oldvals (dekking van key-change op de SET-kolom). */
         if (!skip_write) {
             int64_t oldvals = ndb_row_snapshot_values_nc(row, n_cols);
@@ -7941,7 +7941,7 @@ static int ndb850_interval_text_signed(int64_t mon, int64_t day, int64_t us,
 /* =========================================================================
  * intern D1: interval ± interval, component-gewijs (PG interval_add/sub).
  * Args per kant: mons = kalender-maanden, secs = sec-totaal incl.
- * mons*30d-equivalent (intern), time = tijd-component (intern: sec/min/
+ * mons*30d-equivalent, time = tijd-component (intern: sec/min/
  * hour + sub-dag-fracties). day-µs = (secs - mons*30d - time) * 1e6.
  * Retour: malloc'd PG interval-tekst met component-eigen tekens; 0 = fout.
  * Orakelbewijs :54330 (7sep):
@@ -9500,7 +9500,7 @@ int64_t ndb569_to_char(int64_t sptr, int64_t slen,
             fi += 2; tok_kind = 1; is_num_tok = 1;
             goto suffix_check;
         }
-        /* --- US: microseconden (intern) --- */
+        /* --- US: microseconden --- */
         if ((c == 'U' || c == 'u') && fi + 1 < flen
             && (f[fi+1] == 'S' || f[fi+1] == 's')) {
             NDB833_EMIT_NUM(dt.usec, 6, 1);
@@ -12945,7 +12945,7 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
                 break;
             }
     } else if (*k == '[') {
-        /* array ? tekst (intern): PG-orakel 2sep — ? matcht ALLEEN
+        /* array ? tekst: PG-orakel 2sep — ? matcht ALLEEN
          * top-level STRING-elementen met exacte equality; géén substring
          * ('["xab"]' ? 'ab' = False), géén object-keys ('[{"a":1}]' ? 'a'
          * = False), géén numbers/bools/null ('[1]' ? '1' = False). */
@@ -13034,7 +13034,7 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
         return ndb629_buf_take(&b);
     }
 
-    /* - jsonb delete-key / array-index-delete (intern)
+    /* - jsonb delete-key / array-index-delete
      * rty==1: rechts is een INT-slot (raw value, NOOIT strlen — de
      * intern-SEGV-klasse). rty==0: text (key-delete op objecten,
      * value-match-delete op arrays; orakel M11/Y10/W3). */
@@ -13922,9 +13922,9 @@ int64_t ndb629_jsonb_set(int64_t jptr, int64_t pptr, int64_t vptr) {
 
 /* ======================================================================
  * intern: geo/geometry-familie — C-helpers (r287-sweep: 41/41 DIFF).
- * Presentatie-model = date (intern)/jsonb (intern): canonieke PG-render-
+ * Presentatie-model = date/jsonb: canonieke PG-render-
  * tekst in het NDB-slot; presentatie-types 26-32 (NC-zijde).
- * ABI: int64 in/out; f64 als bits (intern); pointers als intptr.
+ * ABI: int64 in/out; f64 als bits; pointers als intptr.
  * String-retours = noodle_alloc'd; 0 = NULL/oom; -1 = syntax-fout (22P02).
  * Vorm-classificatie (ndb740_classify) drijft functie/operator-pariteit:
  * PG 18 heeft area/center alléén voor box+circle, = alléén voor box, && voor

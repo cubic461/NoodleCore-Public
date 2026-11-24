@@ -100,7 +100,7 @@ int64_t ndb_jit_i2f(int64_t v) {
     return bits;
 }
 
-// DEBUG (intern): laatste bail-out stage van ndb_jit_try_select
+// DEBUG: laatste bail-out stage van ndb_jit_try_select
 static int64_t g_jit_dbg_stage = 0;
 static int64_t g_jit_dbg_tries = 0;
 // intern debug: log laatste sql bij stage-2 bail (0=uit)
@@ -981,7 +981,7 @@ int64_t ndb_jit_exec_c2(const int64_t* nodes, int64_t n_nodes,
 //
 // SqlTable offsets: num_rows@32 first_row@40 last_row@48 next_rowid@56
 // SqlRow  offsets: rowid@0 data@8 num_cols@16 next@24 xmin@32 xmax@40
-//                  prev_version@48 null_mask@56 (intern) — 64 bytes totaal.
+//                  prev_version@48 null_mask@56 — 64 bytes totaal.
 //                  NOO-JIT3-FIX: was 56 bytes; de intern null_maskOverlap
 //                  schreef null_mask van rij r over rowid van rij r+1.
 // SqlColumn: 72 bytes, type_id@16 (berekend in ndb_fast_stubs.c / sql.nc)

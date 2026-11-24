@@ -19,7 +19,7 @@
 // zijn veilig in TEXT-kolommen: het batch-pad dupliceert via ndb_coerce_text_val
 // (col_type==2, val_kind==0 -> direct strdup; bewezen met ctypes-probe 28sep).
 //
-// Geen fn-in-fn (intern), geen append/push (dodenlijst 19-20sep), helpers
+// Geen fn-in-fn, geen append/push (dodenlijst 19-20sep), helpers
 // top-level, if-haakjes verplicht, lengte altijd als parameter meegeven.
 
 // ========================================

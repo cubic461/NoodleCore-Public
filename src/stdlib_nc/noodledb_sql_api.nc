@@ -1044,7 +1044,7 @@ pub fn ndb_api_execute(cursor: *NdbCursor, sql: *int8, sql_len: int64,
     // weigering: error-resultset (policy denied) + géén uitvoering. Additief:
     // engine default UIT, alleen actief na ndb_policy_open.
     if ndb1296_gate_sql(sql, sql_len) == 0 {
-        let drs: *ResultSet = exec_error_rs("policy denied: mutation outside desired state (intern)")
+        let drs: *ResultSet = exec_error_rs("policy denied: mutation outside desired state")
         ndb_cursor_set_result(cursor, drs)
         ndb_cursor_set_fetch_pos(cursor, 0)
         ndb_api_set_error(cursor.conn, NDB_ERROR, ndb_resultset_error_msg(drs))

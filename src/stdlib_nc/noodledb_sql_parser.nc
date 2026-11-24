@@ -216,7 +216,7 @@ let SQL_TYPE_BIT646: int64 = 40
 // intern: uuid-presentatie-type voor ::uuid/CAST(.. AS uuid). Waarde =
 // canoniek lowercase dashed 8-4-4-4-12 (ndb871_uuid_io valideert +
 // normaliseert; 22P02 bij ongeldige input). Kolom-opslag blijft TEXT(2)
-// via de date/timestamp-conventie hieronder (intern); wire-OID 2950.
+// via de date/timestamp-conventie hieronder; wire-OID 2950.
 let SQL_TYPE_UUID871: int64 = 41
 
 // intern: array-presentatie-types (spiegeling van de executor, intern;
@@ -706,7 +706,7 @@ let KW_ANY: int64 = 102         // intern: quantified comparison (= ANY(...)).
                                 //   psycopg2/Django .filter(id__in=[...])
                                 //   zenden standaard = ANY(%s))
                                 //   NB: 102 i.p.v. 101 — 101 is KW_FILTER
-                                //   (intern, testserver-lijn); geen collision.
+                                //   geen collision.
 
 let KW_CROSS: int64 = 103      // intern: CROSS JOIN was géén keyword ->
                                 //   "FROM t1 a CROSS JOIN t2 b" stopte de
@@ -1097,7 +1097,7 @@ type AstNode = struct {
     has_returning: int64,
     // intern: USING (a,b) join-clause. join_using_cols = arena-array
     // (stride 2: [2k]=naam-ptr, [2k+1]=naam-len), zelfde shape als
-    // extra_tables (intern). num_join_using = aantal (max 16).
+    // extra_tables. num_join_using = aantal (max 16).
     // join_on bevat de gedesugarde equijoin (l.a=r.a AND l.b=r.b);
     // deze velden zijn metadata voor de SELECT *-kolommerge (PG: de
     // join-kolom verschijnt 1x in *).
@@ -2391,7 +2391,7 @@ fn sql_type_alias_lookup(s: *int8, len: int64): int64 {
         // intern: uuid -> presentatie-type 41 (validatie + lowercase-
         // normalisatie in de executor via ndb871_uuid_io; 22P02 bij
         // ongeldige input). Kolom-paden (CREATE TABLE / ALTER, hierboven
-        // en hieronder) vangen 41 af en slaan TEXT(2) op (intern).
+        // en hieronder) vangen 41 af en slaan TEXT(2) op.
         if sql_iequals_str(s, "uuid", len) { return SQL_TYPE_UUID871 }
     }
     // intern: json/jsonb als geregistreerde type-namen (::-cast,
@@ -2430,7 +2430,7 @@ fn sql_type_alias_lookup(s: *int8, len: int64): int64 {
     }
     // intern: netwerk/geld-typenamen voor ::-cast/CAST (r266-sweep:
     // 4x 42601 "expected type name after ::"). Zelfde tekst-presentatie-
-    // keuze als uuid (intern); money is int64-cents. "character" -> TEXT
+    // keuze als uuid; money is int64-cents. "character" -> TEXT
     // (r319: ::character varying -> 42601; kale character is ook PG-legal).
     if len == 5 {
         if sql_iequals_str(s, "money", len) { return SQL_TYPE_MONEY669 }
@@ -3025,10 +3025,10 @@ fn sql_tokenize_capped(source: *int8, source_len: int64, tokens: *SqlToken, cap:
         // door naar "Unknown char -- skip" -> operator verdween uit de
         // tokenstroom -> `5 & 3` parste als `5` + trailing token (42601
         // sinds intern; voorheen stil linker-operand = het originele
-        // intern-defect). Zelfde stil-doorval-familie als ^ (intern).
+        // intern-defect). Zelfde stil-doorval-familie als ^.
         if ch == 38 {  // &
             // intern: && array-overlap — VÓÓR de kale & (BITAND), zelfde
-            // volgorde-les als ||/ vóór || (intern) en << vóór <= (intern).
+            // volgorde-les als ||/ vóór || en << vóór <=.
             if pos + 1 < source_len {
                 if source[pos + 1] == 38 {  // &&
                     tok.token_type = TK_OP_ARRAY_OVERLAP763
@@ -4570,7 +4570,7 @@ pub fn sql_ast_alloc(node_type: int64): *AstNode {
     node.join_alias = null
     node.join_alias_len = 0
     // intern: select-item output alias initialiseren. De velden bestonden
-    // (intern) maar werden HIER nooit ge-null'd — alleen de parser zet ze
+    // maar werden HIER nooit ge-null'd — alleen de parser zet ze
     // bij een expliciete alias. Arena-hergebruik (intern b6 freelist zonder
     // zeroing) leverde dan stale item_alias/item_alias_len op niet-alias
     // items: de GROUP BY-colname-loop zag item_alias_len>0 en schreef een
@@ -5002,7 +5002,7 @@ pub fn sql_parse_expr(p: *SqlParser): *AstNode {
     // max_stack_depth 2MB; wij houden het bewust strakker).
     // Error-pad: NON-NULL error-node (zelfde conventie als "unexpected
     // token") — callers als sql_parse_select copiëren het item zonder
-    // null-check (historisch "non-fatal" comment), null = SEGV (intern).
+    // null-check (historisch "non-fatal" comment), null = SEGV.
     p.expr_depth = p.expr_depth + 1
     if p.expr_depth > _SQL_EXPR_MAX_DEPTH {
         p.expr_depth = p.expr_depth - 1
@@ -5021,7 +5021,7 @@ pub fn sql_parse_expr(p: *SqlParser): *AstNode {
         result = sql841_collate_bool_check(p, result)
     }
     // intern: AT TIME ZONE-postfix (laagste precedence). COLLATE is
-    // verhuisd naar primary-postfix (intern) — daar bindt hij vóór de
+    // verhuisd naar primary-postfix — daar bindt hij vóór de
     // vergelijkingsoperator, zoals PG's grammar (a_expr COLLATE is een
     // ColId-postfix die op c_expr-niveau bindt).
     while p.error == 0 {
@@ -5074,7 +5074,7 @@ fn sql_parse_and(p: *SqlParser): *AstNode {
 // validatie, exec_static_type_error) — dus R3a/R3b (kolom niet in BEIDE
 // tabellen) geven dezelfde 42703 als PG.
 // Bouw-stijl: arena ptr/len paren ([2k]=naam-ptr, [2k+1]=len) in
-// join_using_cols, zelfde shape als extra_tables (intern). Vlakke
+// join_using_cols, zelfde shape als extra_tables. Vlakke
 // while + sequentiële ifs (Bug #46-discipline).
 fn sql_parse_join_using(p: *SqlParser, node: *AstNode) -> void {
     // USING is al geconsumeerd door de caller (sql_parser_match_kw).
@@ -5136,7 +5136,7 @@ fn sql_parse_join_using(p: *SqlParser, node: *AstNode) -> void {
     node.join_using_cols = ucols
     node.num_join_using = un
     // desugar: conjunction van (l.col = r.col)
-    let acc: int64 = 0  // int64 chain-walk (intern)
+    let acc: int64 = 0  // int64 chain-walk
     let ui: int64 = 0
     while ui < un {
         let cptr: *int8 = ndb_arr_get(ucols, ui * 2) as *int8
@@ -5608,7 +5608,7 @@ fn sql_parse_comparison_core(p: *SqlParser): *AstNode {
         }
     }
 
-    // IS [NOT] NULL / IS [NOT] UNKNOWN / IS [NOT] DISTINCT FROM (intern)
+    // IS [NOT] NULL / IS [NOT] UNKNOWN / IS [NOT] DISTINCT FROM
     if sql_parser_check_kw(p, KW_IS) {
         sql_parser_advance(p)  // IS
         let is_not: int64 = 0
@@ -5726,7 +5726,7 @@ fn sql_parse_comparison_core(p: *SqlParser): *AstNode {
         return sql_parse_like_expr(p, left, false)
     }
 
-    // ILIKE (intern)
+    // ILIKE
     if sql_parser_check_kw(p, KW_ILIKE) {
         sql_parser_advance(p)
         return sql_parse_ilike_expr(p, left, false)
@@ -6183,7 +6183,7 @@ fn sql_parse_quant_ordered762(p: *SqlParser, which: int64, op: int64, left762: *
         sql_parse_fill_array_items(p, holder762, sbody762, slen762)
         sql_parse_skip_type_casts762(p)
         sql_parser_match_tt(p, TK_RPAREN)
-        if p.error != 0 { return holder762 }  // non-null error-node (intern)
+        if p.error != 0 { return holder762 }  // non-null error-node
         elems762 = holder762.right
     } else {
         let prim762: *AstNode = sql_parse_primary(p)
@@ -6357,7 +6357,7 @@ fn sql_parse_quantified(p: *SqlParser, which: int64, op: int64, left762: *AstNod
     // ARRAY[...] — internb: via de GENERIEKE primary-parse (intern
     // ARRAY[...]-constructor levert AST_EXPR_ARRAY met element-next-keten
     // op left). De oude handmatige 'array'-identifier + additive-parse
-    // botste met het bare-[-pad (intern): element werd ARRAY-node ->
+    // botste met het bare-[-pad: element werd ARRAY-node ->
     // vals 'text vs numeric' (de =-CONTROLE-case uit het ticket).
     let prim290: *AstNode = sql_parse_primary(p)
     if p.error != 0 { return node }
@@ -7038,7 +7038,7 @@ fn sql820_setops_tail(p: *SqlParser, node: *AstNode, min_level: int64) -> *AstNo
         wrap.left = acc
         wrap.right = r_node
         wrap.op = op820           // 1=UNION, 2=INTERSECT, 3=EXCEPT
-        wrap.int_val = is_all820  // 0=DISTINCT, 1=ALL (intern)
+        wrap.int_val = is_all820  // 0=DISTINCT, 1=ALL
         acc = wrap
     }
     return acc
@@ -7062,7 +7062,7 @@ fn sql820_setops_tail(p: *SqlParser, node: *AstNode, min_level: int64) -> *AstNo
 // (42601 "syntax error at or near UNION") of viel in de expressie-
 // parser ("unexpected token in expression").
 // Hergebruik: sql_parse_compound_query consumeert het op-keyword zelf,
-// handelt ALL/chaining/lift/precedence (intern) af en parseert de
+// handelt ALL/chaining/lift/precedence af en parseert de
 // rechter-arm via noo719_parse_arm (die sinds deze fix VALUES kent).
 // Guards zijn no-ops op AST_VALUES-armen: noo719_arm_guard checkt
 // node_type != AST_SELECT -> return 0; lock_mode is 0 op AST_VALUES.
@@ -8737,7 +8737,7 @@ fn sql804_parse_row_body(p: *SqlParser): *AstNode {
 //   = / <>  : AND/OR over per-element EQ/NE
 //   < etc.  : (l1<r1) OR (l1=r1 AND (l2<r2 OR (l2=r2 AND ...)))  (PG
 //             record_cmp: lexicografisch; NULL's volgen de element-
-//             vergelijkings-semantiek — de 3VL AND/OR-machine (intern)
+//             vergelijkings-semantiek — de 3VL AND/OR-machine
 //             levert precies PG-record-semantiek, orakel-bewezen 6sep).
 fn sql804_cmp_nodes(op: int64, a: *AstNode, b: *AstNode): *AstNode {
     let n: *AstNode = sql_ast_alloc(AST_EXPR_BINARY)
@@ -8985,7 +8985,7 @@ fn sql_parse_primary_inner(p: *SqlParser): *AstNode {
         return bnode675
     }
 
-    // Unary minus: -1, -3.14, -col (intern)
+    // Unary minus: -1, -3.14, -col
     if tok.token_type == TK_OP_MINUS {
         sql_parser_advance(p)  // consume -
         let child: *AstNode = sql_parse_primary(p)
@@ -9220,7 +9220,7 @@ fn sql_parse_primary_inner(p: *SqlParser): *AstNode {
         // Een literal buiten int64-bereik wrapt stil in sql_parse_int
         // (12345678901234567890 -> -6101065172474983424); de executor
         // rendert via het -2 exacte-tekst-kanaal de echte waarde.
-        // '_' separators (intern) strippen: kopie zonder separators.
+        // '_' separators strippen: kopie zonder separators.
         if tok.text_len > 0 {
             let dst1109: int64 = ndb_arena_alloc(tok.text_len + 1)
             let wi1109: int64 = 0
@@ -9304,7 +9304,7 @@ fn sql_parse_primary_inner(p: *SqlParser): *AstNode {
     // (PG: SCONST, geen escape-processing). Vóór de identifier/fn-tak
     // want N+STRING is in de oude grammar ongeldig (identifier wordt
     // column-ref, string blijft liggen -> 42601) — kan geen bestaande
-    // query veranderen. Zelfde positionering als INTERVAL (intern).
+    // query veranderen. Zelfde positionering als INTERVAL.
     let n865_node: *AstNode = ndb865_try_national(p)
     if n865_node != null_ptr() as *AstNode { return n865_node }
 
@@ -9394,7 +9394,7 @@ fn sql_parse_primary_inner(p: *SqlParser): *AstNode {
             let pn656s: *SqlToken = sql_parser_peek_n(p, 1)
             // intern: ARRAY(SELECT ...) — subquery-constructor (PG:
             // ARRAY(SELECT x FROM ...) -> array van eerste-kolom-waarden).
-            // Zelfde prefix-patroon als EXISTS (intern): consume ARRAY+(
+            // Zelfde prefix-patroon als EXISTS: consume ARRAY+(
             // en parse de SELECT via sql_parse_select; markeer int_val=-5
             // (subquery-vorm) met de select-node op .right (ndb357-machine).
             if pn656s.token_type == TK_LPAREN {
@@ -9561,8 +9561,8 @@ fn sql_parse_primary_inner(p: *SqlParser): *AstNode {
     // does not exist", pg_catalog.upper -> gewoon uitgevoerd).
     // Kolomrefs zijn veilig: die worden nooit gevolgd door '(' (dat is
     // per definitie een functie-aanroep in PG-grammar).
-    // NC-valkuilen bewust ontweken: géén nieuwe AstNode-velden (intern),
-    // géén fn-in-fn (intern), peek_n via lokale lets (intern).
+    // NC-valkuilen bewust ontweken: géén nieuwe AstNode-velden,
+    // géén fn-in-fn, peek_n via lokale lets.
     if tok.token_type == TK_IDENTIFIER {
         let n857a: *SqlToken = sql_parser_peek_n(p, 1)
         if n857a.token_type == TK_DOT {
@@ -9826,7 +9826,7 @@ fn sql_parse_primary_inner(p: *SqlParser): *AstNode {
             // tokenized FROM/FOR als keywords; de generieke arg-parse eet
             // FROM als clause-scheider -> 42601 op geldige syntax (titel-
             // defect). Vroeg hier afvangen vóór de generieke tak, naar
-            // extract()/position()-patroon (intern). Args als gewone
+            // extract()/position()-patroon. Args als gewone
             // comma-chain [str, start, (len)] zodat de executor-substring-
             // tak ze via ndb_get_next leest; int_val = arg-count (2/3).
             // Lets i.v.m. intern/252-codegen (peek in short-circuit dropt
@@ -10548,7 +10548,7 @@ fn sql_parse_primary_inner(p: *SqlParser): *AstNode {
                 // intern: frame-clausule op identifier-fn window-pad
                 // (last_value/nth_value/lag/lead e.d.) — hier voorheen
                 // volledig afwezig → elke frame-vorm 42601. Encoding
-                // identiek aan het aggregate-pad (intern).
+                // identiek aan het aggregate-pad.
                 let fu702i: int64 = noo702_frame_unit(p)
                 if fu702i >= 0 {
                     sql_parser_advance(p)
@@ -10995,8 +10995,8 @@ fn sql_parse_primary_inner(p: *SqlParser): *AstNode {
                 // accepteert een algemene arg-lijst in élke aggregaat-
                 // vorm; de fout (42883 "function count(integer, text)
                 // does not exist") komt pas bij resolutie in de executor.
-                // Voorheen ketende alléén string_agg (intern) en de
-                // corr-familie (intern) hun 2e arg; elke andere comma-
+                // Voorheen ketende alléén string_agg en de
+                // corr-familie hun 2e arg; elke andere comma-
                 // vorm viel stil naar 42601 parse-error. Extra args gaan
                 // in dezelfde next-chain (idioom intern/882); de
                 // executor-guard (ndb700_arity_ok) markeert illegale
@@ -11613,7 +11613,7 @@ fn sql_parse_primary_inner(p: *SqlParser): *AstNode {
         }
     }
 
-    // CASE WHEN ... THEN ... [WHEN ... THEN ...] [ELSE ...] END (intern)
+    // CASE WHEN ... THEN ... [WHEN ... THEN ...] [ELSE ...] END
     // intern: ook de SIMPLE/value-vorm (CASE expr WHEN val THEN ..):
     // de operand vóór de eerste WHEN wordt geparset en per WHEN-paar
     // gedesugard naar (operand = val) — een AST_EXPR_BINARY EQ-node —
@@ -11836,7 +11836,7 @@ fn sql_parse_primary_inner(p: *SqlParser): *AstNode {
             }
         }
         // intern: WITH[OUT] TIME ZONE in CAST(... AS type) — zelfde
-        // promotie-regel als de ::-keten (intern): WITH promoot
+        // promotie-regel als de ::-keten: WITH promoot
         // timestamp -> timestamptz; WITHOUT demoot timestamptz ->
         // timestamp. Sweep r326: CAST('..' AS timestamp with time zone)
         // gaf 42601 (trailing junk). Peek-only; consume bij volledige
@@ -12015,7 +12015,7 @@ fn noo906_tok_is_label(t: *SqlToken, after_as: int64): int64 {
 // TK_IDENTIFIER (geen lexer-keyword), dus de bare-alias-takken na een
 // FROM/JOIN-bron consumeerden "FETCH" als tabel-alias -> "FETCH FIRST 2
 // ROWS ONLY" na een kale tabel (zonder WHERE/ORDER) gaf 42601 "syntax
-// error at or near first". Zelfde ziekte als TABLESAMPLE (intern):
+// error at or near first". Zelfde ziekte als TABLESAMPLE:
 // het woord opent een clausule en is nooit een alias. Alleen bewaken
 // wanneer FETCH daadwerkelijk door FIRST/NEXT wordt gevolgd (kolom-
 // 'fetch' als alias blijft legaal — intern-les).
@@ -12148,7 +12148,7 @@ fn sql_fold361_pow_int(base: int64, exp: int64) -> int64 {
 // `fl = l` op een adres-genomen local tot kale POINTER-assign (fl = l-ptr,
 // geen *l-deref): heap-adres als f64-bits = denormaal ~0 -> LIMIT 2.0*2 gaf
 // 0 rijen, 5.0-1 gaf -1 (intern-familie). Daarom: resultaat via module-
-// globals, calls ALTIJD eerst aan een let gebonden (intern), locals nooit
+// globals, calls ALTIJD eerst aan een let gebonden, locals nooit
 // adres-genomen.
 let g_noo361_fv: int64 = 0
 let g_noo361_fr: int64 = 0
@@ -13187,7 +13187,7 @@ fn sql_parse_select(p: *SqlParser): *AstNode {
                 && sql_iequals_str(tok.text, "unnest", 6) == 1 {
             // intern: FROM unnest(arr) — SRF-rijenbron (node 126) en
             // FROM generate_subscripts(arr, dim) — SRF-rijenbron (node
-            // 127). Zelfde idioom als jsonb_path_query (intern):
+            // 127). Zelfde idioom als jsonb_path_query:
             // sub-AST op node.left, args via .next-chain, int_val = n.
             // Executor: ndb646_exec_from_unnest / ndb646_exec_from_gen_subs.
                 let nxt646u: *SqlToken = sql_parser_peek_n(p, 1)
@@ -13575,7 +13575,7 @@ fn sql_parse_select(p: *SqlParser): *AstNode {
             if p.error != 0 { return node }
             }  // sluit intern else-tak (gewone tabelnaam)
             }  // intern: sluit if n625_done == 0 (CTE/tabel-pad)
-            }  // sluit else van generate_series-check (intern)
+            }  // sluit else van generate_series-check
         } else {
             // intern: derived table — FROM ( SELECT ... ) [AS] alias
             // Vóór deze fix: alleen TK_IDENTIFIER werd geaccepteerd; bij
@@ -13650,7 +13650,7 @@ fn sql_parse_select(p: *SqlParser): *AstNode {
                         // intern: kolom-alias-lijst op de derived-table-
                         // alias — t(v) / t(a,b) — hernoemt de output-kolommen
                         // (PG-semantiek). Zelfde idioom als de VALUES-tak
-                        // (intern, r.10615+) en de CTE-comma-tak (intern):
+                        // (intern, r.10615+) en de CTE-comma-tak:
                         // col-list op de SUB-node; executor-side hernoemt
                         // ndb220_materialize (intern-pad, r.50489): exacte
                         // match = volledige hernoeming, K < ncols = legale
@@ -14297,7 +14297,7 @@ fn sql_parse_select(p: *SqlParser): *AstNode {
                 }
                 }  // intern: sluit if n1142_done == 0 (CTE/tabel-pad)
                 }  // sluit intern join-else (gewone join-tabel)
-                }  // einde else van generate_series-join-check (intern)
+                }  // einde else van generate_series-join-check
             }
             if node.join_table_len > 0 && node.num_extra_tables == 0 {
                 // intern: NATURAL accepteert geen ON/USING (PG-grammatica:
@@ -14487,7 +14487,7 @@ fn sql_parse_select(p: *SqlParser): *AstNode {
             }
             node.right = lsub720
             node.join_type = 1  // comma = cross join
-            node.num_join_using = 0 - 2  // LATERAL-sentinel (intern)
+            node.num_join_using = 0 - 2  // LATERAL-sentinel
             node.join_on = null_ptr()
             // optionele [AS] alias[(col,...)] — zelfde idioom als hierboven
             if sql_parser_check_kw(p, KW_AS) {
@@ -15015,7 +15015,7 @@ fn sql_parse_select(p: *SqlParser): *AstNode {
         }  // einde else intern VALUES-comma-tak
     }
 
-        // Ná de comma's kunnen weer JOIN/CROSS-clausules volgen (intern):
+        // Ná de comma's kunnen weer JOIN/CROSS-clausules volgen:
         // zet dan de vlag en draai nog één ronde join+comma-parse.
         if sql_parser_check_kw(p, KW_INNER) || sql_parser_check_kw(p, KW_JOIN) || sql_parser_check_kw(p, KW_LEFT) || sql_parser_check_kw(p, KW_RIGHT) || sql_parser_check_kw(p, KW_FULL) || sql_parser_check_kw(p, KW_CROSS) || sql_parser_check_kw(p, KW_NATURAL) {  // intern: NATURAL erbij
             noo376_from_again = 1
@@ -15468,7 +15468,7 @@ fn sql_parse_select(p: *SqlParser): *AstNode {
                 gs698_done = 1
             }
             if gs698_done == 0 {
-                // Geen set-vorm: bestaande GROUP BY-parse (intern).
+                // Geen set-vorm: bestaande GROUP BY-parse.
                 let gb: *AstNode = sql_parse_expr(p)
                 node.group_by = gb
                 // intern: multi-key GROUP BY — komma-gescheiden keys via de
@@ -15766,7 +15766,7 @@ fn sql_parse_select(p: *SqlParser): *AstNode {
             if off2_err == 1 {
                 return node
             }
-            // OFFSET n ROWS-vorm (intern)
+            // OFFSET n ROWS-vorm
             if node.has_offset == 1 {
                 let rwd3: *SqlToken = sql_parser_peek(p)
                 if sql_tok336_is_row(rwd3) == 1 {
@@ -15882,7 +15882,7 @@ fn sql_tok_is_colname(t: *SqlToken): int64 {
 }
 
 // ========================================
-// PARSE: VALUES statement (intern)
+// PARSE: VALUES statement
 // ========================================
 // VALUES (1,'a'),(2,'b') — standalone rijenbron (SQL-1992+). PG draait
 // dit als gewone query met kolomnamen column1..columnN.
@@ -16023,7 +16023,7 @@ fn sql_parse_values_col_list(p: *SqlParser, vdefs: *ColumnDef) -> int64 {
 }
 
 // ========================================
-// PARSE: generate_series rijenbron (intern)
+// PARSE: generate_series rijenbron
 // ========================================
 // FROM generate_series(start, stop[, step]) — PG set-returning function
 // als rijenbron (date-spines, histogram-buckets, test-data).
@@ -16622,7 +16622,7 @@ fn sql_parse_delete(p: *SqlParser): *AstNode {
 }
 
 // ========================================
-// PARSE: CREATE VIEW / DROP VIEW (intern)
+// PARSE: CREATE VIEW / DROP VIEW
 // ========================================
 
 fn sql_parse_create_view(p: *SqlParser): *AstNode {
@@ -16694,7 +16694,7 @@ fn ndb817_tok_ieq(tok: *SqlToken, word: *int8, wlen: int64): int64 {
     return sql_iequals_str(tok.text, word, wlen)
 }
 
-// PARSE: CREATE MATERIALIZED VIEW (intern). Echte storage via de executor
+// PARSE: CREATE MATERIALIZED VIEW. Echte storage via de executor
 // (lazy tabel + __ndb_matviews-registry). Orakel 25sep: IF NOT EXISTS =
 // stil OK op duplicate (in tegenstelling tot CREATE VIEW).
 fn sql817_parse_create_matview(p: *SqlParser): *AstNode {
@@ -16732,7 +16732,7 @@ fn sql817_parse_create_matview(p: *SqlParser): *AstNode {
         sql_parser_set_error(p, "expected AS in CREATE MATERIALIZED VIEW")
         return node
     }
-    // RAW-capture idioom (intern): alles na AS hoort bij de query.
+    // RAW-capture idioom: alles na AS hoort bij de query.
     let cur_tok2: *SqlToken = sql_parser_peek(p)
     let sel_start: *int8 = cur_tok2.text
     let sel_len: int64 = 0
@@ -16800,7 +16800,7 @@ fn ndb817_trim_end(s: *int8, len: int64): int64 {
 }
 
 // PARSE: REFRESH MATERIALIZED VIEW <naam> [CONCURRENTLY] [WITH [NO] DATA]
-// (intern). AstNode-slots zonder stride-wijziging:
+//. AstNode-slots zonder stride-wijziging:
 //   offset_val = 817 (executor-dispatch-marker)
 //   insert_mode bit0 = WITH NO DATA, bit1 = CONCURRENTLY
 //   name/from_table = mv-naam
@@ -16863,7 +16863,7 @@ fn sql817_parse_refresh(p: *SqlParser): *AstNode {
     return node
 }
 
-// PARSE: DROP MATERIALIZED VIEW [IF EXISTS] <naam> (intern).
+// PARSE: DROP MATERIALIZED VIEW [IF EXISTS] <naam>.
 // AST_SELECT + offset_val = 818 (executor-dispatch-marker);
 // insert_mode = 1 bij IF EXISTS (DROP VIEW-idioom).
 fn sql817_parse_drop_matview(p: *SqlParser): *AstNode {
@@ -16923,7 +16923,7 @@ fn sql_parse_drop_view(p: *SqlParser): *AstNode {
 }
 
 // ========================================
-// PARSE: CREATE TYPE .. AS ENUM (intern)
+// PARSE: CREATE TYPE .. AS ENUM
 // ========================================
 // Grammar: CREATE TYPE <naam> AS ENUM ('l1','l2',..)
 // Node-velden: name/name_len = enum-naam; string_val = labels-blob
@@ -17052,7 +17052,7 @@ fn sql842_parse_create_enum(p: *SqlParser): *AstNode {
 }
 
 // ========================================
-// PARSE: DROP TYPE statement (intern)
+// PARSE: DROP TYPE statement
 // ========================================
 // Grammar: DROP TYPE [IF EXISTS] <naam> [CASCADE | RESTRICT]
 // Node-velden: name/name_len = type-naam; insert_mode 0/1 = geen/IF
@@ -17122,7 +17122,7 @@ fn sql977_parse_drop_type(p: *SqlParser): *AstNode {
 }
 
 // ========================================
-// PARSE: DROP INDEX statement (intern)
+// PARSE: DROP INDEX statement
 // ========================================
 
 fn sql_parse_drop_index(p: *SqlParser): *AstNode {
@@ -17150,7 +17150,7 @@ fn sql_parse_drop_index(p: *SqlParser): *AstNode {
 }
 
 // ========================================
-// PARSE: CREATE TRIGGER statement (intern)
+// PARSE: CREATE TRIGGER statement
 // ========================================
 
 // Trigger timing constants
@@ -17293,7 +17293,7 @@ fn sql_parse_create_trigger(p: *SqlParser): *AstNode {
 }
 
 // ========================================
-// PARSE: DROP TRIGGER statement (intern)
+// PARSE: DROP TRIGGER statement
 // ========================================
 
 fn sql_parse_drop_trigger(p: *SqlParser): *AstNode {
@@ -17493,7 +17493,7 @@ fn sql_parse_create_index(p: *SqlParser, is_unique: int64): *AstNode {
                 // intern: NULLS FIRST/LAST per kolom — PG-grammar-vorm;
                 // sorteervolgorde-semantiek mag default blijven (ticket-
                 // acceptatie: parse + persist OK). sql_parse_ob_nulls
-                // (intern): 1=FIRST, 2=LAST, -1=foutvorm, 0=geen.
+                //: 1=FIRST, 2=LAST, -1=foutvorm, 0=geen.
                 let nres894: int64 = sql_parse_ob_nulls(p)
                 if nres894 == 0 - 1 {
                     sql_parser_set_error(p, "expected FIRST or LAST after NULLS in CREATE INDEX")
@@ -18517,7 +18517,7 @@ fn sql_parse_drop_table(p: *SqlParser): *AstNode {
 }
 
 // ========================================
-// PARSE: ALTER TABLE statement (intern)
+// PARSE: ALTER TABLE statement
 // ========================================
 
 // intern r6: ADD CONSTRAINT-afhandeling in een EIGEN top-level functie.
@@ -18560,7 +18560,7 @@ fn sql_parse_alter_add_constraint(p: *SqlParser, node: *AstNode) -> int64 {
     }
 
     // Constraint-kind na de naam: UNIQUE | PRIMARY KEY | FOREIGN KEY | CHECK
-    // (intern). Kinds als "enum" in ast.op: 1=UNIQUE, 2=PRIMARY KEY,
+    //. Kinds als "enum" in ast.op: 1=UNIQUE, 2=PRIMARY KEY,
     // 3=FOREIGN KEY, 4=CHECK. UNIQUE behoudt zijn bestaande carriage-vorm
     // (limit_with_ties bits) — de executor-tak scheidt op ast.op.
     let u612t: *SqlToken = sql_parser_peek(p)
@@ -18712,7 +18712,7 @@ fn sql_parse_alter_add_constraint(p: *SqlParser, node: *AstNode) -> int64 {
                 f610_parent = pt1.text
                 f610_parent_len = pt1.text_len
                 sql_parser_advance(p)  // eerste naamdeel (schema of tabel)
-                // schema-kwalificatie: public.tabel -> tabel wint (intern)
+                // schema-kwalificatie: public.tabel -> tabel wint
                 if sql_parser_check_tt(p, TK_DOT) == 1 {
                     sql_parser_advance(p)
                     let pt2: *SqlToken = sql_parser_peek(p)
@@ -19164,7 +19164,7 @@ fn sql_parse_alter_table(p: *SqlParser): *AstNode {
                 sql_parser_set_error(p, "expected DEFAULT in ALTER TABLE ALTER COLUMN SET")
                 return node
             }
-            node.int_val = 7  // ALTER_SET_DEFAULT (intern)
+            node.int_val = 7  // ALTER_SET_DEFAULT
             // intern: MINUS vóór de literal lezen (CREATE TABLE-pad-idioom):
             // TK_OP_MINUS + sign-flip op int; op real-bits XOR sign-bit.
             let sd_neg: int64 = 1
@@ -20357,7 +20357,7 @@ fn sql_parse_statement(p: *SqlParser): *AstNode {
         g_no645_inrec = 0
         if sql_parser_check_kw(p, KW_RECURSIVE) {
             with_rec645 = 1
-            sql_parser_advance(p)  // consume RECURSIVE (intern)
+            sql_parser_advance(p)  // consume RECURSIVE
         }
         // intern: active vóór de bind-loop — een latere CTE-body kan al
         // naar een eerder gebonden CTE verwijzen (WITH a AS (...),
@@ -20993,7 +20993,7 @@ pub fn ndb_sql_parse(sql: *int8, sql_len: int64, error_out: *int64) -> *AstNode 
     // tokenize tot hij past, of faal expliciet boven de harde limiet.
     // Oude gedrag: stille truncatie op 128 tokens — multi-row INSERTs >~64
     // AST-nodes voerden een PARTIËLE laatste tuple in en zwegen (t5x12 -> 11
-    // rijen, testserver endpoint-bewijs).
+    // rijen, endpoint-bewijs).
     if num_tokens < 0 {
         // groeischatting: 1 token per 2 chars is ruim voldoende (kleinste
         // token = 1 char + minstens 1 separator/whitespace)

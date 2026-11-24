@@ -1,5 +1,5 @@
 #!/bin/sh
-# Bouwt de NoodleCore RPM op een RPM-machine (intern). Draait als root op de doelmachine.
+# Bouwt de NoodleCore RPM op een RPM-machine. Draait als root op de doelmachine.
 # Gebruik:  build-rpm.sh <payload-dir> <versie> <output-dir> [repo-dir]
 #   payload-dir : map met pip --target payload (map 'lib' of de payload-zelf)
 #   repo-dir    : mirror-checkout (voor examples); default: scriptlocatie ../../

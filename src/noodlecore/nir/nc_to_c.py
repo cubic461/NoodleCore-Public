@@ -1785,7 +1785,7 @@ class CCodeGenerator:
         # intern: _GNU_SOURCE MOET voor alle includes staan. Op glibc zijn
         # strptime/sigwait anders onzichtbaar achter de feature-test macro;
         # macOS/clang merkt daar niks van (eerste Linux-native compile,
-        # testserver 7490 / Ubuntu 24.04, 13 okt).
+        # Ubuntu 24.04, 13 okt).
         self._emit('#define _GNU_SOURCE')
         self._emit('#include <stdint.h>')
         self._emit('#include <stdlib.h>')
@@ -3917,7 +3917,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if _fname in declared:
                 continue
             _c_params = ', '.join(['int64_t'] * _nparams) if _nparams else 'void'
-            self._emit(f'extern int64_t {_fname}({_c_params});  // cross-backend (intern)')
+            self._emit(f'extern int64_t {_fname}({_c_params});  // cross-backend')
             self.declared_externs.add(_fname)
             self.func_decls[_fname] = 'int64_t'
             declared.add(_fname)
@@ -5035,7 +5035,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     if d in gep_base_allocs and d not in _container_allocs:
                         self._struct_alloc_names.add(d)
 
-        # Pass 1f (intern): herken "boxed struct vars" — allocs (size 8) die een
+        # Pass 1f: herken "boxed struct vars" — allocs (size 8) die een
         # pointer naar een struct-BUFFER vasthouden:  store [p1], %point_1
         # (init) en copy-stores  store [p2], %p1  (p1 zelf boxed).
         # Deze vars bevatten de buffer-pointer in hun box: load/GEP/store moeten
@@ -6572,7 +6572,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if inst.dest:
                 dest = c_safe_name(inst.dest.name)
                 self._alloc_result_vars.add(dest)
-                stmts.append(f'int64_t {dest} = noodle_alloc(({arg0}));  // pool-aware alloc (intern)')
+                stmts.append(f'int64_t {dest} = noodle_alloc(({arg0}));  // pool-aware alloc')
             return stmts
 
         # noodle_free(ptr) → echte call naar noodle_free (intern:
@@ -6581,7 +6581,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         # zodat rs.data-pagina's per query de-fault en zero-refault.
         if func_name_raw == 'noodle_free' and _nargs == 1:
             arg0 = self._resolve_value(inst.arguments[0], stmts)
-            stmts.append(f'noodle_free(({arg0}));  // pool-aware free (intern)')
+            stmts.append(f'noodle_free(({arg0}));  // pool-aware free')
             if inst.dest:
                 dest = c_safe_name(inst.dest.name)
                 if dest not in self._declared_locals:

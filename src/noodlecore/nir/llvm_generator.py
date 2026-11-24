@@ -354,7 +354,7 @@ class LLVMIRGenerator:
             module: NIR module to compile.
             inline_profiles: Optional dict from inlining_pass.analyze_inlining().
                              If provided, emits alwaysinline/noinline attributes.
-            cross_backend_funcs (intern): mapping {func_name: n_params} van
+            cross_backend_funcs: mapping {func_name: n_params} van
                 functies uit dezelfde module die de C-backend compileert.
                 De C-transpiler declareert die als int64_t f(int64_t, ...) —
                 dus float (double) argumenten moeten als i64 raw bits worden
@@ -4164,7 +4164,7 @@ class LLVMIRGenerator:
         else:
             base = self.operand_to_string(inst.base_ptr)
 
-        # intern: NC arrays zijn int64 handles (intern). Als de base een
+        # intern: NC arrays zijn int64 handles. Als de base een
         # geladen handle is (i64) en geen directe array-buffer/struct,
         # converteer naar pointer: inttoptr vóór de GEP-regel.
         # (C-backend doet dit impliciet via int64_t casts.)
@@ -4861,7 +4861,7 @@ class LLVMIRGenerator:
 
     def operand_to_string(self, op: NIROperand) -> str:
         """Convert NIR operand to LLVM IR string"""
-        # Pariteit met C-backend _resolve_literal (intern): een None-
+        # Pariteit met C-backend _resolve_literal: een None-
         # operand (default-init pad, ReturnInst zonder waarde) is een
         # veilige i64 nul in de IR, nooit Python-str "None".
         if op is None:
@@ -4930,7 +4930,7 @@ class LLVMIRGenerator:
                 return cast_temp
             return f"@{op.name}"
         elif isinstance(op, Literal):
-            # Pariteit met C-backend _resolve_literal (intern): een
+            # Pariteit met C-backend _resolve_literal: een
             # Literal(value=None) (AST-node met value=None, bv. default-init
             # of null-literal) moet NOOIT als Python-str "None" in de IR
             # belanden — clang faalt dan op `add i64 None, 0` (literal

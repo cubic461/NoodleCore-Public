@@ -27,7 +27,7 @@
 //   sysstate2_load_pkglog(cur, path) -> int64
 //
 // Parsers zijn pure NC (byte-level). Bulk via ndb_api_executemany
-// (intern fast-path; TEXT-params bewezen 28sep). Geen fn-in-fn (intern),
+// (intern fast-path; TEXT-params bewezen 28sep). Geen fn-in-fn,
 // geen append/push (dodenlijst 19-20sep), if-haakjes verplicht, lengte als
 // parameter (alloc trackt geen lengte).
 

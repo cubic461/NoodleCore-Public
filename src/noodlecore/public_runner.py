@@ -165,7 +165,7 @@ def _auto_link_undefined(source: str, _seen: Optional[set] = None,
         return source
 
     # 3. Modules inline-nemen voor de bron (recursive resolve van hun eigen uses)
-    parts = ["// === auto-link (intern): extern-fn definities uit de stdlib ==="]
+    parts = ["// === auto-link: extern-fn definities uit de stdlib ==="]
     for f in modules_needed:
         key = str(f)
         if key in _seen:
@@ -219,7 +219,7 @@ def compile_nc_to_c(nc_path: str, output_c_path: Optional[str] = None) -> str:
     from noodlecore.nir.nc_to_c import CCodeGenerator
 
     # Resolve include/use directives (stdlib modules) by inlining them
-    # before parsing — same semantics as the internal CLI (intern).
+    # before parsing — same semantics as the internal CLI.
     with open(nc_path, encoding='utf-8') as f:
         source = f.read()
     # intern: de resolver krijgt een expliciete seen-set zodat de
@@ -494,11 +494,11 @@ def build_binary(c_path: str, output_path: Optional[str] = None,
     # libSystem en negeert -lm volkomen (Fase-B-bevinding intern: build
     # faalde op NixOS zonder -lm, slaagde met gcc-wrapper die het appendeerde).
     # intern: externe libs (openssl e.d.) autodetecteren via
-    # nc_link_config.toml — zelfde detectie als nir/cli (intern). Zonder dit
+    # nc_link_config.toml — zelfde detectie als nir/cli. Zonder dit
     # faalt de link op distro's waar openssl-headers wél in de base-install
     # zitten (Rocky/RHEL: __has_include -> SHA256()-call) maar -lcrypto
     # nooit meegegeven wordt: "undefined reference to SHA256" (bewezen
-    # Rocky 9.8, testserver, 21nov). Ubuntu zonder libssl-dev valt op de
+    # Rocky 9.8, 21nov). Ubuntu zonder libssl-dev valt op de
     # standalone FIPS-180-4 fallback en heeft geen extra flags nodig.
     ext_link_flags = []
     try:

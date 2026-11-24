@@ -1,5 +1,5 @@
 #!/bin/sh
-# Bouwt de payload voor alle pakketten (intern): pure-python install via pip --target.
+# Bouwt de payload voor alle pakketten: pure-python install via pip --target.
 # Gebruik:  build-payload.sh <repo-root> <output-dir>
 # Resultaat: <output-dir>/lib/{noodlecore,noodle_lang,stdlib_nc,bin,...} + VERSION.txt
 # Bewezen pure python (0 .so/.dylib/.pyd) -> zelfde payload dekt Linux/macOS/Windows.
@@ -9,7 +9,7 @@ REPO=${1:?repo-root verplicht}
 OUT=${2:?output-dir verplicht}
 
 PY=${PY:-python3}
-# nieuwste python >= 3.11 kiezen (Michael-mandaat: "geen oude zooi");
+# kies automatisch de nieuwste python >= 3.11;
 # een expliciete PY-override (CI/bouw-machine) wordt gerespecteerd mits >= 3.11.
 best=""; bestv=0
 for cand in $(command -v python3.15 python3.14 python3.13 python3.12 python3.11 python3 python 2>/dev/null | sort -u); do
@@ -37,7 +37,7 @@ mkdir -p "$OUT"
 # bouw-artefacten van de bouwmachine horen niet in een distributiepakket;
 # lib/bin bevat pip-console-scripts met het SHEBANG-PAD VAN DE BOUWMACHINE
 # (RPM genereert daar automatisch een Requires van -> installatie blokkeert;
-#  bewezen op testserver: "nothing provides /usr/local/opt/python@3.11/bin/python3.11")
+#  bewezen: "nothing provides /usr/local/opt/python@3.11/bin/python3.11"
 rm -rf "$OUT/lib/bin"
 find "$OUT/lib" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 find "$OUT/lib" -name '*.pyc' -delete 2>/dev/null || true

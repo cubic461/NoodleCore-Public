@@ -1,4 +1,4 @@
-// noodledb_compression.nc - NDB Column Compression (intern)
+// noodledb_compression.nc - NDB Column Compression
 // Scheme's volgens NDB VISION 2030 principe 16: RLE, DELTA+VARINT, DICTIONARY.
 // Formaat is byte-gebaseerd, compatibel met Python referentie
 // (noodledb/compression/ndb_compression_ref.py).

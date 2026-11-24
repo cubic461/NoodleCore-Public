@@ -29,7 +29,7 @@ rpath = "/usr/local/opt/openssl/lib"
 # intern: Linux-detectie. Rocky/RHEL/Fedora leveren openssl-headers in de
 # base-install (__has_include ziet ze -> SHA256()-call in nc_runtime_min.c),
 # maar zonder -lcrypto faalt de link ("undefined reference to SHA256",
-# bewezen Rocky 9.8 testserver 21nov). Debian/Ubuntu-variant voor als libssl-dev
+# bewezen Rocky 9.8 21nov). Debian/Ubuntu-variant voor als libssl-dev
 # geinstalleerd is; zonder dev-headers valt de runtime op de standalone
 # FIPS 180-4 fallback en is geen van deze paden nodig.
 [[libraries]]

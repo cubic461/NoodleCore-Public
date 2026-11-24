@@ -1,6 +1,6 @@
 /* ndb_security_linux.c — intern: Linux-port van de NDB security externs.
  *
- * macOS gebruikt ndb_security.c met CommonCrypto; testserver (Ubuntu, geen
+ * macOS gebruikt ndb_security.c met CommonCrypto; Linux (Ubuntu, geen
  * libssl-dev) krijgt deze portable shim:
  *   - SHA-256: standalone FIPS 180-4 impl (uit nc_runtime_min.c, intern)
  *   - AES-256-CBC + PKCS7: intern portable pure-C impl (FIPS 197),
@@ -253,7 +253,7 @@ int64_t ndb_sec_aes_encrypt(int64_t key, int64_t iv, int64_t data,
 int64_t ndb_sec_aes_decrypt(int64_t key, int64_t iv, int64_t data,
                             int64_t data_len, int64_t out, int64_t out_cap);
 
-/* KAT-selftest bij dlopen (intern): FIPS 197 C.3 (block) + SP 800-38A
+/* KAT-selftest bij dlopen: FIPS 197 C.3 (block) + SP 800-38A
  * F.2.5 (CBC) + PKCS7-roundtrip via de publieke entry points. Bij falen
  * blijven de AES-functies uit (-100) zodat corrupte crypto nooit stil
  * wordt gebruikt. */
@@ -310,7 +310,7 @@ static void ndb_sec_aes_selftest(void) {
 /* AES + PBKDF2 externs. PBKDF2-HMAC-SHA256 met de standalone SHA-256. */
 int64_t ndb_sec_aes_encrypt(int64_t key, int64_t iv, int64_t data,
                             int64_t data_len, int64_t out, int64_t out_cap) {
-    if (!g_aes_ok) return -100;  /* KAT-selftest gefaald (intern) */
+    if (!g_aes_ok) return -100;  /* KAT-selftest gefaald */
     if (!key || !iv || !data || !out) return -1;
     if (data_len < 0 || out_cap < data_len + 16) return -2;
     const uint8_t* k = (const uint8_t*)(intptr_t)key;
@@ -341,7 +341,7 @@ int64_t ndb_sec_aes_encrypt(int64_t key, int64_t iv, int64_t data,
 
 int64_t ndb_sec_aes_decrypt(int64_t key, int64_t iv, int64_t data,
                             int64_t data_len, int64_t out, int64_t out_cap) {
-    if (!g_aes_ok) return -100;  /* KAT-selftest gefaald (intern) */
+    if (!g_aes_ok) return -100;  /* KAT-selftest gefaald */
     if (!key || !iv || !data || !out) return -1;
     if (data_len <= 0 || (data_len % 16) != 0 || out_cap < data_len) return -2;
     const uint8_t* k = (const uint8_t*)(intptr_t)key;

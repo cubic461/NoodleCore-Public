@@ -84,7 +84,7 @@ fn ndb_persist_hexval(c: int64) -> int64 {
 }
 
 // intern: is cel een canonieke "\x<hex>"-BLOB-cel? (spiegel van
-// ndb839_is_hex in de executor — die is non-pub (intern), dus
+// ndb839_is_hex in de executor — die is non-pub, dus
 // self-contained kopie hier; canon = backslash + x + 2n lowercase-hex.)
 // intern r2: C-hotpath (ndb1288_is_hexcanon) — NC per-byte scan van de
 // volledige string was de tweede write-rem (171 MB/s meting 10 okt).

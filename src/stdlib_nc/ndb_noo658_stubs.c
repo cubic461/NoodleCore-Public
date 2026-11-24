@@ -1081,7 +1081,7 @@ int64_t ndb658_date_bin(int64_t u, int64_t s, int64_t o) {
             if (n > 0) mult = (int64_t)n;
         }
     }
-    /* intern-C r2: gerenderd interval-formaat (intern): "HH:MM:SS"
+    /* intern-C r2: gerenderd interval-formaat: "HH:MM:SS"
      * of "N day(s) HH:MM:SS" — zoals ::interval / interval 'x' eval'en.
      * Parse voor de unit-naam-tabel; bij mislukking valt de unit-tabel
      * gewoon door (onbekend formaat -> 0 zoals tevoren). */
