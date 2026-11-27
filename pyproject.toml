@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "noodle-lang"
 version = "1.1.0"
-description = "NoodleCore — Easy as Python, faster than C. Installs in under a minute — 278 modules included."
+description = "NoodleCore — Easy as Python, faster than C. Installs in under a minute — 279 modules included."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
@@ -19,8 +19,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: Other/Proprietary License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Software Development :: Compilers",

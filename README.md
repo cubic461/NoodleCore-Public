@@ -1,6 +1,6 @@
 # NoodleCore
 
-> Easy as Python, faster than C. Installs in under a minute — 278 modules included.
+> Easy as Python, faster than C. Installs in under a minute — 279 modules included.
 
 [![CI](https://github.com/cubic461/NoodleCore-Public/actions/workflows/ci.yml/badge.svg)](https://github.com/cubic461/NoodleCore-Public/actions/workflows/ci.yml)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](LICENSE)
@@ -150,7 +150,8 @@ fn main() {
 - **Arrays & structs** — Native data structures with typed fields
 - **Classes & inheritance** — OOP with `super()` calls
 - **C interop** — Compiles to native C, loads as `.dylib`/`.so` via ctypes
-- **Standard library** — 278 modules including I/O, math, strings, arrays, crypto
+- **Self-hosting & self-compiling since May 2026** — fixed-point proven (v4 == v5). The NoodleCore compiler is written in NoodleCore: 8 modules, 10,400+ lines (see `BOOTSTRAP.md`).
+- **Standard library** — 306 modules including I/O, math, strings, arrays, crypto
 - **Auto-vectorization** — Clang SIMD auto-vectorization for eligible loops
 
 ## Architecture
@@ -211,9 +212,12 @@ NoodleCore/
   CONTRIBUTING.md
   pyproject.toml          Package configuration
   src/
-    noodle_lang/          Compiler entry points (parser, lexer, CLI)
-    noodlecore/           Core compiler (NIR, C code generator, runtime)
-    stdlib_nc/            Standard library (278 .nc modules)
+    noodle_lang/          Bootstrap CLI entry points (Python seed — see BOOTSTRAP.md)
+    noodlecore/           Bootstrap compiler core (Python seed: NIR, C code generator)
+                         + C runtime sources (the native backend)
+    stdlib_nc/            The product: 306 .nc modules — standard library AND
+                         the 8 self-hosted compiler modules (lexer.nc, parser.nc,
+                         compiler.nc, nir_converter.nc, llvm_generator.nc, ...)
   examples/               Example NoodleCore programs
   tests/                  Test suite
   docs/                   Documentation
