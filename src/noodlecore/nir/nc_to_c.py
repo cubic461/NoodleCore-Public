@@ -2212,7 +2212,7 @@ class CCodeGenerator:
         self._emit('// =====================================================================')
         self._emit('#include <time.h>')
         # Inline the runtime builtins header
-        # intern: was een absoluut bouwmachine-pad (/home/gebruiker/...) — op Linux
+        # intern: was een absoluut workstation-pad (/home/gebruiker/...) — op Linux
         # bestaat dat niet en werd het HELE 112KB builtin-blok stilletjes
         # overgeslagen (undefined __builtin_array_* refs). Nu relatief aan
         # dit bestand: overal geldig.
@@ -5655,7 +5655,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
           schrijft zijn SHARED in OpenMP → race + false sharing (elke
           thread hamert op dezelfde cache line). Alle body-schrijftemps
           worden private() — bewezen nodig: zonder dit 3x LANGZAMER
-          dan sequentieel (28ms vs 9ms, bouwmachine Pro 10c).
+          dan sequentieel (28ms vs 9ms, workstation Pro 10c).
         """
         from noodlecore.nir.nc_omp_analysis import _var_of_addr as _wc_var_of_addr
         from noodlecore.nir.ast import BranchInst as _WBranch, \
@@ -5711,7 +5711,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         # intern post-pass hoist ALLE t_NNN temps naar functie-scope en
         # stript de body-declaratie tot bare assignment. Ze zijn dus
         # SHARED zonder private() → false sharing (bewezen 3x slowdown,
-        # 28ms vs 10ms op bouwmachine Pro 10c, 16M i64 sum). Elke t_NNN die
+        # 28ms vs 10ms op workstation Pro 10c, 16M i64 sum). Elke t_NNN die
         # de body schrijft MOET private() — de write-then-read per
         # iteratie is race-vrij want thread-lokaal.
         t_temps = set(_re.findall(r'\bt_\d+\b', body_text))

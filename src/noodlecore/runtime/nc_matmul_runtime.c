@@ -43,7 +43,7 @@ void nc_matmul_f32(
      * The inner j-loop is a SAXPY (A*X+Y) that clang vectorizes to
      * AVX-512 FMA with vectorization width 8, interleave 4.
      *
-     * Block sizes tuned for bouwmachine Pro Xeon W-2150B (192KB L2 per core):
+     * Block sizes tuned for workstation Pro Xeon W-2150B (192KB L2 per core):
      *   BI=32 rows × BK=256 elements = 32KB A block + 256KB B block
      *   fits in L2 with room for C cache lines.
      *

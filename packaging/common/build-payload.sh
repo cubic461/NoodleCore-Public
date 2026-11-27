@@ -34,7 +34,7 @@ rm -rf "$OUT/lib"
 mkdir -p "$OUT"
 "$PY" -m pip install --quiet --no-input --target "$OUT/lib" "$REPO"
 
-# bouw-artefacten van de bouwmachine horen niet in een distributiepakket;
+# bouw-artefacten van de workstation horen niet in een distributiepakket;
 # lib/bin bevat pip-console-scripts met het SHEBANG-PAD VAN DE BOUWMACHINE
 # (RPM genereert daar automatisch een Requires van -> installatie blokkeert;
 #  bewezen: "nothing provides /usr/local/opt/python@3.11/bin/python3.11"

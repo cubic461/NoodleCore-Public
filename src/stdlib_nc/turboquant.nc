@@ -15,7 +15,7 @@
 // Backends: kan als TensorBackend extension fungeren.
 //
 // Gebaseerd op: github.com/RyanCodrai/turbovec
-// POC resultaten (bouwmachine Pro, AVX-512): 4-bit = 8× compressie, 83% recall, 6× sneller
+// POC resultaten (workstation Pro, AVX-512): 4-bit = 8× compressie, 83% recall, 6× sneller
 // ============================================================
 
 import math_ext

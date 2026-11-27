@@ -27853,7 +27853,7 @@ fn ndb_memcpy_str(dst: int64, off: int64, s: *int8) -> int64 {
 
 // ==================================================================
 // intern: string-functie-familie (sweep r260: 11x 42883 op live
-// :5433). Semantiek ofakel-gemeten (PG 18.1, bouwmachine :54330, 5sep).
+// :5433). Semantiek ofakel-gemeten (PG 18.1, workstation :54330, 5sep).
 // Conventies: string-arg = eval-waarde (0 = NULL); verse resultaten
 // via noodle_alloc + NUL-term; NULL-strict args -> g_eval_null=1 +
 // return 0; domeinfouten -> g_647_err (consumers -> exec_error_rs).
@@ -28870,7 +28870,7 @@ fn ndb647_flag_err(code: int64) -> void {
 // intern: string_to_array(s, sep[, nullstr]) -> text[]
 // REST uit de intern-familie (verificatie 6sep: 12/13 groen, dit
 // was de enige overgebleven 42883). Orakel-semantiek PG18.1 :54330
-// (bouwmachine, 6sep gemeten):
+// (workstation, 6sep gemeten):
 //   ('a,b,c', ',')      -> {a,b,c}  (wire OID 1009 _text)
 //   ('', ',')           -> {}       (lege array)
 //   ('abc', '')          -> {abc}    (lege sep = geen splitsing)
@@ -29425,7 +29425,7 @@ fn ndb796_eval_string_to_array(node: *AstNode, ctx: *EvalContext, arg1: int64, n
 
 // ==================================================================
 // intern: quote_ident/quote_literal/ascii (r282+r342 sweep: 3x 42883
-// op live :5433). Orakel-gemeten PG18.1 :54330 (bouwmachine, 17sep):
+// op live :5433). Orakel-gemeten PG18.1 :54330 (workstation, 17sep):
 //   quote_ident: bare als ^[a-z_][a-z0-9_]*$ en niet-reserved;
 //     anders "..." met "-verdubbeling ('a"b' -> "a""b").
 //   quote_literal: '...' met '-verdubbeling; elk input-type
@@ -34505,7 +34505,7 @@ extern fn ndb658_guc_get(name: *int8, name_len: int64) -> *int8
         }
     }
 
-    // Orakel PG18.1 :54330 (bouwmachine, 6sep): zie ticket intern.
+    // Orakel PG18.1 :54330 (workstation, 6sep): see commit history.
 
     // intern-fts-eval: to_tsvector/to_tsquery/plainto_tsquery/
     // websearch_to_tsquery/ts_rank — C-helpers ndb658_* (orakel:
@@ -34832,7 +34832,7 @@ extern fn ndb658_guc_get(name: *int8, name_len: int64) -> *int8
         // interval-literal de KALE seconde-int (int_val), en het generieke
         // pad hieronder doet ndb_c_safe_strlen(cv_569) op dat int ->
         // strnlen((char*)5400) = deterministische SEGV op het publieke
-        // endpoint (6/6, ticket intern). Eigen tak: tijd-component
+        // endpoint (6/6, internal ticket). Eigen tak: tijd-component
         // (limit_val, parser-side-channel) formatteren via de C-helper.
         if c1_569.node_type == AST_EXPR_INTERVAL {
             // intern: NC-native interval-formatter (mons, days, tsecs, tusec).

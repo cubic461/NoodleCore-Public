@@ -81,14 +81,14 @@ int main(void) {
         int64_t arr = nbf_begin_array();
         nbf_array_add(arr, nbf_make_str("noodle"));
         nbf_array_add(arr, nbf_make_str("delta"));
-        nbf_array_add(arr, nbf_make_str("bouwmachine"));
+        nbf_array_add(arr, nbf_make_str("workstation"));
         nbf_set_root(b, arr);
         int64_t sz; const uint8_t *buf = nbf_end(b, &sz);
         int64_t r = nbf_open(buf, sz);
         const char *s0 = nbf_arr_get_str(r, 0);
         const char *s2 = nbf_arr_get_str(r, 2);
         if (!s0 || strcmp(s0, "noodle") != 0) { printf("got '%s' ", s0?s0:"NULL"); FAIL("s0"); goto e4; }
-        if (!s2 || strcmp(s2, "bouwmachine") != 0) { FAIL("s2"); goto e4; }
+        if (!s2 || strcmp(s2, "workstation") != 0) { FAIL("s2"); goto e4; }
         PASS();
         e4: nbf_close(r); free((void*)buf);
     }
@@ -139,7 +139,7 @@ int main(void) {
         int64_t sources = nbf_begin_array();
         nbf_array_add(sources, nbf_make_str("noodle"));
         nbf_array_add(sources, nbf_make_str("delta"));
-        nbf_array_add(sources, nbf_make_str("bouwmachine"));
+        nbf_array_add(sources, nbf_make_str("workstation"));
         int64_t root = nbf_begin_object();
         nbf_object_add(root, "doc_count", nbf_make_int(7649));
         nbf_object_add(root, "sources", sources);

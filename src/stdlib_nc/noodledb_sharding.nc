@@ -10,7 +10,7 @@
 //                  Point lookup = routing pruning (1 node).
 //   failover     : ndb_shard_node_fail(idx) markeert node down; route herberekent
 //                  hash % alive_count zodat nieuwe writes doorstromen.
-//                  Raft consensus = FASE 3 (zie ticket intern).
+//                  Raft consensus = FASE 3 (zie internal ticket).
 //
 // CODEGEN-VEILIGHEIDSRECEPTEN (zelfde als noodledb_replication.nc):
 //   - GEEN struct field access cross-module: int64 handles + ndb_arr_get/set

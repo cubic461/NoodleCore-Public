@@ -129,7 +129,7 @@ int main(void) {
         int64_t arr = nbf_begin_array();
         nbf_array_add(arr, nbf_make_str("noodle"));
         nbf_array_add(arr, nbf_make_str("delta"));
-        nbf_array_add(arr, nbf_make_str("bouwmachine"));
+        nbf_array_add(arr, nbf_make_str("workstation"));
         nbf_set_root(b, arr);
 
         int64_t sz;
@@ -218,7 +218,7 @@ int main(void) {
         int64_t sources = nbf_begin_array();
         nbf_array_add(sources, nbf_make_str("noodle"));
         nbf_array_add(sources, nbf_make_str("delta"));
-        nbf_array_add(sources, nbf_make_str("bouwmachine"));
+        nbf_array_add(sources, nbf_make_str("workstation"));
 
         /* root object */
         int64_t root = nbf_begin_object();

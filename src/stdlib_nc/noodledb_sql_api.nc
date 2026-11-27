@@ -280,7 +280,7 @@ pub fn ndb_api_connect_memory() -> *NdbConnection {
     return ndb_api_connect(null_ptr(), 0)
 }
 
-// intern b8: eager engine-warmup. Bewezen (24aug, bouwmachine): de EERSTE
+// intern b8: eager engine-warmup. Bewezen (24aug, workstation): de EERSTE
 // WHERE-SELECT na connect betaalt ~10ms eenmalige kosten (page-in van het
 // select-exec codepad in de dylib + cache/JIT-ensure + eerste arena/chunk
 // allocaties). De benchmark-suite meet per proces precies die eerste pass
@@ -295,7 +295,7 @@ fn ndb_warmup_one(cur: *NdbCursor, sql: *int8) -> void {
     ndb_api_execute_simple(cur, sql, nc_strlen(sql as int64))
 }
 // internf (b399dc1a): unique-miss churn. Bewezen 24aug (steady-cold sonde,
-// bouwmachine): de eerste ~1000 unieke SELECT-WHERE-missen betalen elk ~3-4us extra
+// workstation): de eerste ~1000 unieke SELECT-WHERE-missen betalen elk ~3-4us extra
 // doordat de arena/freelist-groei en eerste parse/exec-chunks pas dan
 // toegewezen worden (uniform verdeeld, géén enkel outlier-call — histogram
 // toonde +3.9us/call over de hele pass; 1000 throwaway-misses op een andere

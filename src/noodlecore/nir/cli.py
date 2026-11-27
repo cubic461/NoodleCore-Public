@@ -1609,7 +1609,7 @@ def cmd_native_build(args) -> int:
             # Link NoodleDB bridge + runtime (for ndb_db_* calls)
             # intern: alleen linken als de module ook echt ndb_* calls
             # heeft — anders faalt de link op Linux (Mach-O .o's van de
-            # bouwmachine kunnen daar niet linken).
+            # workstation kunnen daar niet linken).
             uses_ndb = False
             for func in nir_module.functions:
                 for block in func.blocks:
@@ -1665,7 +1665,7 @@ def cmd_native_build(args) -> int:
                         if args.verbose:
                             print(f"[INFO] Linking NDB helper: {_h.name}")
                 # NoodleDB v2 object files
-                # intern: pad relatief t.o.v. repo-root (werkt op bouwmachine
+                # intern: pad relatief t.o.v. repo-root (werkt op workstation
                 # (meerdere machines: eerst was een absoluut pad hardgecodeerd,
                 # een andere machine vond de headers niet).
                 _repo_root = Path(__file__).resolve().parents[4]

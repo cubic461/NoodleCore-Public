@@ -3209,7 +3209,7 @@ int ndb1288_is_hexcanon(const char *s) {
  * r2b-meting (10 okt): save-path draaide is_hexcanon (0,82s/256MiB) +
  * nc_strlen + hex_decode-elke-eigen-strlen = ~1,6GB scans vóór de 268MiB
  * decode; write-arm 162,5 MB/s. Deze functie: 1x strlen, 1x pass, u16-LUT
- * per byte-paar (micro-bench bouwmachine: 1660 MB/s bron vs 273 keten; +fwrite
+ * per byte-paar (micro-bench workstation: 1660 MB/s bron vs 273 keten; +fwrite
  * 998 MB/s). Contract:
  *   retour >= 0: blen, out_buf[0..blen) = raw bytes (canon bewezen)
  *   retour -1 : GEEN canon (prefix/parity/invalide digit); out_buf
@@ -5506,7 +5506,7 @@ int64_t ndb1132_update_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
  * Daar zijn heapish-waarden in TEXT-kolommen (col_type==2) altijd
  * malloc-dups uit de value-loop; heapish-waarden in andere kolommen zijn
  * RAW INT-literals (fuzz seed 232130: 125853083859600 = 0x7276745B7A90,
- * bouwmachine rc=134 in ndb_insert_fastpath_c) en mogen NOOIT bevrijd worden.
+ * workstation rc=134 in ndb_insert_fastpath_c) en mogen NOOIT bevrijd worden.
  * intern: values[] is FYSIEK geïndexeerd (met kolom-lijst schrijft de
  * value-loop values[col_map[positie]], zonder lijst values[positie]) —
  * de type-check loopt dus over kolom i voor values[i]. n = n_cols fysieke
@@ -7136,7 +7136,7 @@ int64_t ndb_dt_trunc(int64_t sptr, int64_t slen, int64_t unit) {
  * intern: current_date / date-aritmetiek helpers.
  * current_date (bare, zonder haakjes) werd door de parser als gewone
  * column-ref (AST_EXPR_COLUMN) geparset en evalueerde FROM-loos STIL
- * naar 0 (S-klasse, ticket intern). De parser desugart hem nu naar
+ * naar 0 (S-klasse, internal ticket). De parser desugart hem nu naar
  * een FUNCTION-node; deze helpers leveren de waarde:
  *   ndb_today_stamp  — date-only stamp "YYYY-MM-DD" (lokale tijd)
  *   ndb445_date_arith — date ± int-days (op: 0=+, 1=-) -> date-stamp
@@ -8475,7 +8475,7 @@ int64_t ndb569_to_date(int64_t sptr, int64_t slen,
  * Vóór deze fix: exec_eval_expr(AST_EXPR_INTERVAL) = kale tijd-seconden
  * (int64) -> to_char-dispatch deed ndb_c_safe_strlen(5400) ->
  * strnlen((char*)5400) = deterministische SEGV op het publieke endpoint
- * (6/6, ticket intern).
+ * (6/6, internal ticket).
  *
  * Model: t_secs = tijd-component van het interval (sec/min/hour-units +
  * sub-dag-restanten van dag/week-fracties; dag/week/maand/jaar-gehele

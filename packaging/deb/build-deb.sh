@@ -26,7 +26,7 @@ LIB="$STAGE/usr/lib/noodlecore/lib"
 mkdir -p "$LIB" "$STAGE/usr/bin" "$STAGE/usr/share/noodlecore/examples" "$STAGE/DEBIAN"
 
 # payload kopiëren (payload-dir bevat zelf een map 'lib' met de packages);
-# __pycache__/.pyc horen niet in een pakket (bouw-artefacten van de bouwmachine)
+# __pycache__/.pyc horen niet in een pakket (bouw-artefacten van de workstation)
 cp -R "$PAYLOAD/lib/." "$LIB/"
 find "$LIB" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 find "$LIB" -name '*.pyc' -delete 2>/dev/null || true

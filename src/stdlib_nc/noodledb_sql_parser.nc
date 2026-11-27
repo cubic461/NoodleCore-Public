@@ -11996,7 +11996,7 @@ fn sql_parse_primary_inner(p: *SqlParser): *AstNode {
 // keyword een legaal label (orakel PG18.1: AS type / AS count / AS end OK);
 // de alias-sites hieronder accepteerden alléén TK_IDENTIFIER, dus 'type'
 // (KW_TYPE, lexer) bleef hangen -> "expected ) after derived table
-// subquery" / "syntax error at or near type" (ticket intern; ORM
+// subquery" / "syntax error at or near type" (internal ticket; ORM
 // per-groep-subquery-patroon dood). Zonder AS: keywords alléén als safe
 // non-reserved label (end/offset en clausule-woorden blijven geweigerd —
 // bare 'from'/'on' verwarren de clausule-parse; orakel: bare end = 42601).

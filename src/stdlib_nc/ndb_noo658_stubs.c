@@ -2,7 +2,7 @@
  * intern — GAP-batch r263/r312/r317: C-helpers ndb658_*
  * make_date/make_time/make_timestamp/date_bin/timezone/gcd/lcm/
  * factorial/scale/width_bucket/overlay + range parse/render.
- * Orakel: PG18.1 :54330 (bouwmachine, 6sep 2026 gemeten).
+ * Orakel: PG18.1 :54330 (workstation, 6sep 2026 gemeten).
  * ══════════════════════════════════════════════════════════════════ */
 
 #include <stdint.h>
