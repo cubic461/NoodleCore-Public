@@ -385,3 +385,36 @@ Python-hulpmodules naast de compiler-kern (nc_to_c, nc_to_nir, parser_new, gc, f
 | `type_system` | 12 | Noodle Lang::Type System Integration - type_system.py |
 | `typecheck` | 39 | Noodle Lang::Type Checker - typecheck.py |
 | `websocket` | 11 | WebSocket Client Implementation for NoodleLang |
+
+## C-runtime-onderdelen (src/stdlib_nc/*.c)
+
+C-bronnen die samen met de stdlib naar native compileren (snelle paden voor NoodleDB: columnar store, GPU, fast-stubs):
+
+| bestand | KB |
+|---|---|
+| `main_gep_test.c` | 1 |
+| `main_nc_http.c` | 1 |
+| `min2_test.c` | 2 |
+| `min_test.c` | 2 |
+| `nc_http_runtime.c` | 3 |
+| `nc_json.c` | 25 |
+| `nc_json.h` | 1 |
+| `nc_nbf.c` | 16 |
+| `nc_nbf.h` | 4 |
+| `ndb_columnar.c` | 73 |
+| `ndb_fast_stubs.c` | 666 |
+| `ndb_gpu.c` | 45 |
+| `ndb_noo658_stubs.c` | 62 |
+| `ndb_parallel.c` | 26 |
+| `ndb_security.c` | 5 |
+| `ndb_security_linux.c` | 16 |
+| `ndb_vectorized.c` | 12 |
+| `noodledb_jit.c` | 53 |
+| `simple_add_gen.c` | 6 |
+| `simple_fib_gen.c` | 6 |
+| `simple_func_gen.c` | 6 |
+| `simple_loop_gen.c` | 6 |
+| `test_nbf_persist.c` | 15 |
+| `test_nc_json.c` | 7 |
+| `test_nc_nbf.c` | 12 |
+| `test_nc_nbf2.c` | 7 |
