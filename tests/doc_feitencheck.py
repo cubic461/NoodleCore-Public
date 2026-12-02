@@ -23,7 +23,21 @@ DOCS_DIRS = ("docs", ".")
 bevindingen = []
 gecheckt = collections.Counter()
 
+# Bewust geaccepteerd (2dec review): historische verwijzingen die per
+# definitie naar iets verwijzen dat er (niet meer) is, plus snapshot-lag.
+BEWUST = {
+    ("docs/grammar/language_specification.md", "error.c"),        # fout-hierarchie-voorbeeld in spec
+    ("docs/grammar/language_specification.md", "loop_arena.py"),  # wacht op snapshot-refresh (F8)
+    ("CONTRIBUTING.md", "search.nc"),                              # tutorial-fictie
+    ("CANONICAL.md", None),                                        # changelog noteert historisch
+}
+
 def b(code, pad, regel, tekst):
+    # bewuste uitzonderingen (2dec review): zie BEWUST-tabel hierboven
+    if code == "A" and (pad, os.path.basename(tekst.split(": ")[-1])) in BEWUST:
+        return
+    if code == "B" and pad == "CANONICAL.md":
+        return  # changelog noteert historisch wat verwijderd is
     bevindingen.append(f"[{code}] {pad}:{regel}: {tekst}")
 
 # ---------- verzamel docs ----------
