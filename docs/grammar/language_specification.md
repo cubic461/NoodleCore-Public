@@ -172,10 +172,13 @@ class CustomError(Exception):
         super().__init__(message)
 ```
 
-### Asynchrone Programmering (niet geimplementeerd)
+### Asynchrone Programmering
 
-> Status 17 nov 2026: async/await is NIET geimplementeerd in de actieve
-> parser. Onderstaande sectie is ontwerp-historie (mrt 2026).
+> Status (2 dec 2026): `async fn` + `await` zijn geimplementeerd en live
+> (NOO-3152): de actieve parser accepteert `async fn`/`async def` met
+> `is_async`-markering en lowered `await expr` naar
+> `async_runtime.aanroep`-calls (async_runtime.nc). Nog niet in scope:
+> `async with` en actor-berichten (bewuste scope-keuze NOO-3152).
 
 ```noodle
 # Async functies
@@ -201,7 +204,7 @@ async def parallel_verwerking():
 
 ### Actor Model (concept — niet geimplementeerd)
 
-> Status: actor-syntax staat in de parser als concept; er is geen runtime
+> Status (2 dec 2026): er is geen actor-syntax in de parser en geen runtime
 > met actor-berichtenverkeer. Onderstaande is ontwerp-historie.
 
 ```noodle
