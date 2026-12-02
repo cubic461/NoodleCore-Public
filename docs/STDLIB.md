@@ -354,3 +354,34 @@ Overige standaardfunctionaliteit.
 | `step` | 1 | 2 |
 | `unzip` | 1 | 2 |
 | `matmul` | 0 | 2 |
+
+## Ondersteunende host-modules (src/noodle_lang)
+
+Python-hulpmodules naast de compiler-kern (nc_to_c, nc_to_nir, parser_new, gc, ffi, mlir-generator zijn elders gedocumenteerd):
+
+| module | KB | functie (uit de docstring) |
+|---|---|---|
+| `__main__` | 0 | Noodle Lang - Entry point for python -m noodle_lang |
+| `cli_main` | 2 | Noodle Lang CLI - Command line interface for the Noodle programming language |
+| `compiler` | 55 | NoodleCore Compiler - Complete Pipeline |
+| `config` | 22 | Configuration Module for NoodleLang |
+| `crypto` | 5 | NoodleCore Crypto Module Wrapper |
+| `datetime` | 3 | NoodleCore DateTime Module Wrapper |
+| `errors` | 37 | Noodle Lang::Errors - errors.py |
+| `ffi` | 58 | Noodle Lang::FFI - Foreign Function Interface |
+| `gc` | 43 | Noodle Lang Garbage Collector - gc.py |
+| `http` | 4 | NoodleCore HTTP Module Wrapper |
+| `json` | 2 | NoodleCore JSON Module Wrapper |
+| `lexer` | 40 | Copyright Â© 2025 Michael van Erp. All rights reserved. |
+| `noodlepkg` | 55 | NoodlePkg - Noodle Package Manager |
+| `parser_new` | 173 |  |
+| `path` | 4 | NoodleCore Path Module Wrapper |
+| `redis` | 22 | Noodle Lang Redis Client - Pure Python Implementation |
+| `schedule` | 21 | Noodle Schedule Module - Job Scheduling System |
+| `sql` | 19 | NoodleLang SQL Module - Database connectivity for NoodleLang |
+| `string` | 13 | Noodle Lang::String Methods - string.py |
+| `type_inference` | 52 | Noodle Lang::Type Inference - type_inference.py |
+| `type_registry` | 20 | Noodle Lang::Type Registry - type_registry.py |
+| `type_system` | 12 | Noodle Lang::Type System Integration - type_system.py |
+| `typecheck` | 39 | Noodle Lang::Type Checker - typecheck.py |
+| `websocket` | 11 | WebSocket Client Implementation for NoodleLang |
