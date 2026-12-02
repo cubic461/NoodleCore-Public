@@ -64,3 +64,16 @@ jobs:
         with:
           name: dist
           path: dist/
+
+  docs-gates:
+    name: Docs feiten- en dekkings-gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Feiten-gate (docs claims vs code)
+        run: python tests/doc_feitencheck.py .
+      - name: Dekkings-gate (code genoemd in docs)
+        run: python tests/doc_dekkingscheck.py .
