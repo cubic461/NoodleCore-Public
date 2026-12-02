@@ -2212,7 +2212,7 @@ class CCodeGenerator:
         self._emit('// =====================================================================')
         self._emit('#include <time.h>')
         # Inline the runtime builtins header
-        # intern: was een absoluut workstation-pad (/home/gebruiker/...) — op Linux
+        # was vroeger een absoluut pad buiten de repo — op Linux
         # bestaat dat niet en werd het HELE 112KB builtin-blok stilletjes
         # overgeslagen (undefined __builtin_array_* refs). Nu relatief aan
         # dit bestand: overal geldig.
