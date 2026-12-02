@@ -54,8 +54,12 @@ for rel, size in bron:
     base = os.path.basename(rel)
     stem = base.rsplit(".", 1)[0]
     genoemd = (base.lower() in BLOB) or (f"{stem.lower()}.nc" in BLOB and base.endswith(".nc"))
+    # backtick-exact: `module` in een docs-tabel telt altijd (STDLIB.md/TESTS.md)
+    if not genoemd and f"`{stem.lower()}`" in BLOB:
+        genoemd = True
     # module-steno: 'nc_to_c' zonder extensie telt ook (docs zeggen vaker
-    # 'de nc_to_c-pipeline' dan het volle pad)
+    # 'de nc_to_c-pipeline' dan het volle pad); alleen bij langere namen
+    # (kortere botsen te snel met gewoon proza)
     if not genoemd and len(stem) > 6 and stem.lower() in BLOB:
         genoemd = True
     if not genoemd:
