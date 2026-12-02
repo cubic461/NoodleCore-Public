@@ -57,3 +57,29 @@ document; de historie staat in git.
   async_runtime-calls. Buiten scope: `async with` en actor-berichten.
 - GPU/CUDA/JIT-onderdelen uit eerdere docs: geen CUDA in de publieke
   tooling; claims niet herhaald.
+
+## Zie ook (2dec, dekkings-gate)
+- MLIR-backend: src/noodlecore/nir/mlir_generator.py (naast LLVM, STATUS.md)
+- FFI: src/noodle_lang/ffi.py (tutorial: docs/tutorials/FFI_TUTORIAL.md)
+
+
+## C-runtime van de NC-AI-stack (src/noodlecore/runtime/)
+
+Native runtime-laag onder de AI/GPU-schaal (MatMul, attention, OpenCL, tensors/vectors, NDB-bridges):
+
+| bestand | KB |
+|---|---|
+| `_noodle_entry.c` | 521 |
+| `bytecode_stubs.c` | 6 |
+| `nc_attention_runtime.c` | 9 |
+| `nc_cpu_dispatch.c` | 14 |
+| `nc_llvm_ndb_shim.c` | 8 |
+| `nc_matmul_runtime.c` | 4 |
+| `nc_opencl_runtime.c` | 13 |
+| `nc_runtime_min.c` | 134 |
+| `nc_runtime_prims.c` | 4 |
+| `nc_runtime_strings.c` | 9 |
+| `noodledb_bridge.c` | 8 |
+| `noodledb_stensor.c` | 51 |
+| `noodledb_tensor.c` | 17 |
+| `noodledb_vector.c` | 16 |
