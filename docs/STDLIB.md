@@ -418,3 +418,70 @@ C-bronnen die samen met de stdlib naar native compileren (snelle paden voor Nood
 | `test_nc_json.c` | 7 |
 | `test_nc_nbf.c` | 12 |
 | `test_nc_nbf2.c` | 7 |
+
+## JIT-subpackage (src/stdlib_nc/jit/)
+
+De adaptieve JIT-laag (besluit 30nov: JIT adaptief aan gebruik): tiering, inline-caches, guards,
+speculator, deoptimizer, bailout, PGO-hooks en loop-unrolling als NC-modules.
+
+| module | KB |
+|---|---|
+| `jit/aot` | 6 |
+| `jit/bailout` | 0 |
+| `jit/cache` | 7 |
+| `jit/codegen` | 1 |
+| `jit/compiler` | 9 |
+| `jit/deoptimizer` | 1 |
+| `jit/escape` | 0 |
+| `jit/exceptions` | 6 |
+| `jit/guards` | 5 |
+| `jit/hooks` | 0 |
+| `jit/inline_cache` | 28 |
+| `jit/inlining` | 5 |
+| `jit/interpreter` | 0 |
+| `jit/jit_bridge` | 24 |
+| `jit/linker` | 4 |
+| `jit/loop_unroller` | 19 |
+| `jit/method` | 0 |
+| `jit/metrics` | 4 |
+| `jit/optimizer` | 14 |
+| `jit/patching` | 5 |
+| `jit/profiling_hooks` | 12 |
+| `jit/register_allocator` | 0 |
+| `jit/relocator` | 4 |
+| `jit/speculator` | 24 |
+| `jit/tiered` | 3 |
+| `jit/type_inference` | 32 |
+| `jit/vectorizer` | 0 |
+
+## NIR-passes (src/noodlecore/nir/)
+
+Optimalisatie- en analyse-passes op de NIR (backend-onafhankelijk):
+
+| module | KB |
+|---|---|
+| `nir/adapter` | 9 |
+| `nir/ast` | 40 |
+| `nir/ast_adapter` | 14 |
+| `nir/backend_selector` | 5 |
+| `nir/cli` | 137 |
+| `nir/converter` | 20 |
+| `nir/generator` | 10 |
+| `nir/inlining_pass` | 11 |
+| `nir/interpreter` | 36 |
+| `nir/lexer` | 9 |
+| `nir/llvm_debug` | 7 |
+| `nir/llvm_generator` | 290 |
+| `nir/loop_detector` | 8 |
+| `nir/mlir_generator` | 45 |
+| `nir/nc_to_c` | 400 |
+| `nir/nc_to_nir` | 390 |
+| `nir/nir_to_llvm` | 21 |
+| `nir/optimizer` | 26 |
+| `nir/parser` | 32 |
+| `nir/pgo` | 10 |
+| `nir/runtime` | 28 |
+| `nir/test_generator` | 5 |
+| `nir/tokens` | 6 |
+| `nir/types` | 15 |
+| `nir/validator` | 41 |

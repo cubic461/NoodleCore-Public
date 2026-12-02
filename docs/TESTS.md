@@ -89,3 +89,14 @@ Draaien: `python -m pytest tests/ -v` (zie CONTRIBUTING.md).
 | `test_type_system_basic` | 1 |  |
 | `test_typecheck_extra` | 7 | Tests for typecheck.py - Type Checking Module |
 | `test_vectors_basic` | 1 |  |
+
+## Met- en gereedschap
+
+| bestand | KB | wat |
+|---|---|---|
+| `tests/benchmarks/bench_nir` | 26 | NIR-prestatiebenchmarks |
+| `src/stdlib_nc/benchmark_python_comparison` | 10 | NC-vs-Python vergelijking |
+| `src/stdlib_nc/benchmark_python_dict` | 4 | dict-benchmark vs Python |
+| `tests/doc_feitencheck` | 6 | docs→code feiten-gate |
+| `tests/doc_dekkingscheck` | 3 | code→docs dekkings-gate |
+| `tests/gap_analysis` | 5 | gapanalyse |
