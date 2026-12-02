@@ -28,7 +28,7 @@ Noodle gebruikt de volgende token types:
 #### Operatoren
 
 - **Rekenkundig**: `+`, `-`, `*`, `/`, `%`, `**`
-- **Vergelijking**: `==`, `!=`, `<`, `<=`, `>=`, `>`, `<`
+- **Vergelijking**: `==`, `!=`, `<`, `<=`, `>=`, `>`
 - **Logisch**: `&&`, `||`, `!`
 
 #### Toewijzing
