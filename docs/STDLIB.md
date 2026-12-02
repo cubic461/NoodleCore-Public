@@ -362,7 +362,8 @@ Python-hulpmodules naast de compiler-kern (nc_to_c, nc_to_nir, parser_new, gc, f
 | module | KB | functie (uit de docstring) |
 |---|---|---|
 | `__main__` | 0 | Noodle Lang - Entry point for python -m noodle_lang |
-| `cli_main` | 2 | Noodle Lang CLI - Command line interface for the Noodle programming language |
+| `cli_main` | 2 |
+| `cli/run` | 0 | CLI-runner (nood-starter) | Noodle Lang CLI - Command line interface for the Noodle programming language |
 | `compiler` | 55 | NoodleCore Compiler - Complete Pipeline |
 | `config` | 22 | Configuration Module for NoodleLang |
 | `crypto` | 5 | NoodleCore Crypto Module Wrapper |
@@ -471,6 +472,8 @@ Optimalisatie- en analyse-passes op de NIR (backend-onafhankelijk):
 | `nir/interpreter` | 36 |
 | `nir/lexer` | 9 |
 | `nir/llvm_debug` | 7 |
+| `nir/jit/prototype` | 20 | JIT-prototype (tier-2) |
+| `nir/jit/prototype_test` | 8 | tests voor het JIT-prototype |
 | `nir/llvm_generator` | 290 |
 | `nir/loop_detector` | 8 |
 | `nir/mlir_generator` | 45 |

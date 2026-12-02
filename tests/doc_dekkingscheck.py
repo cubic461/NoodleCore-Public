@@ -57,6 +57,11 @@ for rel, size in bron:
     # backtick-exact: `module` in een docs-tabel telt altijd (STDLIB.md/TESTS.md)
     if not genoemd and f"`{stem.lower()}`" in BLOB:
         genoemd = True
+    # subpackage-vorm: `jit/method` of `nir/pgo` telt voor src/.../jit/method.nc
+    if not genoemd and "/" in rel:
+        deel = "/".join(rel.lower().split("/")[-2:]).rsplit(".", 1)[0]
+        if f"`{deel}`" in BLOB:
+            genoemd = True
     # module-steno: 'nc_to_c' zonder extensie telt ook (docs zeggen vaker
     # 'de nc_to_c-pipeline' dan het volle pad); alleen bij langere namen
     # (kortere botsen te snel met gewoon proza)
