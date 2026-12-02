@@ -52,8 +52,8 @@ document; de historie staat in git.
 
 ## Niet bewezen / bewust geen claim
 
-- Async/await-syntax: NIET geimplementeerd in de actieve parser
-  (parse-probe 17 nov levert een leeg programma). Async-docs van mrt
-  2026 zijn verwijderd tot dit echt werkt.
+- Async/await: `async fn` + `await` WEL geimplementeerd (NOO-3152,
+  25 nov): actieve parser accepteert de modifier en lowered await naar
+  async_runtime-calls. Buiten scope: `async with` en actor-berichten.
 - GPU/CUDA/JIT-onderdelen uit eerdere docs: geen CUDA in de publieke
   tooling; claims niet herhaald.
