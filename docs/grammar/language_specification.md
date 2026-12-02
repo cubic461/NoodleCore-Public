@@ -259,7 +259,11 @@ Noodle gebruikt een progressief type systeem met:
 - **Vectorisatie**: SIMD-instructies via stdlib (simd.nc, zie
   src/stdlib_nc/docs/SIMD_USAGE.md)
 
-Niet geimplementeerd: regio-based geheugen, instruction caching.
+Niet geimplementeerd in deze snapshot: instruction caching. Regio-
+gebaseerd geheugen bestaat wél op de ontwikkel-hoofdlijn als opt-in
+loop-scope-arena (NOO-2955/F8, vlag `NC_ARENA=1`, `src/passes/
+loop_arena.py`) en komt in de volgende release van deze spiegel
+mee (snapshot loopt op de hoofdlijn achter).
 
 ## Best Practices
 
