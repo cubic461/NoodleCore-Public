@@ -77,3 +77,25 @@ jobs:
         run: python tests/doc_feitencheck.py .
       - name: Dekkings-gate (code genoemd in docs)
         run: python tests/doc_dekkingscheck.py .
+
+  compile-suite:
+    name: Stdlib compile-suite (hard)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install NoodleCore
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      # Harde gate: manifest-ok-modules MOETEN strict parsen, codegen-en en
+      # cc-groen zijn (tests/stdlib_ci_manifest.txt; grote modules >90s, dus
+      # ruime per-module timeout). Geen continue-on-error.
+      - name: Compile-suite (strict parse + codegen + cc)
+        run: python3 scripts/compile_suite.py
