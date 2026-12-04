@@ -1,5 +1,6 @@
 import pytest
-import numpy as np
+# numpy is een optionele afhankelijkheid (pyproject: dependencies = [])
+np = pytest.importorskip("numpy")
 import sys
 sys.path.insert(0, 'src')
 

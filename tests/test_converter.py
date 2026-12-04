@@ -15,7 +15,8 @@ import os
 import tempfile
 
 import pytest
-import numpy as np
+# numpy is een optionele afhankelijkheid (pyproject: dependencies = [])
+np = pytest.importorskip("numpy")
 
 # Ensure we can import from src
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
