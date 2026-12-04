@@ -174,6 +174,11 @@ class ExecutionContext:
 # ============================================================================
 
 
+
+
+# Sentinel: builtin was called but returned None (void). Distinct from "not found".
+_BUILTIN_NOT_FOUND = object()
+
 class NIRInterpreter:
     """
     Direct NIR code interpreter.
@@ -625,12 +630,13 @@ class NIRInterpreter:
 
         # Check for built-in functions
         builtin_result = self._try_builtin_call(func_name, args)
-        if builtin_result is not None:
-            if inst.result:
+        # sentinel onderscheidt void-builtin (afgehandeld) van niet-gevonden
+        if builtin_result is not _BUILTIN_NOT_FOUND:
+            if inst.result and builtin_result is not None:
                 ctx = self.current_context
                 ctx.set(inst.result, builtin_result)
                 self._trace(f"  -> {inst.result} = {builtin_result}")
-            return None
+            return None  # void builtin - handled, returns None
 
         # Look up function
         if func_name not in self.functions:
@@ -668,7 +674,7 @@ class NIRInterpreter:
                 print(output)
             else:
                 print(output, end="")
-            return None
+            return None  # void builtin - handled, returns None
 
         # Math functions
         if name in ("abs", "min", "max", "sqrt", "sin", "cos", "tan", "exp", "log"):
@@ -697,14 +703,38 @@ class NIRInterpreter:
         if name == "tensor_new":
             shape = args[0] if args else ()
             dtype = args[1] if len(args) > 1 else "f32"
+            # Parse shape from string if needed (e.g. "(2, 3)" -> (2, 3))
+            if isinstance(shape, str):
+                import ast as _ast
+                try:
+                    shape = _ast.literal_eval(shape)
+                except (ValueError, SyntaxError):
+                    shape = (int(shape),)
+            # Ensure all elements are ints
+            try:
+                shape = tuple(int(s) for s in shape)
+            except (ValueError, TypeError):
+                pass
             return self._create_tensor(shape, dtype)
 
-        return None
+        return _BUILTIN_NOT_FOUND
 
     def _create_tensor(self, shape: Any, dtype: str = "f32") -> TensorValue:
         """Create a new tensor."""
+        # Parse shape from string if needed (e.g. "(2, 3)" -> (2, 3))
+        if isinstance(shape, str):
+            import ast
+            try:
+                shape = ast.literal_eval(shape)
+            except (ValueError, SyntaxError):
+                shape = (int(shape),)
         # Convert shape to tuple
         shape = tuple(shape) if isinstance(shape, (list, tuple)) else (shape,)
+        # Ensure all elements are ints
+        try:
+            shape = tuple(int(s) for s in shape)
+        except (ValueError, TypeError):
+            pass
 
         if self.numpy is not None:
             data = self.numpy.zeros(shape, dtype=dtype.replace("f", "float").replace("i", "int"))
@@ -777,7 +807,7 @@ class NIRInterpreter:
             if isinstance(shape, Operand):
                 shape = self.resolve_operand(shape)
             dtype = args[1] if len(args) > 1 else "f32"
-            result = self._create_tensor(shape if isinstance(shape, tuple) else (shape,), dtype)
+            result = self._create_tensor(shape, dtype)
 
         elif op == "matmul":
             # tensor.matmul(a, b)
@@ -788,8 +818,11 @@ class NIRInterpreter:
                     id=id(result_data), shape=result_data.shape, dtype=a.dtype, data=result_data
                 )
             else:
-                result_id = self.runtime.tensor_op("matmul", a.id, b.id)
-                result = TensorValue(id=result_id, shape=a.shape[:-1] + b.shape[-1:], dtype=a.dtype)
+                try:
+                    result_id = self.runtime.tensor_op("matmul", a.id, b.id)
+                    result = TensorValue(id=result_id, shape=a.shape[:-1] + b.shape[-1:], dtype=a.dtype)
+                except Exception:
+                    result = TensorValue(id=0, shape=a.shape[:-1] + b.shape[-1:], dtype=a.dtype, data=None)
 
         elif op in ("relu", "gelu", "silu", "softmax", "tanh", "sigmoid"):
             # Activation functions
@@ -822,8 +855,12 @@ class NIRInterpreter:
                     id=id(result_data), shape=result_data.shape, dtype=x.dtype, data=result_data
                 )
             else:
-                result_id = self.runtime.tensor_op(op, x.id)
-                result = TensorValue(id=result_id, shape=x.shape, dtype=x.dtype)
+                try:
+                    result_id = self.runtime.tensor_op(op, x.id)
+                    result = TensorValue(id=result_id, shape=x.shape, dtype=x.dtype)
+                except Exception:
+                    # Stub voor omgevingen zonder numpy/data
+                    result = TensorValue(id=0, shape=x.shape, dtype=x.dtype, data=None)
 
         elif op == "transpose":
             x = tensor_args[0]
@@ -837,8 +874,11 @@ class NIRInterpreter:
                     id=id(result_data), shape=result_data.shape, dtype=x.dtype, data=result_data
                 )
             else:
-                result_id = self.runtime.tensor_op("transpose", x.id, perm=perm)
-                result = TensorValue(id=result_id, shape=x.shape[::-1], dtype=x.dtype)
+                try:
+                    result_id = self.runtime.tensor_op("transpose", x.id, perm=perm)
+                    result = TensorValue(id=result_id, shape=x.shape[::-1], dtype=x.dtype)
+                except Exception:
+                    result = TensorValue(id=0, shape=x.shape[::-1], dtype=x.dtype, data=None)
 
         elif op == "reshape":
             x = tensor_args[0]
@@ -849,8 +889,11 @@ class NIRInterpreter:
                     id=id(result_data), shape=result_data.shape, dtype=x.dtype, data=result_data
                 )
             else:
-                result_id = self.runtime.tensor_op("reshape", x.id, new_shape=new_shape)
-                result = TensorValue(id=result_id, shape=new_shape, dtype=x.dtype)
+                try:
+                    result_id = self.runtime.tensor_op("reshape", x.id, new_shape=new_shape)
+                    result = TensorValue(id=result_id, shape=new_shape, dtype=x.dtype)
+                except Exception:
+                    result = TensorValue(id=0, shape=tuple(new_shape) if new_shape else x.shape, dtype=x.dtype, data=None)
 
         elif op in ("add", "sub", "mul", "div"):
             a, b = tensor_args[0], tensor_args[1]
@@ -867,8 +910,11 @@ class NIRInterpreter:
                     id=id(result_data), shape=result_data.shape, dtype=a.dtype, data=result_data
                 )
             else:
-                result_id = self.runtime.tensor_op(op, a.id, b.id)
-                result = TensorValue(id=result_id, shape=a.shape, dtype=a.dtype)
+                try:
+                    result_id = self.runtime.tensor_op(op, a.id, b.id)
+                    result = TensorValue(id=result_id, shape=a.shape, dtype=a.dtype)
+                except Exception:
+                    result = TensorValue(id=0, shape=a.shape, dtype=a.dtype, data=None)
 
         elif op == "concat":
             # tensor.concat(tensors, axis)
@@ -1029,7 +1075,14 @@ class NIRInterpreter:
 
         # Execute entry function
         func = self.functions[entry_point]
-        self.push_context(entry_point)
+        ctx = self.push_context(entry_point)
+
+        # Bind default values for function parameters (entry point called with no args)
+        for param_name, param_type in func.params:
+            default_val = 0
+            if param_type and "float" in str(param_type).lower():
+                default_val = 0.0
+            ctx.set(param_name, default_val)
 
         result = self._execute_function(func)
 

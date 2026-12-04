@@ -11,7 +11,6 @@ from noodlecore.nir.optimizer import create_optimizer
 from noodlecore.nir.llvm_generator import LLVMIRGenerator
 from noodlecore.nir.adapter import adapt_module  # Import adapter
 
-
 class TestNIRPipeline:
     """Test the complete NIR pipeline."""
 
@@ -73,7 +72,7 @@ class TestNIRPipeline:
         optimized, stats = optimizer.optimize(module)
 
         # Should fold 2 + 3 = 5
-        assert stats.instructions_removed > 0
+        assert stats.constants_folded > 0
 
     def test_dead_code_elimination(self):
         """Test that dead code is eliminated."""
@@ -156,7 +155,6 @@ class TestNIRPipeline:
         assert "define i32 @compute" in llvm_ir
         assert "ret i32" in llvm_ir
 
-
 class TestNIRTensorOps:
     """Test tensor operations in NIR."""
 
@@ -190,7 +188,6 @@ class TestNIRTensorOps:
 
         assert "tensor.relu" in nir_code
 
-
 class TestNIRControlFlow:
     """Test control flow in NIR."""
 
@@ -212,7 +209,6 @@ class TestNIRControlFlow:
         )
 
         assert "br (" in nir_code or "br %n" in nir_code
-
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

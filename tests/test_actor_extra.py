@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """
 Extra tests for typecheck.py and type_system.py to improve coverage.
 Target: 80% coverage for typecheck.py (11%) and type_system.py (21%)
@@ -73,7 +74,6 @@ from noodle_lang.errors import (
     NoodleError,
 )
 
-
 # ============================================================================
 # Mock AST Nodes for Testing
 # ============================================================================
@@ -83,13 +83,11 @@ class MockToken:
     """Mock token type"""
     value: str
 
-
 @dataclass
 class MockASTNode:
     """Base mock AST node"""
     type: MockToken
     location: SourceLocation
-
 
 @dataclass
 class MockProgramNode:
@@ -106,7 +104,6 @@ class MockProgramNode:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockLetStatement:
     """Mock let statement"""
@@ -122,7 +119,6 @@ class MockLetStatement:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockAssignmentStatement:
     """Mock assignment statement"""
@@ -136,7 +132,6 @@ class MockAssignmentStatement:
             self.type = MockToken("assignment_statement")
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
-
 
 @dataclass
 class MockFunctionDefinition:
@@ -158,7 +153,6 @@ class MockFunctionDefinition:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockParameter:
     """Mock function parameter"""
@@ -169,7 +163,6 @@ class MockParameter:
     def __post_init__(self):
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
-
 
 @dataclass
 class MockIfStatement:
@@ -188,7 +181,6 @@ class MockIfStatement:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockWhileStatement:
     """Mock while statement"""
@@ -204,7 +196,6 @@ class MockWhileStatement:
             self.body = []
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
-
 
 @dataclass
 class MockForStatement:
@@ -224,7 +215,6 @@ class MockForStatement:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockReturnStatement:
     """Mock return statement"""
@@ -237,7 +227,6 @@ class MockReturnStatement:
             self.type = MockToken("return_statement")
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
-
 
 @dataclass
 class MockExpressionStatement:
@@ -252,7 +241,6 @@ class MockExpressionStatement:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockImportStatement:
     """Mock import statement"""
@@ -266,7 +254,6 @@ class MockImportStatement:
             self.type = MockToken("import_statement")
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
-
 
 @dataclass
 class MockClassDefinition:
@@ -284,7 +271,6 @@ class MockClassDefinition:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockBinaryExpression:
     """Mock binary expression"""
@@ -300,7 +286,6 @@ class MockBinaryExpression:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockUnaryExpression:
     """Mock unary expression"""
@@ -314,7 +299,6 @@ class MockUnaryExpression:
             self.type = MockToken("unary_expression")
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
-
 
 @dataclass
 class MockFunctionCall:
@@ -332,7 +316,6 @@ class MockFunctionCall:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockIdentifier:
     """Mock identifier"""
@@ -345,7 +328,6 @@ class MockIdentifier:
             self.type = MockToken("identifier")
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
-
 
 @dataclass
 class MockNumberLiteral:
@@ -360,7 +342,6 @@ class MockNumberLiteral:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockStringLiteral:
     """Mock string literal"""
@@ -373,7 +354,6 @@ class MockStringLiteral:
             self.type = MockToken("string_literal")
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
-
 
 @dataclass
 class MockBooleanLiteral:
@@ -388,7 +368,6 @@ class MockBooleanLiteral:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockNoneLiteral:
     """Mock none literal"""
@@ -400,7 +379,6 @@ class MockNoneLiteral:
             self.type = MockToken("none_literal")
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
-
 
 @dataclass
 class MockArrayLiteral:
@@ -417,7 +395,6 @@ class MockArrayLiteral:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockObjectLiteral:
     """Mock object literal"""
@@ -433,7 +410,6 @@ class MockObjectLiteral:
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
 
-
 @dataclass
 class MockArrayIndex:
     """Mock array index"""
@@ -447,7 +423,6 @@ class MockArrayIndex:
             self.type = MockToken("array_index")
         if self.location is None:
             self.location = SourceLocation("<test>", 1, 1, 0)
-
 
 # ============================================================================
 # TypeCheckResult Tests
@@ -479,7 +454,6 @@ class TestTypeCheckResult:
         result = TypeCheckResult(INT_TYPE, True, None)
         assert result.errors == []
 
-
 # ============================================================================
 # TypeChecker Statement Tests
 # ============================================================================
@@ -495,7 +469,7 @@ class TestTypeCheckerStatements:
     def test_check_program_empty(self, checker):
         """Test checking an empty program."""
         program = MockProgramNode(statements=[])
-        success, var_types = checker.check_program(program)
+        success, var_types, _ = checker.check_program(program)
         assert success is True
         assert var_types == {}
 
@@ -507,7 +481,7 @@ class TestTypeCheckerStatements:
                 initializer=MockNumberLiteral(value=42)
             )
         ])
-        success, var_types = checker.check_program(program)
+        success, var_types, _ = checker.check_program(program)
         assert success is True
         assert "x" in var_types
 
@@ -601,7 +575,7 @@ class TestTypeCheckerStatements:
         """Test valid if statement."""
         stmt = MockIfStatement(
             condition=MockBooleanLiteral(value=True),
-            then_branch=[MockLetStatement(name="x", initializer=MockNumberLiteral(42))]
+            then_branch=[MockLetStatement(name="x", initializer=MockNumberLiteral(value=42))]
         )
         result = checker.check_statement(stmt)
         assert result.is_valid is True
@@ -618,18 +592,18 @@ class TestTypeCheckerStatements:
     def test_check_for_statement_valid(self, checker):
         """Test valid for statement."""
         stmt = MockForStatement(
-            initializer=MockLetStatement(name="i", initializer=MockNumberLiteral(0)),
+            initializer=MockLetStatement(name="i", initializer=MockNumberLiteral(value=0)),
             condition=MockBinaryExpression(
                 operator="<",
                 left=MockIdentifier(name="i"),
-                right=MockNumberLiteral(10)
+                right=MockNumberLiteral(value=10)
             ),
             update=MockAssignmentStatement(
                 target="i",
                 value=MockBinaryExpression(
                     operator="+",
                     left=MockIdentifier(name="i"),
-                    right=MockNumberLiteral(1)
+                    right=MockNumberLiteral(value=1)
                 )
             ),
             body=[]
@@ -639,7 +613,7 @@ class TestTypeCheckerStatements:
 
     def test_check_return_outside_function(self, checker):
         """Test return statement outside function."""
-        stmt = MockReturnStatement(value=MockNumberLiteral(42))
+        stmt = MockReturnStatement(value=MockNumberLiteral(value=42))
         result = checker.check_statement(stmt)
         assert result.is_valid is False
         assert checker.has_errors() is True
@@ -647,7 +621,7 @@ class TestTypeCheckerStatements:
     def test_check_expression_statement(self, checker):
         """Test expression statement."""
         stmt = MockExpressionStatement(
-            expression=MockNumberLiteral(42)
+            expression=MockNumberLiteral(value=42)
         )
         result = checker.check_statement(stmt)
         assert result.type_obj == INT_TYPE
@@ -677,7 +651,6 @@ class TestTypeCheckerStatements:
         result = checker.check_statement(stmt)
         # Should assume valid for unknown types
         assert result.type_obj == NONE_TYPE
-
 
 # ============================================================================
 # TypeChecker Expression Tests
@@ -745,8 +718,8 @@ class TestTypeCheckerExpressions:
         """Test arithmetic binary expression."""
         expr = MockBinaryExpression(
             operator="+",
-            left=MockNumberLiteral(10),
-            right=MockNumberLiteral(20)
+            left=MockNumberLiteral(value=10),
+            right=MockNumberLiteral(value=20)
         )
         result = checker.check_expression(expr)
         assert result.is_valid is True
@@ -755,8 +728,8 @@ class TestTypeCheckerExpressions:
         """Test comparison binary expression."""
         expr = MockBinaryExpression(
             operator="<",
-            left=MockNumberLiteral(10),
-            right=MockNumberLiteral(20)
+            left=MockNumberLiteral(value=10),
+            right=MockNumberLiteral(value=20)
         )
         result = checker.check_expression(expr)
         assert result.type_obj == BOOL_TYPE
@@ -765,8 +738,8 @@ class TestTypeCheckerExpressions:
         """Test logical binary expression."""
         expr = MockBinaryExpression(
             operator="&&",
-            left=MockBooleanLiteral(True),
-            right=MockBooleanLiteral(False)
+            left=MockBooleanLiteral(value=True),
+            right=MockBooleanLiteral(value=False)
         )
         result = checker.check_expression(expr)
         assert result.type_obj == BOOL_TYPE
@@ -775,7 +748,7 @@ class TestTypeCheckerExpressions:
         """Test unary negation."""
         expr = MockUnaryExpression(
             operator="-",
-            operand=MockNumberLiteral(42)
+            operand=MockNumberLiteral(value=42)
         )
         result = checker.check_expression(expr)
         assert result.is_valid is True
@@ -784,7 +757,7 @@ class TestTypeCheckerExpressions:
         """Test unary not."""
         expr = MockUnaryExpression(
             operator="!",
-            operand=MockBooleanLiteral(True)
+            operand=MockBooleanLiteral(value=True)
         )
         result = checker.check_expression(expr)
         assert result.type_obj == BOOL_TYPE
@@ -798,9 +771,9 @@ class TestTypeCheckerExpressions:
     def test_check_array_literal_with_elements(self, checker):
         """Test array literal with elements."""
         expr = MockArrayLiteral(elements=[
-            MockNumberLiteral(1),
-            MockNumberLiteral(2),
-            MockNumberLiteral(3)
+            MockNumberLiteral(value=1),
+            MockNumberLiteral(value=2),
+            MockNumberLiteral(value=3)
         ])
         result = checker.check_expression(expr)
         assert isinstance(result.type_obj, ArrayType)
@@ -816,7 +789,7 @@ class TestTypeCheckerExpressions:
         )
         expr = MockFunctionCall(
             callee=MockIdentifier(name="to_string"),
-            arguments=[MockNumberLiteral(42)]
+            arguments=[MockNumberLiteral(value=42)]
         )
         result = checker.check_expression(expr)
         assert result.type_obj == STRING_TYPE
@@ -831,7 +804,7 @@ class TestTypeCheckerExpressions:
         )
         expr = MockFunctionCall(
             callee=MockIdentifier(name="test_func"),
-            arguments=[MockNumberLiteral(42)]  # Missing second argument
+            arguments=[MockNumberLiteral(value=42)]  # Missing second argument
         )
         result = checker.check_expression(expr)
         assert checker.has_errors() is True
@@ -842,7 +815,7 @@ class TestTypeCheckerExpressions:
         checker.registry.register_variable(name="arr", type_obj=arr_type)
         expr = MockArrayIndex(
             array=MockIdentifier(name="arr"),
-            index=MockNumberLiteral(0)
+            index=MockNumberLiteral(value=0)
         )
         result = checker.check_expression(expr)
         assert result.type_obj == INT_TYPE
@@ -855,7 +828,6 @@ class TestTypeCheckerExpressions:
         result = checker.check_expression(expr)
         assert result.type_obj == UNKNOWN_TYPE
         assert result.is_valid is False
-
 
 # ============================================================================
 # TypeChecker Error Handling Tests
@@ -894,13 +866,12 @@ class TestTypeCheckerErrors:
     def test_get_type_info(self, checker):
         """Test get_type_info returns type information."""
         program = MockProgramNode(statements=[
-            MockLetStatement(name="x", initializer=MockNumberLiteral(42))
+            MockLetStatement(name="x", initializer=MockNumberLiteral(value=42))
         ])
         checker.check_program(program)
         type_info = checker.get_type_info()
         assert "variables" in type_info
         assert "functions" in type_info
-
 
 # ============================================================================
 # NoodleTypeSystem Tests
@@ -927,13 +898,13 @@ class TestNoodleTypeSystem:
 
     def test_check_expression(self, type_system):
         """Test check_expression returns TypeCheckResult."""
-        expr = MockNumberLiteral(42)
+        expr = MockNumberLiteral(value=42)
         result = type_system.check_expression(expr)
         assert isinstance(result, TypeCheckResult)
 
     def test_check_statement(self, type_system):
         """Test check_statement returns TypeCheckResult."""
-        stmt = MockLetStatement(name="x", initializer=MockNumberLiteral(42))
+        stmt = MockLetStatement(name="x", initializer=MockNumberLiteral(value=42))
         result = type_system.check_statement(stmt)
         assert isinstance(result, TypeCheckResult)
 
@@ -957,7 +928,6 @@ class TestNoodleTypeSystem:
         """Test use_dutch parameter."""
         ts = NoodleTypeSystem(use_dutch=True)
         assert ts.use_dutch is True
-
 
 # ============================================================================
 # TypeCheckReport Tests
@@ -1074,7 +1044,6 @@ class TestTypeCheckReport:
         formatted = report.format_report(include_warnings=False)
         assert "WAARSCHUWINGEN" not in formatted
 
-
 # ============================================================================
 # Convenience Functions Tests
 # ============================================================================
@@ -1085,7 +1054,7 @@ class TestConvenienceFunctions:
     def test_typecheck_program(self):
         """Test typecheck_program convenience function."""
         program = MockProgramNode(statements=[])
-        success, var_types = typecheck_program(program)
+        success, var_types, _ = typecheck_program(program)
         assert success is True
         assert var_types == {}
 
@@ -1098,10 +1067,9 @@ class TestConvenienceFunctions:
 
     def test_infer_type_of_expression(self):
         """Test infer_type_of_expression convenience function."""
-        expr = MockNumberLiteral(42)
+        expr = MockNumberLiteral(value=42)
         result_type = infer_type_of_expression(expr)
         assert result_type == INT_TYPE
-
 
 # ============================================================================
 # TypeRegistry Tests
@@ -1194,7 +1162,6 @@ class TestTypeRegistry:
         reg = create_type_registry()
         assert isinstance(reg, TypeRegistry)
 
-
 # ============================================================================
 # TypeInfo and FunctionInfo Tests
 # ============================================================================
@@ -1225,7 +1192,6 @@ class TestTypeInfo:
         assert d["type"] == "int"
         assert d["mutable"] is True
 
-
 class TestFunctionInfo:
     """Tests for FunctionInfo dataclass."""
 
@@ -1252,7 +1218,6 @@ class TestFunctionInfo:
         assert d["name"] == "to_string"
         assert d["parameters"] == ["n"]
 
-
 # ============================================================================
 # Integration Tests
 # ============================================================================
@@ -1269,12 +1234,12 @@ class TestIntegration:
             MockLetStatement(
                 name="x",
                 type_annotation="int",
-                initializer=MockNumberLiteral(42)
+                initializer=MockNumberLiteral(value=42)
             ),
             # let y = "hello"
             MockLetStatement(
                 name="y",
-                initializer=MockStringLiteral("hello")
+                initializer=MockStringLiteral(value="hello")
             ),
         ])
         
@@ -1292,7 +1257,7 @@ class TestIntegration:
             MockLetStatement(
                 name="x",
                 type_annotation="int",
-                initializer=MockStringLiteral("hello")
+                initializer=MockStringLiteral(value="hello")
             ),
         ])
         
@@ -1336,7 +1301,7 @@ class TestIntegration:
             # Using undefined variable
             MockAssignmentStatement(
                 target="x",
-                value=MockNumberLiteral(42)
+                value=MockNumberLiteral(value=42)
             )
         ])
         
@@ -1349,19 +1314,18 @@ class TestIntegration:
         
         program = MockProgramNode(statements=[
             MockIfStatement(
-                condition=MockBooleanLiteral(True),
+                condition=MockBooleanLiteral(value=True),
                 then_branch=[
-                    MockLetStatement(name="x", initializer=MockNumberLiteral(1))
+                    MockLetStatement(name="x", initializer=MockNumberLiteral(value=1))
                 ],
                 else_branch=[
-                    MockLetStatement(name="y", initializer=MockNumberLiteral(2))
+                    MockLetStatement(name="y", initializer=MockNumberLiteral(value=2))
                 ]
             )
         ])
         
         report = type_system.check_program(program)
         assert report.success is True
-
 
 # ============================================================================
 # Edge Case Tests
@@ -1376,7 +1340,7 @@ class TestEdgeCases:
         stmt = MockLetStatement(
             name="x",
             type_annotation="",
-            initializer=MockNumberLiteral(42)
+            initializer=MockNumberLiteral(value=42)
         )
         result = checker.check_statement(stmt)
         # Should handle gracefully
@@ -1432,7 +1396,7 @@ class TestEdgeCases:
     def test_large_array_literal(self):
         """Test large array literal."""
         checker = TypeChecker()
-        elements = [MockNumberLiteral(i) for i in range(100)]
+        elements = [MockNumberLiteral(value=i) for i in range(100)]
         expr = MockArrayLiteral(elements=elements)
         result = checker.check_expression(expr)
         assert isinstance(result.type_obj, ArrayType)
@@ -1441,12 +1405,11 @@ class TestEdgeCases:
         """Test array with mixed types creates union."""
         checker = TypeChecker()
         expr = MockArrayLiteral(elements=[
-            MockNumberLiteral(1),
-            MockStringLiteral("hello")
+            MockNumberLiteral(value=1),
+            MockStringLiteral(value="hello")
         ])
         result = checker.check_expression(expr)
         assert isinstance(result.type_obj, ArrayType)
-
 
 # ============================================================================
 # Performance Tests
@@ -1464,7 +1427,7 @@ class TestPerformance:
             statements.append(
                 MockLetStatement(
                     name=f"var_{i}",
-                    initializer=MockNumberLiteral(i)
+                    initializer=MockNumberLiteral(value=i)
                 )
             )
         
@@ -1488,7 +1451,6 @@ class TestPerformance:
         for _ in range(depth):
             registry.pop_scope()
 
-
 # ============================================================================
 # Dutch Error Message Tests
 # ============================================================================
@@ -1503,7 +1465,7 @@ class TestDutchErrorMessages:
         stmt = MockLetStatement(
             name="x",
             type_annotation="int",
-            initializer=MockStringLiteral("hello")
+            initializer=MockStringLiteral(value="hello")
         )
         checker.check_statement(stmt)
         
@@ -1524,7 +1486,6 @@ class TestDutchErrorMessages:
             error_msg = str(errors[0])
             # Should contain Dutch text
             assert any(word in error_msg.lower() for word in ["niet gedefinieerd", "variabele"])
-
 
 # ============================================================================
 # Compiler Integration Tests
@@ -1557,7 +1518,6 @@ class TestCompilerIntegration:
         result = compiler.compile("test", skip_typecheck=True)
         assert result["success"] is True
 
-
 # ============================================================================
 # Type Inference Integration Tests
 # ============================================================================
@@ -1569,10 +1529,10 @@ class TestTypeInferenceIntegration:
         """Test literal type inference."""
         checker = TypeChecker()
         
-        assert checker.check_expression(MockNumberLiteral(42)).type_obj == INT_TYPE
-        assert checker.check_expression(MockNumberLiteral(3.14)).type_obj == FLOAT_TYPE
-        assert checker.check_expression(MockStringLiteral("hi")).type_obj == STRING_TYPE
-        assert checker.check_expression(MockBooleanLiteral(True)).type_obj == BOOL_TYPE
+        assert checker.check_expression(MockNumberLiteral(value=42)).type_obj == INT_TYPE
+        assert checker.check_expression(MockNumberLiteral(value=3.14)).type_obj == FLOAT_TYPE
+        assert checker.check_expression(MockStringLiteral(value="hi")).type_obj == STRING_TYPE
+        assert checker.check_expression(MockBooleanLiteral(value=True)).type_obj == BOOL_TYPE
         assert checker.check_expression(MockNoneLiteral()).type_obj == NONE_TYPE
 
     def test_infer_binary_op_types(self):
@@ -1582,8 +1542,8 @@ class TestTypeInferenceIntegration:
         # Arithmetic
         expr = MockBinaryExpression(
             operator="+",
-            left=MockNumberLiteral(10),
-            right=MockNumberLiteral(20)
+            left=MockNumberLiteral(value=10),
+            right=MockNumberLiteral(value=20)
         )
         result = checker.check_expression(expr)
         assert result.type_obj == INT_TYPE
@@ -1591,8 +1551,8 @@ class TestTypeInferenceIntegration:
         # Comparison
         expr = MockBinaryExpression(
             operator="<",
-            left=MockNumberLiteral(10),
-            right=MockNumberLiteral(20)
+            left=MockNumberLiteral(value=10),
+            right=MockNumberLiteral(value=20)
         )
         result = checker.check_expression(expr)
         assert result.type_obj == BOOL_TYPE
@@ -1613,7 +1573,6 @@ class TestTypeInferenceIntegration:
         t = type_system.parse_type("(int, string) -> bool")
         assert isinstance(t, FunctionType)
 
-
 # ============================================================================
 # Additional Coverage Tests
 # ============================================================================
@@ -1631,7 +1590,7 @@ class TestAdditionalCoverage:
                 MockLetStatement(
                     name="x",
                     type_annotation="int",
-                    initializer=MockStringLiteral("hello")
+                    initializer=MockStringLiteral(value="hello")
                 )
             ]
         )
@@ -1736,7 +1695,6 @@ class TestAdditionalCoverage:
         info = registry.get_type_at_location(loc)
         assert info is not None
         assert info.name == "x"
-
 
 # ============================================================================
 # Run Tests

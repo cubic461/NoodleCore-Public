@@ -6,6 +6,7 @@ Tests the conversion from .nc AST to NIR (Noodle Intermediate Representation).
 """
 
 import pytest
+import noodlecore.nir.nc_to_nir as _nc_to_nir_mod
 from noodlecore.nir.nc_to_nir import NCToNIRConverter, ConversionContext
 from noodlecore.nir.ast import (
     NIRModule,
@@ -15,6 +16,7 @@ from noodlecore.nir.ast import (
     ICmpInst,
     LoadInst,
     StoreInst,
+    MemoryRef,
     AllocInst,
     ReturnInst,
     CallInst,
@@ -27,24 +29,29 @@ from noodlecore.nir.ast import (
     PrimitiveTypeNode,
 )
 
-
 class TestConversionContext:
     """Tests for ConversionContext"""
     
     def test_new_temp(self):
+        # NOO-1578: new_temp gebruikt een MODULE-GLOBALE counter
+        # (SELFHOST-364: temps uniek over alle modules in een link-unit).
+        # De absolute namen t_1/t_2 gelden alleen op een verse counter —
+        # reset de module-globalen zodat deze test orde-onafhankelijk is.
+        _nc_to_nir_mod._global_temp_counter = 0
         ctx = ConversionContext()
         t1 = ctx.new_temp()
         t2 = ctx.new_temp()
-        assert t1.name == "t1"
-        assert t2.name == "t2"
+        assert t1.name == "t_1"
+        assert t2.name == "t_2"
     
     def test_new_block(self):
+        # NOO-1578: idem — _global_block_counter resetten (orde-isolatie).
+        _nc_to_nir_mod._global_block_counter = 0
         ctx = ConversionContext()
         b1 = ctx.new_block()
         b2 = ctx.new_block()
         assert b1 == "block1"
         assert b2 == "block2"
-
 
 class TestLiteralConversion:
     """Tests for literal expression conversion"""
@@ -86,22 +93,42 @@ class TestLiteralConversion:
         assert isinstance(result, Literal)
         assert result.value is True
 
-
 class TestIdentifierConversion:
     """Tests for identifier conversion"""
     
     def test_identifier_to_register(self):
-        """IdentifierNode should become Register"""
+        """IdentifierNode should become Register
+        
+        NOO-1468: een gedeclareerde variabele (in ctx.variables) wordt nog
+        steeds een Register/MemoryRef; een ongedeclareerde naam gooit nu een
+        SyntaxError (was: stil null-register).
+        """
         class MockIdentifierNode:
             node_type = 'IDENTIFIER'
             name = 'x'
         
         converter = NCToNIRConverter()
+        # 'x' declareren zodat de strict-undeclared-check (NOO-1468) niet faalt
+        from noodlecore.nir.ast import PrimitiveTypeNode, PrimitiveType
+        converter.ctx.variables['x'] = PrimitiveTypeNode(PrimitiveType.I64)
         result = converter._convert_expression(MockIdentifierNode())
         
-        assert isinstance(result, Register)
-        assert result.name == 'x'
-
+        assert isinstance(result, (Register, MemoryRef))
+        assert getattr(getattr(result, 'address', result), 'name', '') == 'x'
+    
+    def test_undeclared_identifier_raises(self):
+        """Ongedeclareerde identifier gooit SyntaxError i.p.v.
+        stil null-register (strict-mode check)."""
+        class MockIdentifierNode:
+            node_type = 'IDENTIFIER'
+            name = 'bestaat_niet'
+        
+        converter = NCToNIRConverter()
+        try:
+            converter._convert_expression(MockIdentifierNode())
+            assert False, "verwacht SyntaxError (NOO-1468)"
+        except SyntaxError as e:
+            assert 'undeclared identifier' in str(e) and 'bestaat_niet' in str(e)
 
 class TestBinaryExpressionConversion:
     """Tests for binary expression conversion"""
@@ -118,7 +145,7 @@ class TestBinaryExpressionConversion:
         result = converter._convert_expression(MockBinaryNode())
         
         assert isinstance(result, ArithmeticInst)
-        assert result.opcode == '+'
+        assert result.opcode == 'add'
     
     def test_comparison(self):
         """BinaryExpressionNode < should become ICmpInst"""
@@ -129,11 +156,13 @@ class TestBinaryExpressionConversion:
             right = type('MockRight', (), {'node_type': 'NUMBER_LITERAL', 'value': 10})()
         
         converter = NCToNIRConverter()
+        # NOO-1468: 'x' declareren (strict-undeclared-check)
+        from noodlecore.nir.ast import PrimitiveTypeNode, PrimitiveType
+        converter.ctx.variables['x'] = PrimitiveTypeNode(PrimitiveType.I64)
         result = converter._convert_expression(MockBinaryNode())
         
         assert isinstance(result, ICmpInst)
-        assert result.predicate == '<'
-
+        assert result.predicate == 'slt'
 
 class TestFunctionCallConversion:
     """Tests for function call conversion"""
@@ -154,7 +183,6 @@ class TestFunctionCallConversion:
         assert isinstance(result, CallInst)
         assert result.function.name == 'add'
         assert len(result.arguments) == 2
-
 
 class TestTypeConversion:
     """Tests for type conversion"""
@@ -189,7 +217,6 @@ class TestTypeConversion:
         assert isinstance(result, PrimitiveTypeNode)
         assert result.primitive == PrimitiveType.I64
 
-
 class TestStatementConversion:
     """Tests for statement conversion"""
     
@@ -216,7 +243,6 @@ class TestStatementConversion:
         
         assert isinstance(result, ReturnInst)
         assert result.value is None
-
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])

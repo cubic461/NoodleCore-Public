@@ -6,7 +6,6 @@ from noodle_lang.typecheck import TypeChecker, TypeCheckResult
 from noodle_lang.type_inference import INT_TYPE, FLOAT_TYPE, STRING_TYPE, BOOL_TYPE
 from noodle_lang.errors import NoodleError
 
-
 class TestTypeCheckerBasics:
     """Basic type checker tests"""
     
@@ -26,7 +25,6 @@ class TestTypeCheckerBasics:
         """Test English error messages"""
         tc = TypeChecker(use_dutch=False)
         assert tc.use_dutch is False
-
 
 class TestLiteralTypes:
     """Test literal type checking"""
@@ -67,7 +65,6 @@ class TestLiteralTypes:
         assert result.type_obj == BOOL_TYPE
         assert result.is_valid is True
 
-
 class TestBinaryOperations:
     """Test binary operation type checking"""
     
@@ -107,7 +104,6 @@ class TestBinaryOperations:
             assert result.is_valid is True
             assert result.type_obj == BOOL_TYPE, f"Operator {op} should return bool"
 
-
 class TestTypeErrors:
     """Test type error detection"""
     
@@ -123,7 +119,6 @@ class TestTypeErrors:
         tc = TypeChecker()
         result = tc.check_binary_op(BOOL_TYPE, '-', BOOL_TYPE)
         assert result.is_valid is False
-
 
 class TestTypeCheckResult:
     """Test TypeCheckResult dataclass"""
@@ -149,7 +144,6 @@ class TestTypeCheckResult:
         assert result.is_valid is False
         assert len(result.errors) == 1
 
-
 class TestVariableTypes:
     """Test variable type checking"""
     
@@ -162,7 +156,6 @@ class TestVariableTypes:
         assert info is not None
         assert info.type_obj == INT_TYPE
 
-
 class TestFunctionTypes:
     """Test function type checking"""
     
@@ -171,7 +164,7 @@ class TestFunctionTypes:
         tc = TypeChecker()
         from noodle_lang.type_inference import FunctionType
         func_type = FunctionType([INT_TYPE, INT_TYPE], INT_TYPE)
-        tc.registry.register_function("add", func_type)
+        tc.registry.register_function("add", func_type, ["a", "b"])
         
         info = tc.registry.get_function("add")
         assert info is not None
@@ -181,12 +174,11 @@ class TestFunctionTypes:
         tc = TypeChecker()
         from noodle_lang.type_inference import FunctionType
         func_type = FunctionType([INT_TYPE, INT_TYPE], INT_TYPE)
-        tc.registry.register_function("add", func_type)
+        tc.registry.register_function("add", func_type, ["a", "b"])
         
         result = tc.check_function_call("add", [INT_TYPE, INT_TYPE])
         assert result.is_valid is True
         assert result.type_obj == INT_TYPE
-
 
 class TestTypeInferenceIntegration:
     """Test integration with type inference"""
@@ -200,7 +192,6 @@ class TestTypeInferenceIntegration:
         """Test type registry is available"""
         tc = TypeChecker()
         assert tc.registry is not None
-
 
 class TestErrorCollection:
     """Test error collection"""

@@ -62,16 +62,16 @@ def adapt_type(parser_type: Type) -> ast.NIRType:
             "f32": ast.PrimitiveType.F32,
             "f64": ast.PrimitiveType.F64,
             "bool": ast.PrimitiveType.BOOL,
-            "void": ast.PrimitiveType.I32,  # Default for void
+            "void": ast.PrimitiveType.VOID,
         }
         prim = type_map.get(parser_type.name.lower(), ast.PrimitiveType.I32)
         return ast.PrimitiveTypeNode(prim)
 
     elif isinstance(parser_type, TensorType):
         elem_type = (
-            adapt_type(parser_type.elem_type) if parser_type.elem_type else ast.PrimitiveTypeNode()
+            adapt_type(parser_type.element_type) if parser_type.element_type else ast.PrimitiveTypeNode()
         )
-        return ast.TensorType(element_type=elem_type, dimensions=parser_type.dims)
+        return ast.TensorType(element_type=elem_type, dimensions=parser_type.shape)
 
     # Default fallback
     return ast.PrimitiveTypeNode()
@@ -186,8 +186,8 @@ def adapt_instruction(inst: Instruction) -> ast.NIRInstruction:
                 result=ast.Register(
                     name=inst.result[1:] if inst.result.startswith("%") else inst.result
                 ),
-                operand_a=adapt_operand(inst.args[0]) if len(inst.args) > 0 else ast.Register(),
-                operand_b=adapt_operand(inst.args[1]) if len(inst.args) > 1 else ast.Register(),
+                operand1=adapt_operand(inst.args[0]) if len(inst.args) > 0 else ast.Register(),
+                operand2=adapt_operand(inst.args[1]) if len(inst.args) > 1 else ast.Register(),
             )
         elif inst_class == ast.TensorReluInst:
             return ast.TensorReluInst(

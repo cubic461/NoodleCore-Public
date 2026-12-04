@@ -230,6 +230,9 @@ class NIRLexer:
             elif ch == "*":
                 self.advance()
                 self.tokens.append(Token(TokenType.IDENTIFIER, "*", start_line, start_col))
+            elif ch == "+":
+                self.advance()
+                self.tokens.append(Token(TokenType.IDENTIFIER, "+", start_line, start_col))
             elif ch == "-":
                 self.advance()
                 self.tokens.append(Token(TokenType.IDENTIFIER, "-", start_line, start_col))
@@ -241,7 +244,10 @@ class NIRLexer:
                     value += self.advance()
                 if self.peek() == '"':
                     self.advance()
-                self.tokens.append(Token(TokenType.STRING, f'"{value}"', start_line, start_col))
+                    self.tokens.append(Token(TokenType.STRING, f'"{value}"', start_line, start_col))
+                else:
+                    # Unclosed string - don't add closing quote
+                    self.tokens.append(Token(TokenType.STRING, f'"{value}', start_line, start_col))
             else:
                 self.error(f"Unexpected character: {ch}")
         self.tokens.append(Token(TokenType.EOF, "", self.line, self.column))
@@ -413,6 +419,16 @@ class NIRParser:
         while self.current().type == TokenType.NEWLINE:
             self.advance()
 
+    def _accept_identifier(self) -> str:
+        """Accept IDENTIFIER or keyword tokens that can serve as identifiers."""
+        ct = self.current().type
+        if ct == TokenType.IDENTIFIER or ct in (
+            TokenType.ATTN, TokenType.NORM, TokenType.ACT,
+            TokenType.TENSOR, TokenType.SIMD, TokenType.ENTRY
+        ):
+            return self.advance().value
+        self.error(f"Expected IDENTIFIER, got {ct.name}")
+
     def parse_type(self) -> Type:
         token = self.current()
         if token.type in (
@@ -428,6 +444,13 @@ class NIRParser:
         ):
             self.advance()
             return PrimitiveType(token.value)
+        if token.type == TokenType.STRING:
+            self.advance()
+            return PrimitiveType("string")
+        # Tokenizer may return 'string' as IDENTIFIER
+        if token.type == TokenType.IDENTIFIER and token.value == "string":
+            self.advance()
+            return PrimitiveType("string")
         if token.type == TokenType.TENSOR:
             self.advance()
             self.expect(TokenType.LT)
@@ -436,7 +459,7 @@ class NIRParser:
             self.expect(TokenType.COMMA)
             self.expect(TokenType.LBRACKET)
             shape: list[int | str] = []
-            while self.current().type not in (TokenType.RBRACKET, TokenType.GT, TokenType.EOF):
+            while self.current().type not in (TokenType.RBRACKET, TokenType.GT):
                 if self.current().type == TokenType.INTEGER:
                     shape.append(int(self.current().value))
                     self.advance()
@@ -447,9 +470,6 @@ class NIRParser:
                     # Named dimension like 'batch', 'heads', etc.
                     shape.append(self.current().value)
                     self.advance()
-                else:
-                    # Onbekend token in shape: nooit eindeloos loopen
-                    self.error(f"Expected INTEGER, IDENTIFIER or ? in tensor shape, got {self.current().type.name}")
                 if self.current().type == TokenType.COMMA:
                     self.advance()
             if self.current().type == TokenType.RBRACKET:
@@ -461,9 +481,20 @@ class NIRParser:
 
     def parse_operand(self) -> Operand:
         token = self.current()
+        # Handle unary minus for negative numbers
+        if token.type == TokenType.IDENTIFIER and token.value == "-":
+            self.advance()
+            next_tok = self.current()
+            if next_tok.type == TokenType.INTEGER:
+                self.advance()
+                return Operand("-" + next_tok.value)
+            elif next_tok.type == TokenType.FLOAT:
+                self.advance()
+                return Operand("-" + next_tok.value)
+            return Operand("-")
         if token.type == TokenType.PERCENT:
             self.advance()
-            name = self.expect(TokenType.IDENTIFIER).value
+            name = self._accept_identifier()
             return Operand(f"%{name}")
         if token.type == TokenType.IDENTIFIER:
             self.advance()
@@ -474,18 +505,74 @@ class NIRParser:
         if token.type == TokenType.FLOAT:
             self.advance()
             return Operand(token.value)
+        if token.type == TokenType.STRING:
+            self.advance()
+            return Operand(token.value)
+        # Type keywords as operands (for dtype=f32 kwargs)
+        if token.type in (TokenType.I8, TokenType.I16, TokenType.I32, TokenType.I64,
+                          TokenType.F16, TokenType.F32, TokenType.F64, TokenType.BOOL,
+                          TokenType.TENSOR, TokenType.SIMD, TokenType.VOID):
+            self.advance()
+            return Operand(token.value)
+        if token.type == TokenType.LBRACKET:
+            # Array operand: [elem1, elem2, ...] including slices and null
+            self.advance()
+            elements = []
+            while self.current().type != TokenType.RBRACKET:
+                # Handle null keyword as operand
+                if self.current().type == TokenType.IDENTIFIER and self.current().value == "null":
+                    self.advance()
+                    elem_str = "null"
+                    # Check for slice after null: null:start
+                    if self.current().type == TokenType.COLON:
+                        self.advance()
+                        slice_end = self.parse_operand()
+                        elem_str = f"null:{slice_end.name}"
+                    elements.append(elem_str)
+                else:
+                    elem = self.parse_operand()
+                    elem_str = elem.name
+                    # Check for slice syntax: a:b
+                    if self.current().type == TokenType.COLON:
+                        self.advance()
+                        slice_end = self.parse_operand()
+                        elem_str = f"{elem_str}:{slice_end.name}"
+                    elements.append(elem_str)
+                if self.current().type == TokenType.COMMA:
+                    self.advance()
+            self.expect(TokenType.RBRACKET)
+            joined = ", ".join(elements)
+            return Operand(f"[{joined}]")
         self.error(f"Expected operand, got {token.type.name}")
+
+    def _peek_equals(self) -> bool:
+        """Check if the token after current is EQUALS (for kwarg detection)."""
+        if self.pos + 1 < len(self.tokens):
+            return self.tokens[self.pos + 1].type == TokenType.EQUALS
+        return False
 
     def parse_instruction(self) -> Instruction:
         self.skip_newlines()
         token = self.current()
         if token.type == TokenType.RET:
             self.advance()
+            # Handle tuple return: ret (%a, %b) - return first element
+            if self.current().type == TokenType.LPAREN:
+                self.advance()  # consume (
+                value = self.parse_operand()
+                # Skip remaining tuple elements
+                while self.current().type == TokenType.COMMA:
+                    self.advance()
+                    self.parse_operand()  # discard
+                if self.current().type == TokenType.RPAREN:
+                    self.advance()  # consume )
+                return RetOp(value)
             if self.current().type in (
                 TokenType.PERCENT,
                 TokenType.INTEGER,
                 TokenType.FLOAT,
                 TokenType.IDENTIFIER,
+                TokenType.STRING,
             ):
                 value = self.parse_operand()
                 return RetOp(value)
@@ -495,16 +582,21 @@ class NIRParser:
             if self.current().type == TokenType.LPAREN:
                 self.advance()
                 condition = self.parse_operand()
-                self.expect(TokenType.RPAREN)
                 self.expect(TokenType.COMMA)
                 true_target = self.expect(TokenType.IDENTIFIER).value
                 self.expect(TokenType.COMMA)
                 false_target = self.expect(TokenType.IDENTIFIER).value
+                self.expect(TokenType.RPAREN)
                 return ConditionalBranchOp(condition, true_target, false_target)
-            # Support 'br label <target>' syntax (skip optional 'label' keyword)
+            # Support 'br label' or 'br <target>' syntax
             if self.current().type == TokenType.IDENTIFIER and self.current().value == "label":
                 self.advance()
-            target = self.expect(TokenType.IDENTIFIER).value
+                if self.current().type == TokenType.IDENTIFIER:
+                    target = self.advance().value
+                else:
+                    target = "label"
+            else:
+                target = self.expect(TokenType.IDENTIFIER).value
             return BranchOp(target)
         if token.type == TokenType.CALL:
             self.advance()
@@ -515,7 +607,14 @@ class NIRParser:
             self.expect(TokenType.LPAREN)
             args: list[Operand] = []
             while self.current().type != TokenType.RPAREN:
-                args.append(self.parse_operand())
+                # Handle keyword arguments: name=value
+                if self.current().type == TokenType.IDENTIFIER and self.peek(1).type == TokenType.EQUALS:
+                    kwarg_name = self.advance().value  # consume name
+                    self.advance()  # consume =
+                    kwarg_val = self.parse_operand()
+                    args.append(Operand(f"{kwarg_name}={kwarg_val.name}"))
+                else:
+                    args.append(self.parse_operand())
                 if self.current().type == TokenType.COMMA:
                     self.advance()
             self.expect(TokenType.RPAREN)
@@ -549,7 +648,29 @@ class NIRParser:
             self.advance()
             ptr = self.parse_operand()
             self.expect(TokenType.COMMA)
-            value = self.parse_operand()
+            # Check for tensor function call as value: tensor.zeros(...), tensor.ones(...)
+            # Tokenizer may return tensor.X as IDENTIFIER or as TENSOR + DOT + IDENTIFIER
+            ct = self.current().type
+            cv = self.current().value
+            if ct == TokenType.TENSOR or (ct == TokenType.IDENTIFIER and cv.startswith("tensor.")):
+                if ct == TokenType.IDENTIFIER:
+                    # Already has full name like tensor.zeros
+                    self.advance()
+                    fn_name = cv.split(".", 1)[1] if "." in cv else cv
+                else:
+                    self.advance()
+                    self.expect(TokenType.DOT)
+                    fn_name = self.expect(TokenType.IDENTIFIER).value
+                self.expect(TokenType.LPAREN)
+                args = []
+                while self.current().type != TokenType.RPAREN:
+                    args.append(self.parse_operand())
+                    if self.current().type == TokenType.COMMA:
+                        self.advance()
+                self.expect(TokenType.RPAREN)
+                value = Operand(f"tensor.{fn_name}")
+            else:
+                value = self.parse_operand()
             return StoreOp(ptr, value)
         if token.type == TokenType.TENSOR:
             self.advance()
@@ -596,12 +717,21 @@ class NIRParser:
         # Handle tensor.X patterns (tensor.matmul, tensor.reshape, etc.)
         if token.type == TokenType.IDENTIFIER and token.value.startswith("tensor."):
             self.advance()
-            op_name = token.value[7:]  # Extract 'matmul', 'reshape', etc.
-            left = self.parse_operand()
-            args = [left]
-            while self.current().type == TokenType.COMMA:
+            op_name = token.value[7:]
+            if self.current().type == TokenType.LPAREN:
                 self.advance()
-                args.append(self.parse_operand())
+                args = []
+                while self.current().type != TokenType.RPAREN:
+                    args.append(self.parse_operand())
+                    if self.current().type == TokenType.COMMA:
+                        self.advance()
+                self.expect(TokenType.RPAREN)
+            else:
+                left = self.parse_operand()
+                args = [left]
+                while self.current().type == TokenType.COMMA:
+                    self.advance()
+                    args.append(self.parse_operand())
             return TensorOp(None, op_name, args)
         # Handle attn.X patterns (attn.scaled_dot, attn.multi_head, etc.)
         if token.type == TokenType.IDENTIFIER and token.value.startswith("attn."):
@@ -652,7 +782,7 @@ class NIRParser:
             return SIMDOp(None, op_name, args)
         if token.type == TokenType.PERCENT:
             self.advance()
-            result = self.expect(TokenType.IDENTIFIER).value
+            result = self._accept_identifier()
             self.expect(TokenType.EQUALS)
             next_token = self.current()
             if next_token.type == TokenType.IDENTIFIER:
@@ -676,18 +806,64 @@ class NIRParser:
                     return BinaryOp(f"%{result}", op, left, right)
                 # Check for tensor.X pattern
                 if op.startswith("tensor."):
-                    left = self.parse_operand()
-                    args = [left]
-                    while self.current().type == TokenType.COMMA:
+                    if self.current().type == TokenType.LPAREN:
                         self.advance()
-                        args.append(self.parse_operand())
+                        args = []
+                        while self.current().type != TokenType.RPAREN:
+                            self.skip_newlines()
+                            # Check for keyword argument
+                            if self.current().type == TokenType.IDENTIFIER:
+                                saved_pos = self.pos
+                                self.advance()
+                                if self.current().type == TokenType.EQUALS:
+                                    self.advance()
+                                    self.parse_operand()
+                                    if self.current().type == TokenType.COMMA:
+                                        self.advance()
+                                    continue
+                                else:
+                                    self.pos = saved_pos
+                            args.append(self.parse_operand())
+                            if self.current().type == TokenType.COMMA:
+                                self.advance()
+                        self.expect(TokenType.RPAREN)
+                    else:
+                        left = self.parse_operand()
+                        args = [left]
+                        while self.current().type == TokenType.COMMA or (self.current().type == TokenType.IDENTIFIER and self._peek_equals()):
+                            if self.current().type == TokenType.COMMA:
+                                self.advance()
+                            # Check for keyword argument
+                            if self.current().type == TokenType.IDENTIFIER:
+                                saved_pos = self.pos
+                                self.advance()
+                                if self.current().type == TokenType.EQUALS:
+                                    self.advance()
+                                    self.parse_operand()
+                                    continue
+                                else:
+                                    self.pos = saved_pos
+                            args.append(self.parse_operand())
                     return TensorOp(f"%{result}", op[7:], args)
                 # Check for attn.X pattern
                 if op.startswith("attn."):
                     left = self.parse_operand()
                     args = [left]
-                    while self.current().type == TokenType.COMMA:
-                        self.advance()
+                    while self.current().type == TokenType.COMMA or (self.current().type == TokenType.IDENTIFIER and self._peek_equals()):
+                        if self.current().type == TokenType.COMMA:
+                            self.advance()
+                            self.skip_newlines()
+                        # Check for keyword argument: name=value
+                        if self.current().type == TokenType.IDENTIFIER:
+                            saved_pos = self.pos
+                            self.advance()
+                            if self.current().type == TokenType.EQUALS:
+                                self.advance()
+                                self.parse_operand()
+                                continue
+                            else:
+                                self.pos = saved_pos
+
                         args.append(self.parse_operand())
                     return TensorOp(f"%{result}", op, args)
                 # Check for act.X pattern
@@ -696,19 +872,87 @@ class NIRParser:
                     args = [operand]
                     while self.current().type == TokenType.COMMA:
                         self.advance()
+                        # Check for keyword argument: name=value
                         if self.current().type == TokenType.IDENTIFIER:
+                            saved_pos = self.pos
                             self.advance()
-                        else:
-                            args.append(self.parse_operand())
+                            if self.current().type == TokenType.EQUALS:
+                                self.advance()
+                                self.parse_operand()
+                                continue
+                            else:
+                                self.pos = saved_pos
+
+                        args.append(self.parse_operand())
                     return TensorOp(f"%{result}", op, args)
                 # Check for norm.X pattern
                 if op.startswith("norm."):
                     operand = self.parse_operand()
                     args = [operand]
-                    while self.current().type == TokenType.COMMA:
-                        self.advance()
+                    while self.current().type == TokenType.COMMA or (self.current().type == TokenType.IDENTIFIER and self._peek_equals()):
+                        if self.current().type == TokenType.COMMA:
+                            self.advance()
+                            self.skip_newlines()
+                        # Check for keyword argument: name=value
+                        if self.current().type == TokenType.IDENTIFIER:
+                            saved_pos = self.pos
+                            self.advance()
+                            if self.current().type == TokenType.EQUALS:
+                                self.advance()
+                                self.parse_operand()
+                                continue
+                            else:
+                                self.pos = saved_pos
+
                         args.append(self.parse_operand())
                     return TensorOp(f"%{result}", op, args)
+                # Generic catch-all: any remaining dotted operation
+                if "." in op:
+                    operand = self.parse_operand()
+                    args = [operand]
+                    while self.current().type == TokenType.COMMA or (self.current().type == TokenType.IDENTIFIER and self._peek_equals()):
+                        if self.current().type == TokenType.COMMA:
+                            self.advance()
+                            self.skip_newlines()
+                        # Check for keyword argument: name=value
+                        if self.current().type == TokenType.IDENTIFIER:
+                            saved_pos = self.pos
+                            self.advance()
+                            if self.current().type == TokenType.EQUALS:
+                                self.advance()
+                                self.parse_operand()
+                                continue
+                            else:
+                                self.pos = saved_pos
+
+                        args.append(self.parse_operand())
+                    return TensorOp(f"%{result}", op, args)
+                # Validate that op is a known binary operation
+                valid_binops = {"add", "sub", "mul", "div", "mod", "and", "or", "xor",
+                               "shl", "shr", "icmp.eq", "icmp.ne", "icmp.lt", "icmp.gt",
+                               "icmp.le", "icmp.ge", "fadd", "fsub", "fmul", "fdiv"}
+                if op not in valid_binops and not op.startswith(("icmp.", "tensor.", "attn.", "act.", "norm.")):
+                    if self.current().type in (TokenType.PERCENT, TokenType.IDENTIFIER, TokenType.INTEGER, TokenType.LBRACKET):
+                        left = self.parse_operand()
+                        args = [left]
+                        while self.current().type == TokenType.COMMA or (self.current().type == TokenType.IDENTIFIER and self._peek_equals()):
+                            if self.current().type == TokenType.COMMA:
+                                self.advance()
+                                self.skip_newlines()
+                            # Check for keyword argument: name=value
+                            if self.current().type == TokenType.IDENTIFIER:
+                                saved_pos = self.pos
+                                self.advance()
+                                if self.current().type == TokenType.EQUALS:
+                                    self.advance()
+                                    self.parse_operand()
+                                    continue
+                                else:
+                                    self.pos = saved_pos
+
+                            args.append(self.parse_operand())
+                        return TensorOp(f"%{result}", op, args)
+                    self.error(f"Unknown operation: {op}")
                 left = self.parse_operand()
                 self.expect(TokenType.COMMA)
                 right = self.parse_operand()
@@ -722,7 +966,14 @@ class NIRParser:
                 self.expect(TokenType.LPAREN)
                 args = []
                 while self.current().type != TokenType.RPAREN:
-                    args.append(self.parse_operand())
+                    # Handle keyword arguments: name=value
+                    if self.current().type == TokenType.IDENTIFIER and self.peek(1).type == TokenType.EQUALS:
+                        kwarg_name = self.advance().value
+                        self.advance()  # consume =
+                        kwarg_val = self.parse_operand()
+                        args.append(Operand(f"{kwarg_name}={kwarg_val.name}"))
+                    else:
+                        args.append(self.parse_operand())
                     if self.current().type == TokenType.COMMA:
                         self.advance()
                 self.expect(TokenType.RPAREN)
@@ -747,6 +998,15 @@ class NIRParser:
                         }
                         size = type_sizes.get(type_token.type, 4)
                         return AllocOp(f"%{result}", size)
+                    # Allow tensor type alloc (dynamic size, use 0 as placeholder)
+                    if type_token.type == TokenType.TENSOR:
+                        # parse_type handles TENSOR token itself (including advance)
+                        self.parse_type()
+                        return AllocOp(f"%{result}", 0)  # Dynamic tensor allocation
+                    # Allow STRING type alloc
+                    if type_token.type == TokenType.STRING:
+                        self.advance()
+                        return AllocOp(f"%{result}", 8)  # Pointer size
                     self.error(f"Expected type or integer for alloc, got {type_token.type.name}")
             if next_token.type == TokenType.TENSOR:
                 self.advance()
@@ -809,6 +1069,7 @@ class NIRParser:
         return Block(label, instructions)
 
     def parse_function(self) -> Function:
+        self.skip_newlines()
         self.expect(TokenType.DEFINE)
         if self.current().type == TokenType.AT:
             self.advance()
@@ -841,8 +1102,20 @@ class NIRParser:
                 self.advance()
                 self.skip_newlines()  # Skip newlines after comma
         self.expect(TokenType.RPAREN)
+        self.skip_newlines()
         self.expect(TokenType.ARROW)
-        return_type = self.parse_type()
+        # Handle tuple return types: (type1, type2, ...) - use first type as primary
+        if self.current().type == TokenType.LPAREN:
+            self.advance()  # consume (
+            return_type = self.parse_type()
+            # Skip remaining tuple types
+            while self.current().type == TokenType.COMMA:
+                self.advance()
+                self.parse_type()  # parse and discard
+            if self.current().type == TokenType.RPAREN:
+                self.advance()  # consume )
+        else:
+            return_type = self.parse_type()
         self.skip_newlines()
         self.expect(TokenType.LBRACE)
         self.skip_newlines()

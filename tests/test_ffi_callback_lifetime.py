@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """
 Tests for FFI Callback Lifetime Management
 
@@ -25,7 +26,6 @@ from noodle_lang.ffi import (
     FoutOngeldigType,
 )
 
-
 # =============================================================================
 # FIXTURES
 # =============================================================================
@@ -35,21 +35,20 @@ def ffi():
     """Create a fresh FFI instance for each test"""
     return FFI()
 
-
 @pytest.fixture
 def registry():
     """Create a fresh CallbackRegistry for each test"""
     return CallbackRegistry()
-
 
 @pytest.fixture
 def libc(ffi):
     """Load the C library based on platform"""
     if platform.system() == "Windows":
         return ffi.load_library("msvcrt.dll")
+    elif platform.system() == "Darwin":
+        pytest.skip("libc.so.6 is Linux-only — macOS gebruikt libSystem (NOO-1557 platform-guard)")
     else:
         return ffi.load_library("libc.so.6")
-
 
 # =============================================================================
 # TEST CALLBACK INFO
@@ -225,7 +224,6 @@ class TestCallbackInfo:
         
         # Should have 500 increments
         assert info.ref_count == 500
-
 
 # =============================================================================
 # TEST CALLBACK REGISTRY
@@ -419,7 +417,6 @@ class TestCallbackRegistry:
         with pytest.raises(FoutCallback):
             registry.register("not a function", [c_int], c_int)
 
-
 # =============================================================================
 # TEST FFI CALLBACK LIFETIME INTEGRATION
 # =============================================================================
@@ -547,7 +544,6 @@ class TestFFICallbackLifetime:
         result = cb(6, 7)
         assert result == 42
 
-
 # =============================================================================
 # TEST CALLBACK LIFETIME WITH C INTEGRATION
 # =============================================================================
@@ -587,7 +583,6 @@ class TestCallbackLifetimeCIntegration:
         stats = ffi.get_callback_stats()
         assert stats["total_registered"] == 5
 
-
 # =============================================================================
 # TEST WEAK REFERENCE CLEANUP
 # =============================================================================
@@ -611,7 +606,6 @@ class TestWeakReferenceCleanup:
         count = ffi.cleanup_expired_callbacks()
         # May or may not clean depending on GC timing
         assert count >= 0
-
 
 # =============================================================================
 # TEST ERROR HANDLING
@@ -665,7 +659,6 @@ class TestCallbackLifetimeErrors:
         # Both should be invalid now
         assert not ffi.is_callback_valid(info1.cfunc)
 
-
 # =============================================================================
 # TEST BACKWARDS COMPATIBILITY
 # =============================================================================
@@ -699,7 +692,6 @@ class TestBackwardsCompatibility:
         # Callback should still be tracked
         stats = ffi.get_callback_stats()
         assert stats["total_registered"] == 1
-
 
 # =============================================================================
 # TEST STRESS / EDGE CASES
@@ -753,7 +745,6 @@ class TestCallbackStress:
         stats = ffi.get_callback_stats()
         assert stats["total_registered"] == 10
 
-
 # =============================================================================
 # TEST AT EXIT CLEANUP
 # =============================================================================
@@ -766,7 +757,6 @@ class TestAtExitCleanup:
         # atexit should be registered
         # Can't easily test the actual cleanup, but verify no error
         assert registry is not None
-
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

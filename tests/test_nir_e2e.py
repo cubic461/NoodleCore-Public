@@ -24,7 +24,6 @@ from noodlecore.nir.llvm_generator import generate_llvm_ir
 from noodlecore.nir.adapter import adapt_module
 from noodlecore.nir.generator import NIRBuilder
 
-
 # ============================================================================
 # Fixtures
 # ============================================================================
@@ -35,7 +34,6 @@ def examples_dir() -> Path:
     # Navigate from tests/ to examples/nir/
     test_dir = Path(__file__).parent
     return test_dir.parent / "examples" / "nir"
-
 
 @pytest.fixture
 def simple_nir_source() -> str:
@@ -55,7 +53,6 @@ entry:
     ret %result
 }
 """
-
 
 @pytest.fixture
 def optimization_test_source() -> str:
@@ -88,7 +85,6 @@ entry:
     ret %c
 }
 """
-
 
 @pytest.fixture
 def control_flow_source() -> str:
@@ -125,7 +121,6 @@ loop_exit:
     ret %sum
 }
 """
-
 
 # ============================================================================
 # Stage 1: Parsing Tests
@@ -221,7 +216,6 @@ class TestNIRParsing:
             # Each file should parse without errors
             module = parse_nir(source)
             assert len(module.functions) >= 0, f"Failed to parse {nir_file.name}"
-
 
 # ============================================================================
 # Stage 2: Optimization Tests
@@ -322,7 +316,6 @@ class TestNIROptimization:
         assert optimized is not None
         assert len(optimized.functions) > 0
 
-
 # ============================================================================
 # Stage 3: LLVM IR Generation Tests
 # ============================================================================
@@ -399,7 +392,6 @@ class TestLLVMGeneration:
 
         # Should have function definitions
         assert any("define" in line for line in lines)
-
 
 # ============================================================================
 # Full Pipeline Tests
@@ -506,8 +498,8 @@ class TestFullPipeline:
         assert len(llvm_ir) > 0
         assert "define" in llvm_ir
 
-        # Should have external declarations for AI operations
-        assert "@noodle_" in llvm_ir or "declare" in llvm_ir
+        # Should have function definitions for AI operations
+        assert "define" in llvm_ir and "attention" in llvm_ir.lower()
 
     def test_e2e_all_example_files(self, examples_dir: Path):
         """Test complete pipeline on all example .nir files."""
@@ -538,7 +530,6 @@ class TestFullPipeline:
 
             # Basic verification
             assert "define" in llvm_ir, f"No functions in LLVM IR for {nir_file.name}"
-
 
 # ============================================================================
 # Edge Cases and Error Handling
@@ -613,7 +604,6 @@ entry:
 
         assert len(llvm_ir) > 0
 
-
 # ============================================================================
 # Performance and Stress Tests
 # ============================================================================
@@ -667,7 +657,6 @@ class TestPerformance:
 
         # Should have all functions
         assert llvm_ir.count("define") >= 20
-
 
 # ============================================================================
 # Main

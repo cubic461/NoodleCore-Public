@@ -32,7 +32,6 @@ jobs:
 
       - name: Run tests
         run: python -m pytest tests/ -v --tb=short
-        continue-on-error: true
 
       - name: Verify install
         run: |

@@ -58,7 +58,6 @@ from noodle_lang.lexer import (
     CompilationError,
 )
 
-
 # ============================================================================
 # FIXTURES
 # ============================================================================
@@ -71,14 +70,12 @@ def parse():
         return parser.parse(), parser
     return _parse
 
-
 @pytest.fixture
 def parser():
     """Create a parser instance"""
     def _parser(source: str):
         return NoodleParserNew(source, "<test>")
     return _parser
-
 
 # ============================================================================
 # BASIC PARSING TESTS
@@ -124,7 +121,6 @@ class TestBasicParsing:
         ast = parse_source_new("let x = 1", "<inline>")
         assert ast.type == NodeType.PROGRAM
         assert len(ast.statements) == 1
-
 
 # ============================================================================
 # LET STATEMENT TESTS
@@ -240,7 +236,6 @@ class TestLetStatements:
         stmt = ast.statements[0]
         assert stmt.initializer.type == NodeType.BINARY_EXPRESSION
 
-
 # ============================================================================
 # EXPRESSION PARSING TESTS
 # ============================================================================
@@ -278,7 +273,6 @@ class TestNumberLiterals:
         ast, p = parse("let x = 0.5")
         assert ast.statements[0].initializer.value == 0.5
 
-
 class TestStringLiterals:
     """Tests for string literal parsing"""
 
@@ -302,7 +296,6 @@ class TestStringLiterals:
         ast, p = parse('let s = "test123"')
         assert ast.statements[0].initializer.value == "test123"
 
-
 class TestBooleanLiterals:
     """Tests for boolean literal parsing"""
 
@@ -316,7 +309,6 @@ class TestBooleanLiterals:
         ast, p = parse("let b = false")
         assert ast.statements[0].initializer.value is False
 
-
 class TestNoneLiteral:
     """Tests for none literal parsing"""
 
@@ -324,7 +316,6 @@ class TestNoneLiteral:
         """Test none literal"""
         ast, p = parse("let x = none")
         assert ast.statements[0].initializer.type == NodeType.NONE_LITERAL
-
 
 class TestIdentifiers:
     """Tests for identifier parsing"""
@@ -348,7 +339,6 @@ class TestIdentifiers:
         """Test camelCase identifier"""
         ast, p = parse("let x = myVariableName")
         assert ast.statements[0].initializer.name == "myVariableName"
-
 
 class TestArrayLiterals:
     """Tests for array literal parsing"""
@@ -400,7 +390,6 @@ class TestArrayLiterals:
         assert expr.type == NodeType.ARRAY_LITERAL
         assert expr.elements[0].type == NodeType.ARRAY_LITERAL
 
-
 class TestArrayIndexing:
     """Tests for array indexing"""
 
@@ -431,7 +420,6 @@ class TestArrayIndexing:
         expr = ast.statements[0].initializer
         assert expr.type == NodeType.ARRAY_INDEX
         assert expr.array.type == NodeType.FUNCTION_CALL
-
 
 class TestBinaryExpressions:
     """Tests for binary expression parsing"""
@@ -486,7 +474,6 @@ class TestBinaryExpressions:
         expr = ast.statements[0].initializer
         assert expr.type == NodeType.BINARY_EXPRESSION
 
-
 class TestComparisonExpressions:
     """Tests for comparison expression parsing"""
 
@@ -526,7 +513,6 @@ class TestComparisonExpressions:
         expr = ast.statements[0].initializer
         assert expr.operator == ">="
 
-
 class TestLogicalExpressions:
     """Tests for logical expression parsing"""
 
@@ -560,7 +546,6 @@ class TestLogicalExpressions:
         ast, p = parse("let x = a && b || c")
         expr = ast.statements[0].initializer
         assert expr.type == NodeType.BINARY_EXPRESSION
-
 
 class TestUnaryExpressions:
     """Tests for unary expression parsing"""
@@ -598,7 +583,6 @@ class TestUnaryExpressions:
         ast, p = parse("let x = not (a < b)")
         expr = ast.statements[0].initializer
         assert expr.type == NodeType.UNARY_EXPRESSION
-
 
 class TestOperatorPrecedence:
     """Tests for operator precedence"""
@@ -646,7 +630,6 @@ class TestOperatorPrecedence:
         expr = ast.statements[0].initializer
         assert expr.type == NodeType.BINARY_EXPRESSION
 
-
 class TestAssignmentExpression:
     """Tests for assignment expression parsing"""
 
@@ -662,7 +645,6 @@ class TestAssignmentExpression:
         ast, p = parse("let x = (y = 5) + 1")
         expr = ast.statements[0].initializer
         assert expr.type == NodeType.BINARY_EXPRESSION
-
 
 class TestParenthesizedExpressions:
     """Tests for parenthesized expressions"""
@@ -691,7 +673,6 @@ class TestParenthesizedExpressions:
         ast, p = parse("let x = (1 + 2) * (3 - 4)")
         expr = ast.statements[0].initializer
         assert expr.operator == "*"
-
 
 # ============================================================================
 # FUNCTION CALL TESTS
@@ -765,7 +746,6 @@ class TestFunctionCalls:
         expr = ast.statements[0].initializer
         assert expr.type == NodeType.FUNCTION_CALL
         assert expr.callee.name == "a"
-
 
 # ============================================================================
 # FUNCTION DEFINITION TESTS
@@ -936,7 +916,6 @@ class TestFunctionDefinitions:
         assert param.type_annotation == "int"
         assert hasattr(param, 'location')
 
-
 # ============================================================================
 # CONTROL FLOW TESTS
 # ============================================================================
@@ -1023,7 +1002,6 @@ class TestIfStatements:
         stmt = ast.statements[0]
         assert len(stmt.then_branch) == 3
 
-
 class TestWhileStatements:
     """Tests for while statement parsing"""
 
@@ -1055,4 +1033,6 @@ class TestWhileStatements:
                 let b = 2
             }
         """)
-        stmt = ast.stat
+        stmt = ast.statements[0]
+        assert stmt.type.value == "while_statement"
+        assert len(stmt.body) == 2

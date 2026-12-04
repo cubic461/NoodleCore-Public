@@ -641,6 +641,20 @@ class AIOperations:
         return TensorOperations.tensor_new(shape, tensor.get("dtype", "f32"))
 
     @staticmethod
+    def tanh(tensor: dict[str, Any]) -> dict[str, Any]:
+        """Hyperbolic tangent activation."""
+        shape = tensor.get("shape", ())
+        logger.debug(f"[AI] Tanh: shape={shape}")
+        return TensorOperations.tensor_new(shape, tensor.get("dtype", "f32"))
+
+    @staticmethod
+    def sigmoid(tensor: dict[str, Any]) -> dict[str, Any]:
+        """Sigmoid activation: 1 / (1 + e^-x)."""
+        shape = tensor.get("shape", ())
+        logger.debug(f"[AI] Sigmoid: shape={shape}")
+        return TensorOperations.tensor_new(shape, tensor.get("dtype", "f32"))
+
+    @staticmethod
     def softmax_cross_entropy(
         logits: dict[str, Any], labels: dict[str, Any], reduction: str = "mean"
     ) -> dict[str, Any]:
@@ -801,6 +815,10 @@ class NIRRuntime:
             "reshape": TensorOperations.tensor_reshape,
             "concat": TensorOperations.tensor_concat,
             "slice": TensorOperations.tensor_slice,
+            "gelu": AIOperations.gelu,
+            "silu": AIOperations.silu,
+            "tanh": AIOperations.tanh,
+            "sigmoid": AIOperations.sigmoid,
         }
 
         if op not in ops:
@@ -845,6 +863,8 @@ class NIRRuntime:
             "rms_norm": AIOperations.rms_norm,
             "gelu": AIOperations.gelu,
             "silu": AIOperations.silu,
+            "tanh": AIOperations.tanh,
+            "sigmoid": AIOperations.sigmoid,
             "softmax_cross_entropy": AIOperations.softmax_cross_entropy,
             "embedding": AIOperations.embedding,
         }

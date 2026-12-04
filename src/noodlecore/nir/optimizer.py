@@ -6,7 +6,7 @@ Implements optimization passes for NIR (Noodle Intermediate Representation):
 - Constant folding
 - Dead code elimination
 - Common subexpression elimination
-- SIMD auto-vectorization (TICKET-246 enabled by default)
+- SIMD auto-vectorization (enabled by default)
 
 Usage:
     optimizer = NIROptimizer()
@@ -19,7 +19,7 @@ Usage:
 Project: NoodleCore
 Author: Michael van Erp
 Created: 2026-02-19
-Updated: 2026-03-09 - Added SIMD auto-vectorization to default passes (TICKET-246)
+Updated: 2026-03-09 - Added SIMD auto-vectorization to default passes 
 Copyright: (c) 2026 Michael van Erp. All rights reserved.
 """
 
@@ -37,10 +37,13 @@ from .ast import (
     MemoryRef,
     ArithmeticInst,
     ICmpInst,
+    SelectInst,
     LoadInst,
     StoreInst,
     AllocInst,
     CallInst,
+    GEPInst,
+    BitcastInst,
     BranchInst,
     ConditionalBranchInst,
     ReturnInst,
@@ -127,10 +130,31 @@ class InstructionAnalysis:
 
         if isinstance(inst, (ArithmeticInst, ICmpInst)):
             operands.extend([inst.operand1, inst.operand2])
+        elif isinstance(inst, SelectInst):
+            # select gebruikt condition + beide
+            # takken. Zonder deze regel zag DCE de defs van de
+            # select-operanden als dood en verwijderde ze (undefined
+            # registers in de body — CPU-builds gaven garbage).
+            operands.extend(
+                [inst.condition, inst.true_value, inst.false_value])
         elif isinstance(inst, LoadInst):
-            operands.append(inst.address.address)
+            operands.append(InstructionAnalysis._unwrap_address(inst.address))
         elif isinstance(inst, StoreInst):
-            operands.extend([inst.address.address, inst.value])
+            operands.extend([
+                InstructionAnalysis._unwrap_address(inst.address),
+                inst.value,
+            ])
+        elif isinstance(inst, GEPInst):
+            #  fix: GEP-base + indices zijn uses. Zonder deze
+            # regel DCE't de pass LoadInsts waar GEP's van afhangen
+            # (undefined value in LLVM output).
+            operands.append(inst.base_ptr)
+            operands.extend(inst.indices or [])
+        elif isinstance(inst, BitcastInst):
+            #  fix: bitcast-bron is een use. Zonder deze regel
+            # DCE't de pass de LoadInst vóór `x as float` — de C-backend
+            # emitte dan een spook-reg (0) en de cast print stíél 0.
+            operands.append(inst.value)
         elif isinstance(inst, ConditionalBranchInst):
             operands.append(inst.condition)
         elif isinstance(inst, ReturnInst) and inst.value:
@@ -166,6 +190,32 @@ class InstructionAnalysis:
             operands.append(inst.addr)
         elif isinstance(inst, SharedMemoryStoreInst):
             operands.extend([inst.src, inst.addr])
+
+        # GENESTE instructies als operand (nc_to_nir emitteert
+        # StoreInst(value=GEPInst(..., no_load=True)) voor pointer-tekst
+        # zoals tok.text = source+start). De elif-keten hierboven voegt
+        # zo'n value toe als operand-OBJECT, maar hij is geen Register/
+        # Literal/MemoryRef — collect_used_registers zag hem daardoor
+        # over het hoofd, DCE ruimde de load-def van de GEP-index op en
+        # de LLVM-generator viel terug op _box_unknown_name (temp-naam
+        # als string-literal + ptrtoint als index -> tok.text =
+        # source + adres("load_9146") = 2*source-41611, bewezen 20okt).
+        # Fix: elke operand die zelf een NIRInstruction is, recursief
+        # openen zodat base_ptr + indices als uses tellen.
+        if operands:
+            expanded: list[NIROperand] = []
+            seen_insts = {id(inst)}
+            stack = list(operands)
+            while stack:
+                op = stack.pop()
+                if isinstance(op, NIRInstruction):
+                    if id(op) in seen_insts:
+                        continue
+                    seen_insts.add(id(op))
+                    stack.extend(InstructionAnalysis.get_operands(op))
+                else:
+                    expanded.append(op)
+            operands = expanded
 
         return operands
 
@@ -204,6 +254,23 @@ class InstructionAnalysis:
                 for operand in InstructionAnalysis.get_operands(inst):
                     if isinstance(operand, Register):
                         used.add(operand.name)
+                    elif isinstance(operand, str):
+                        # MemoryRef.address kan een KALE
+                        # naam-string zijn (nc_to_nir new_temp, zoals
+                        # gep_addr_29136 bij arr[i]-adressering). De def
+                        # van die naam is een Register met dezelfde naam.
+                        # Zonder deze tak ziet DCE de use niet, verwijdert
+                        # de GEP/Arithmetic-def en valt de LLVM-generator
+                        # terug op ghost-allocas: elk gebruik wordt dan
+                        # adres 0 -> NULL-stores/reads -> SEGV (bewezen
+                        # 20okt: sql_parse_select+173620, slot exact NULL).
+                        used.add(operand)
+                    elif isinstance(operand, MemoryRef):
+                        addr = operand.address
+                        if isinstance(addr, str):
+                            used.add(addr)
+                        elif isinstance(addr, Register):
+                            used.add(addr.name)
 
         return used
 
@@ -223,9 +290,21 @@ class InstructionAnalysis:
         elif isinstance(operand, Literal):
             return f"lit:{operand.value}"
         elif isinstance(operand, MemoryRef):
-            return f"mem:{InstructionAnalysis.operand_key(operand.address)}"
+            if operand.address is not None:
+                return f"mem:{InstructionAnalysis.operand_key(operand.address)}"
+            return "mem:none"
         else:
             return str(operand)
+
+    @staticmethod
+    def _unwrap_address(addr: NIROperand) -> NIROperand:
+        """
+        Unwrap a MemoryRef to its underlying address operand.
+        If addr is not a MemoryRef (e.g. Register or Literal), return as-is.
+        """
+        if isinstance(addr, MemoryRef):
+            return addr.address if addr.address is not None else addr
+        return addr
 
 
 class OptimizationPass(ABC):
@@ -371,8 +450,8 @@ class ConstantFoldingPass(OptimizationPass):
         folded = ArithmeticInst(
             opcode="mov",
             dest=inst.dest,
-            operand1=Literal(result),
-            operand2=Literal(0),  # Second operand unused for mov
+            operand1=Literal(value=result),
+            operand2=Literal(value=0),  # Second operand unused for mov
             result=inst.result,
             line=inst.line,
         )
@@ -414,8 +493,8 @@ class ConstantFoldingPass(OptimizationPass):
         # Replace with literal result
         folded = ICmpInst(
             predicate="eq",
-            operand1=Literal(1 if result else 0),
-            operand2=Literal(1),
+            operand1=Literal(value=1 if result else 0),
+            operand2=Literal(value=1),
             dest=inst.dest,
             result=inst.result,
             line=inst.line,
@@ -561,7 +640,7 @@ class CommonSubexpressionEliminationPass(OptimizationPass):
                             opcode="mov",
                             dest=dest_reg,
                             operand1=existing_reg,
-                            operand2=Literal(0),
+                            operand2=Literal(value=0),
                             result=dest_reg,
                             line=inst.line,
                         )
@@ -573,6 +652,34 @@ class CommonSubexpressionEliminationPass(OptimizationPass):
                         dest_reg = self.analysis.get_result_register(inst)
                         if dest_reg:
                             expr_map[expr_key] = dest_reg
+            elif isinstance(inst, StoreInst):
+                #  (23aug): CSE-load-invalidatie. Een store naar
+                # adres A maakt elke eerder gecachte load van A (en alle
+                # daarvan afgeleide expressies) ongeldig. Zonder dit
+                # hergebruikte CSE een load van vóór de store voor reads
+                # erna -> stille getallencorruptie (x = x + 5; print(x)
+                # printte de oude x). Verwijder de exacte load-key van
+                # dit adres PLUS alle arith/icmp-keys waar die load in
+                # voorkomt (afgeleiden) — conservatief: drop alle keys
+                # die de geladen register(s) refereren.
+                addr_key = InstructionAnalysis.operand_key(
+                    InstructionAnalysis._unwrap_address(inst.address))
+                bad_load = f"load:{addr_key}"
+                if bad_load in expr_map:
+                    loaded = expr_map.pop(bad_load)
+                    # afgeleide expressies die het geladen register
+                    # gebruiken zijn ook gestale
+                    dead = {k for k, r in expr_map.items()
+                            if r.name == loaded.name}
+                    for k in dead:
+                        del expr_map[k]
+            elif isinstance(inst, CallInst):
+                # Conservatief: een call kan door pointers schrijven.
+                # Drop alle gecachte loads (arith/icmp over registers
+                # blijven geldig — registers kan een call niet aliassen
+                # in NIR single-assignment-gebruik binnen dit pad).
+                for k in [k for k in expr_map if k.startswith("load:")]:
+                    del expr_map[k]
 
             new_instructions.append(inst)
 
@@ -587,7 +694,7 @@ class CommonSubexpressionEliminationPass(OptimizationPass):
             return f"icmp:{inst.predicate}:{self.analysis.operand_key(inst.operand1)}:{self.analysis.operand_key(inst.operand2)}"
 
         elif isinstance(inst, LoadInst):
-            return f"load:{self.analysis.operand_key(inst.address.address)}"
+            return f"load:{self.analysis.operand_key(InstructionAnalysis._unwrap_address(inst.address))}"
 
         elif isinstance(inst, TensorMatmulInst):
             return f"matmul:{self.analysis.operand_key(inst.operand1)}:{self.analysis.operand_key(inst.operand2)}"
@@ -633,20 +740,28 @@ class NIROptimizer:
         """Add the default set of optimization passes.
         
         Args:
-            enable_simd: If True, include SIMD auto-vectorization pass (default: True)
+            enable_simd: legacy parameter (genegeerd — zie hieronder)
+        
+         (21sep): de AutoVectorizerPass is STANDAARD UIT. Bewijs
+        (run-scratch/noo1040, clang -c validatie van 452 stdlib .ll-dumps):
+        19/19 bestanden met .vector-blocks waren clang-INVALID, 0 valide.
+        De pass verwijdert loop-headers, emit vector-stores naar nooit-
+        gedefinieerde registers, `%i_vec = add i64 %i_vec, None` (letterlijke
+        Python None) en scalaire literals in <8 x float>-stores; int-loops
+        worden als F32 gevectoriseerd. Er is géén gemeten geval waarin de
+        pass correcte IR produceert. Machine-vectorisatie blijft aan clang
+        -O2/-O3 (eigen vectorizer) —zelfde keuze als de C-backend-route
+        (cli.py use_simd=False, ). Expliciete opt-in voor onderzoek:
+        optimizer.add_pass(AutoVectorizerPass()) zelf aanroepen.
         """
         self.add_pass(ConstantFoldingPass())
         self.add_pass(DeadCodeEliminationPass())
         self.add_pass(CommonSubexpressionEliminationPass())
         
-        # SIMD auto-vectorization (TICKET-246)
-        if enable_simd:
-            try:
-                from ..simd.auto_vectorizer import AutoVectorizerPass
-                self.add_pass(AutoVectorizerPass())
-            except ImportError:
-                pass  # SIMD not available, skip silently
-        
+        # SIMD auto-vectorization  — default UIT,
+        # zie docstring. Parameter blijft geaccepteerd voor backward-compat.
+        _ = enable_simd
+
         return self
 
     def optimize(
@@ -737,14 +852,10 @@ def optimize_module(module: NIRModule, level: int = 2) -> tuple[NIRModule, Optim
 
     if level >= 2:
         optimizer.add_pass(CommonSubexpressionEliminationPass())
-        # SIMD auto-vectorization (8-16x speedup for numerical loops)
-        try:
-            from ..simd.auto_vectorizer import AutoVectorizerPass
-            optimizer.add_pass(AutoVectorizerPass())
-        except ImportError as e:
-            import sys
-            print(f"DEBUG: SIMD import failed: {e}", file=sys.stderr)
-            pass  # SIMD not available, skip
+        # SIMD auto-vectorization:  default UIT — 19/19 gemeten
+        # .ll-emissies met .vector-blocks waren clang-invalid (kapotte NIR:
+        # headers weg, None-operands, ongedefinieerde vector-regs).
+        # Machine-vectorisatie = clang -O2/-O3. Opt-in: zelf add_pass'en.
 
     if level >= 3:
         # Aggressive: run multiple iterations

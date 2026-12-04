@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """
 TICKET-268: FFI Thread Safety Tests
 
@@ -30,7 +31,6 @@ try:
 except ImportError:
     FFI_AVAILABLE = False
 
-
 # =============================================================================
 # Test Fixtures
 # =============================================================================
@@ -42,14 +42,12 @@ def ffi_instance():
         pytest.skip("FFI module not available")
     return FFI()
 
-
 @pytest.fixture
 def callback_registry():
     """Create a fresh CallbackRegistry for each test"""
     if not FFI_AVAILABLE:
         pytest.skip("FFI module not available")
     return CallbackRegistry()
-
 
 # =============================================================================
 # CallbackInfo Thread Safety Tests
@@ -268,7 +266,6 @@ class TestCallbackInfoThreadSafety:
             assert 'is_expired' in snapshot
             assert isinstance(snapshot['ref_count'], int)
 
-
 # =============================================================================
 # CallbackRegistry Thread Safety Tests
 # =============================================================================
@@ -457,7 +454,6 @@ class TestCallbackRegistryThreadSafety:
         count = callback_registry.cleanup_expired()
         # The count depends on whether the weak references are still valid
 
-
 # =============================================================================
 # FFI Class Thread Safety Tests
 # =============================================================================
@@ -468,6 +464,7 @@ class TestFFIThreadSafety:
 
     def test_concurrent_library_loading(self, ffi_instance):
         """Test concurrent library loading"""
+        if platform.system() == "Darwin": pytest.skip("libc.so.6 Linux-only (NOO-1557)")
         errors = []
         libraries = []
         lock = threading.Lock()
@@ -573,7 +570,6 @@ class TestFFIThreadSafety:
         # After context exit, callback should be invalid
         assert not ffi_instance.is_callback_valid(info.cfunc)
 
-
 # =============================================================================
 # Use-After-Free Prevention Tests
 # =============================================================================
@@ -666,7 +662,6 @@ class TestUseAfterFreePrevention:
         # Ref count should be back to 0
         assert info.ref_count == 0, f"Expected 0, got {info.ref_count}"
 
-
 # =============================================================================
 # Stress Tests
 # =============================================================================
@@ -725,7 +720,6 @@ class TestStressTests:
             t.join()
         
         assert len(errors) == 0, f"Errors: {errors}"
-
 
 # =============================================================================
 # Run Tests
