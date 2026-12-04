@@ -1,5 +1,10 @@
 # stdlib_ci_manifest.txt - ok = moet compileeren, ! = bekende faal
 # gegenereerd door scripts/compile_suite.py --write-manifest
+# NOO-3504: benchmark_memo_fib / benchmark_noodledb / test_swap / tree / vm ok -> ! (NOO-1468
+# strict-undeclared-check in nc_to_nir vangt echte defecten: resp. module-qualified API die
+# niet bestaat (time.now, memo.create_cache), Rust-syntax, fuzz-regels, `Type*`-paramsyntax
+# die de parser afwijst, ontbrekende sluitaccolades). Daarvoor was de status ok alleen door
+# stille null-registers.
 ! __init__.nc
 ok: accumulate.nc
 ! ai.nc
@@ -22,11 +27,11 @@ ok: benchmark_gpu.nc
 ok: benchmark_jit.nc
 ok: benchmark_loop.nc
 ok: benchmark_matmul.nc
-ok: benchmark_memo_fib.nc
+! benchmark_memo_fib.nc
 ! benchmark_micro.nc
 ok: benchmark_multithread.nc
 ok: benchmark_nested.nc
-ok: benchmark_noodledb.nc
+! benchmark_noodledb.nc
 ok: benchmark_primes.nc
 ok: benchmark_sort.nc
 ok: benchmark_string.nc
@@ -242,7 +247,7 @@ ok: test_ptr_arith_sub.nc
 ! test_ptr_cast.nc
 ok: test_ptr_simple.nc
 ok: test_simple.nc
-ok: test_swap.nc
+! test_swap.nc
 ! test_thread_simple.nc
 ! test_toml.nc
 ! test_validator.nc
@@ -257,7 +262,7 @@ ok: test_while_continue.nc
 ! toml.nc
 ! trace.nc
 ! transpile.nc
-ok: tree.nc
+! tree.nc
 ! turboquant.nc
 ! turboquant_v2.nc
 ! type_inference.nc
@@ -272,7 +277,7 @@ ok: tree.nc
 ! uuid.nc
 ! validate.nc
 ! validator.nc
-ok: vm.nc
+! vm.nc
 ! vm_tests.nc
 ! warnings.nc
 ! workerpool.nc

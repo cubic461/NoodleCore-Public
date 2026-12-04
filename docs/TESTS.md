@@ -1,12 +1,11 @@
 # Testbank (tests/)
 
-Automatisch gegeneneerde inventaris van 84 testbestanden.
+Inventaris van 80 testbestanden.
 Draaien: `python -m pytest tests/ -v` (zie CONTRIBUTING.md).
 
 | test | KB | wat (docstring) |
 |---|---|---|
 | `test_actor_extra` | 54 | Extra tests for typecheck.py and type_system.py to improve coverage. |
-| `test_adaptive_router_basic` | 1 |  |
 | `test_array_ops_basic` | 3 | Array Operations Basic Tests |
 | `test_ast_nodes_basic` | 9 | Test Suite::Tests - test_ast_nodes_basic.py |
 | `test_attention_basic` | 2 |  |
@@ -31,7 +30,6 @@ Draaien: `python -m pytest tests/ -v` (zie CONTRIBUTING.md).
 | `test_ffi_extra` | 5 | Extra tests for ffi.py to improve coverage. |
 | `test_ffi_only` | 35 | Test suite for FFI (Foreign Function Interface) module |
 | `test_ffi_thread_safety` | 23 | TICKET-268: FFI Thread Safety Tests |
-| `test_final_suite` | 7 | Final Test Suite |
 | `test_function_def_basic` | 1 |  |
 | `test_function_dispatch_basic` | 2 |  |
 | `test_gc` | 42 | Noodle Lang Garbage Collector Tests |
@@ -47,7 +45,6 @@ Draaien: `python -m pytest tests/ -v` (zie CONTRIBUTING.md).
 | `test_llvm_generator` | 75 | Comprehensive Unit Tests for LLVM IR Generator |
 | `test_macro_basic` | 1 |  |
 | `test_math_ops_basic` | 3 |  |
-| `test_memory_manager_v2_basic` | 7 | Memory Manager v2 Basic Tests |
 | `test_memory_pool_basic` | 2 |  |
 | `test_module_loader_basic` | 5 | Test Suite::Module Loader - test_module_loader_basic.py |
 | `test_namespace_basic` | 1 |  |
@@ -72,7 +69,6 @@ Draaien: `python -m pytest tests/ -v` (zie CONTRIBUTING.md).
 | `test_runtime` | 41 | Unit Tests for NIR Runtime |
 | `test_runtime_executor_basic` | 1 |  |
 | `test_semantic_analyzer_basic` | 2 |  |
-| `test_simd_codegen_integration` | 15 | test_simd_codegen_integration.py - Test SIMD codegen integration |
 | `test_stack_frame_basic` | 2 |  |
 | `test_stdlib_basic` | 1 |  |
 | `test_string_llvm_gen` | 3 | Test to verify that functions with string return types generate correct LLVM IR. |

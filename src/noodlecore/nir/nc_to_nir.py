@@ -4077,7 +4077,10 @@ class NCToNIRConverter:
         if _expr_name == 'module':
             self._noo1468_module_directive_pending = True
             return None
-        if _expr_name in ('use', 'export'):
+        # `pub fn f()`: de parser levert de zichtbaarheids-keyword `pub` als
+        # kale ExpressieStatement vóór de fn-def. Was stil null-register;
+        # hier expliciet overslaan (directive-restant, net als use/export).
+        if _expr_name in ('use', 'export', 'pub'):
             return None
         if _expr_name and getattr(self, '_noo1468_module_directive_pending', False):
             self._noo1468_module_directive_pending = False
