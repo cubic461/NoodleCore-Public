@@ -767,7 +767,7 @@ def _converteer_naar_python(waarde: Any, doel_type: Optional[type] = None) -> An
     if isinstance(waarde, (c_int, c_uint, c_long, c_ulong, c_int64, c_uint64,
                            c_int32, c_uint32, c_int16, c_uint16, c_int8, c_uint8,
                            c_size_t, c_ssize_t)):
-        return valorde.value if hasattr(waarde, 'value') else int(waarde)
+        return waarde.value if hasattr(waarde, 'value') else int(waarde)
     
     if isinstance(waarde, (c_float, c_double)):
         return waarde.value if hasattr(waarde, 'value') else float(waarde)
@@ -776,7 +776,11 @@ def _converteer_naar_python(waarde: Any, doel_type: Optional[type] = None) -> An
         return bool(waarde.value) if hasattr(waarde, 'value') else bool(waarde)
     
     if isinstance(waarde, c_char):
-        return chr(waarde.value) if waarde.value else None
+        raw = waarde.value
+        # Null-contract: geen waarde of NUL-byte (b'\x00' is truthy!) -> None (NOO-1557)
+        if not raw or raw == b'\x00':
+            return None
+        return raw.decode('ascii', errors='replace')
     
     if isinstance(waarde, c_wchar):
         return waarde.value

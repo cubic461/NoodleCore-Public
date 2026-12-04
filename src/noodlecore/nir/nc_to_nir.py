@@ -764,6 +764,11 @@ class NCToNIRConverter:
         # conservatief identiek aan oud gedrag bij twijfel.
         self._prescan_interproc_raw_params(program_ast)
         
+        # NOO-1468: prescan van alle legitiem-referentieerbare namen vóór de
+        # body-conversie, zodat de strict-undeclared-check geen false positives
+        # geeft op consts/enums/functies/globals (zie _prescan_known_names).
+        self._prescan_known_names(program_ast)
+        
         # Check if there are any function definitions
         has_functions = any(
             getattr(stmt, 'node_type', None) in ('FUNCTION_DEFINITION', 'function_definition')
@@ -2268,6 +2273,18 @@ class NCToNIRConverter:
             if next_name is None or next_name == var_name:
                 break
             var_name = next_name
+        # NOO-1468: schrijven naar een ongedeclareerde target was eveneens
+        # stil (store naar niet-bestaand alloca -> nc_to_c 'undeclared memref'
+        # of null-reg). Harde fout, tenzij in legacy-mode.
+        if getattr(self, '_undeclared_ident_mode', 'strict') != 'legacy':
+            _known = getattr(self, '_known_value_names', None) or set()
+            _arity = getattr(self, '_fn_arity_info', None) or {}
+            if (var_name not in self.ctx.variables
+                    and var_name not in getattr(self, '_global_var_names', set())
+                    and var_name not in _known
+                    and var_name not in _arity):
+                raise self._undeclared_identifier_error(
+                    node.target, getattr(node, 'location', None), kind='assign')
         value = self._convert_expression(node.value)
         var_type = self.ctx.variables.get(var_name, PrimitiveTypeNode(PrimitiveType.I64))
         
@@ -4049,6 +4066,23 @@ class NCToNIRConverter:
         """Convert ExpressionStatementNode — including raise statements"""
         expr = getattr(node, 'expression', None)
         
+        # NOO-1468: kale directive-keywords (module/use/export) levert de
+        # parser als ExpressieStatement met een kale IdentifierNode (de
+        # parser-directive is al verwerkt; dit is het restant). Legacy
+        # slikte ze stil door als null-register — skip ze expliciet.
+        # 'module <naam>;' levert TWEE statements (keyword + naam): de naam
+        # direct na het module-keyword is ook directive-restant.
+        _expr_cls = type(expr).__name__
+        _expr_name = getattr(expr, 'name', '') if _expr_cls == 'IdentifierNode' else ''
+        if _expr_name == 'module':
+            self._noo1468_module_directive_pending = True
+            return None
+        if _expr_name in ('use', 'export'):
+            return None
+        if _expr_name and getattr(self, '_noo1468_module_directive_pending', False):
+            self._noo1468_module_directive_pending = False
+            return None
+        
         # Check for raise statement patterns
         try:
             from noodle_lang.parser_new import IdentifierNode, FunctionCallNode, StringLiteralNode
@@ -4179,6 +4213,89 @@ class NCToNIRConverter:
         """Convert BooleanLiteralNode to Literal"""
         return Literal(value=node.value)
     
+    def _prescan_known_names(self, program_ast: Any) -> None:
+        """NOO-1468: verzamel vóór body-conversie alle legitiem-referentieerbare
+        namen (params, locals zijn runtime-known via ctx.variables; hier de
+        compile-time werelden): top-level let/const-namen, global var-namen,
+        enum-varianten (ook bare), functienamen (plain + mangled), externs,
+        struct-/trait-namen. De strict-undeclared-check in
+        _convert_identifier/_convert_assignment mag op géén van deze namen
+        vuren — anders zou legitieme (legacy-)code breken.
+        """
+        known = getattr(self, '_known_value_names', None)
+        if known is None:
+            known = set()
+            self._known_value_names = known
+        for stmt in getattr(program_ast, 'statements', []) or []:
+            st = getattr(stmt, 'node_type', None) or type(stmt).__name__
+            # Top-level let (const en mutable): alle namen, ook untyped —
+            # untyped top-level lets vallen in nc_to_c door naar
+            # global_constants/global_variables, niet naar ctx.variables.
+            if st in ('LET_STATEMENT', 'LetStatementNode'):
+                nm = getattr(stmt, 'name', None)
+                if nm and isinstance(nm, str):
+                    known.add(nm)
+            # Enum-varianten als bare constanten (SELFHOST-053-pariteit met
+            # de global_constants-vulling in convert()).
+            elif st in ('ENUM_STATEMENT', 'EnumStatementNode', 'EnumDefinitionNode'):
+                variants = getattr(stmt, 'variants', None) or []
+                for v in variants:
+                    vn = getattr(v, 'name', None)
+                    if vn and isinstance(vn, str):
+                        known.add(vn)
+            # Functies: plain + mangled (impl/trait-mangling zoals
+            # _convert_function_def die bouwt).
+            elif st in ('FUNCTION_DEFINITION', 'FunctionDefinitionNode'):
+                nm = getattr(stmt, 'name', None)
+                if nm:
+                    known.add(nm)
+                impl_t = getattr(stmt, 'impl_target', None)
+                trait_t = getattr(stmt, 'trait_name', None)
+                if impl_t and trait_t:
+                    known.add(f"{impl_t}__{trait_t}__{nm}")
+                elif impl_t:
+                    known.add(f"{impl_t}_{nm}")
+            elif st in ('IMPL_BLOCK', 'ImplBlockNode'):
+                tgt = getattr(stmt, 'target', None) or getattr(stmt, 'target_name', None)
+                for m in getattr(stmt, 'methods', []) or []:
+                    mn = getattr(m, 'name', None)
+                    if mn and tgt:
+                        known.add(f"{tgt}_{mn}")
+                    elif mn:
+                        known.add(mn)
+            elif st in ('STRUCT_STATEMENT', 'StructDefinitionNode', 'StructNode'):
+                nm = getattr(stmt, 'name', None)
+                if nm:
+                    known.add(nm)
+        # Enum-varianten uit het registry (ook de ingebouwde enums, bv.
+        # NodeType/GCColor): FieldAccess resolvet via enum_registry, bare
+        # variant-namen vallen door naar _convert_identifier.
+        for _variants in getattr(self, 'enum_registry', {}).values():
+            for vn in _variants:
+                known.add(vn)
+        # Struct-namen uit het (gedeelde) registry — cast/alloc-args.
+        try:
+            known.update(getattr(self.struct_registry, 'structs', {}).keys())
+        except Exception:
+            pass
+
+    def _undeclared_identifier_error(self, name: str, location: Any,
+                                     kind: str = 'read') -> SyntaxError:
+        """NOO-1468: bouw de harde compile-error voor een ongedeclareerde
+        identifier. kind is 'read' (expressie) of 'assign' (schrijf-target)."""
+        loc = getattr(location, 'line', 0) or 0
+        col = getattr(location, 'column', 0) or 0
+        fname = getattr(location, 'file', '') or ''
+        where = f"{fname}:{loc}" + (f":{col}" if col else "") if fname else f"line {loc}"
+        act = 'read' if kind == 'read' else 'assignment target'
+        return SyntaxError(
+            f"NOO-1468: undeclared identifier '{name}' ({act}) at {where}: "
+            f"variabele '{name}' is niet gedeclareerd (geen param, let, "
+            f"global of const). Eerder werd dit stil gecompileerd als "
+            f"'{name} = 0' (null-register) — declareer de variabele of "
+            f"corrigeer de typfout."
+        )
+
     def _convert_identifier(self, node: Any) -> Any:
         """Convert IdentifierNode to Register or special value
         
@@ -4198,6 +4315,14 @@ class NCToNIRConverter:
         # Handle 'null' as null pointer (0)
         if name == 'null':
             return Literal(value=0)
+        # 'nil' is eveneens een letterlijke nulla (geen variabele-referentie)
+        if name == 'nil':
+            return Literal(value=0)
+        # NOO-1468: 'self' zonder type in niet-impl context kan hier niet
+        # declaratief resolven — behandel als bekende naam, laat de bestaande
+        # downstream-resolutie zijn werk doen (zelfde gedrag als vóór de check).
+        if name == 'self':
+            pass
         
         # Resolve original name to unique NIR name
         resolved_name = self.ctx.original_to_unique.get(name, name)
@@ -4243,6 +4368,21 @@ class NCToNIRConverter:
         for extern in getattr(self.ctx, 'extern_functions', []):
             if extern.get('name') == name:
                 return GlobalSymbol(name=name)
+        
+        # NOO-1468: harde compile-error i.p.v. stil null-register. Voorheen
+        # viel een onbekende naam hier door naar Register(name) en emitteerde
+        # nc_to_c 'int64_t x = 0; // undeclared reg' — een typfout werd zo een
+        # stille 0-read. Phantom-temps (t_NNN) en codegen-interne namen komen
+        # hier niet langs: die worden door de codegen zelf gemaakt, niet via
+        # IdentifierNode's uit de parser. User-code met een niet-bestende naam
+        # moet hard falen met bestandsnaam+regel. Legacy-escapeluik: zet
+        # converter._undeclared_ident_mode = 'legacy' voor oud gedrag.
+        if getattr(self, '_undeclared_ident_mode', 'strict') != 'legacy':
+            _known = getattr(self, '_known_value_names', None) or set()
+            _arity = getattr(self, '_fn_arity_info', None) or {}
+            if name not in _known and name not in _arity:
+                raise self._undeclared_identifier_error(
+                    name, getattr(node, 'location', None), kind='read')
         
         return Register(name=name)
     
@@ -5778,8 +5918,24 @@ class NCToNIRConverter:
                 func_name = raw_name if raw_name and isinstance(raw_name, str) and len(raw_name) < 256 else "__nc_unknown_callable"
             args = []
         
+        # NOO-1468: sizeof(T) neemt een TYPE, geen value. De parser levert T
+        # als kale IdentifierNode; nc_to_c's SIZEOF INTERCEPT resolvet de
+        # Register-naam tegen struct-sizes/primitives. Een
+        # strict-undeclared-check op deze naam is een false positive (bewezen:
+        # 20x sizeof(int64), sizeof(SqlColumn) in de stdlib-mass-compile).
+        # Type-strictheid van sizeof-namen is een aparte toekomst-verbetering;
+        # hier alleen de value-lees-check omzeilen voor dit ene patroon.
+        _sizeof_type_args = []
+        if func_name == 'sizeof' and node.arguments:
+            _a0 = node.arguments[0]
+            if type(_a0).__name__ == 'IdentifierNode':
+                _sizeof_type_args.append(Register(name=str(getattr(_a0, 'name', '') or '')))
+        
         # Convert additional arguments - flatten any nested expressions
-        for arg in node.arguments:
+        for _arg_idx, arg in enumerate(node.arguments):
+            if _arg_idx < len(_sizeof_type_args):
+                args.append(_sizeof_type_args[_arg_idx])
+                continue
             converted = self._convert_expression(arg)
             
             # If the argument is an instruction, emit it first

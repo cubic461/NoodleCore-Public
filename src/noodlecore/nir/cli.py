@@ -422,7 +422,9 @@ def cmd_nc_compile(args) -> int:
         source = _resolve_includes(source, file_path)
         
         # Parse .nc to AST
-        nc_ast = parse_nc(source)
+        # NOO-1468: filename meegeven zodat semantic errors (bv. undeclared
+        # identifier) de echte bestandsnaam tonen i.p.v. '<source>'.
+        nc_ast = parse_nc(source, str(file_path))
         
         if args.verbose:
             print(f"[INFO] Converting to NIR...")
@@ -902,7 +904,9 @@ def cmd_native_build(args) -> int:
             print(f"[INFO] Parsing {file_path}...")
         
         # Parse .nc to AST
-        nc_ast = parse_nc(source)
+        # NOO-1468: filename meegeven zodat semantic errors (bv. undeclared
+        # identifier) de echte bestandsnaam tonen i.p.v. '<source>'.
+        nc_ast = parse_nc(source, str(file_path))
         
         if args.verbose:
             print(f"[INFO] Converting to NIR...")

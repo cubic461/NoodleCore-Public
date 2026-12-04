@@ -5280,6 +5280,27 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                                 continue  # laat declaratie over aan _gen_call
                     declared_names.add(_dn)
 
+        # NOO-1468: sizeof(T)-type-argumenten zijn GEEN value-registers —
+        # NIR legt de typenaam als Register(arguments[0]) vast en de
+        # SIZEOF INTERCEPT (_gen_call) resolved hem tegen struct-sizes/
+        # primitives. Niet vooraf declareren als null-register (bewezen
+        # ruis: 'int64_t int64 = 0; // undeclared reg(list)' in stdlib).
+        _sizeof_type_args = set()
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, CallInst):
+                    _fn = ''
+                    if hasattr(inst, 'function'):
+                        _fo = inst.function
+                        if isinstance(_fo, str):
+                            _fn = _fo
+                        elif isinstance(_fo, (GlobalSymbol, Register)):
+                            _fn = str(getattr(_fo, 'name', '') or '')
+                    if _fn == 'sizeof' and inst.arguments:
+                        _a0 = inst.arguments[0]
+                        _a0n = getattr(_a0, 'name', None)
+                        if _a0n:
+                            _sizeof_type_args.add(c_safe_name(_a0n))
         # Find undeclared registers used in instructions (StoreInst targets, StoreInst values, etc.)
         # Scan ALL instructions for Register references not in declared_names
         for block in func.blocks:
@@ -5296,6 +5317,10 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     if isinstance(val, Register):
                         rname = c_safe_name(val.name)
                         if rname not in declared_names:
+                            # NOO-1468: sizeof(T)-type-arg → geen value-register
+                            if rname in _sizeof_type_args:
+                                declared_names.add(rname)
+                                continue
                             # SELFHOST-044: skip if this is a global const (_g_ prefix)
                             gsafe = f'_g_{rname}'
                             if rname in self.global_var_names or gsafe in self.global_var_names:
@@ -5349,6 +5374,14 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                                     # SELFHOST-044: skip if this is a global const (_g_ prefix)
                                     gsafe = f'_g_{rname}'
                                     if rname in self.global_var_names or gsafe in self.global_var_names:
+                                        declared_names.add(rname)
+                                        continue
+                                    # NOO-1468: sizeof(T)-type-arg → geen value-register
+                                    # (zelfde guard als de Register-tak hierboven; de
+                                    # list-tak van CallInst.arguments ontbrak — bewezen
+                                    # ruis: 'int64_t SqlColumn = 0; // undeclared reg(list)'
+                                    # bij 3 * sizeof(SqlColumn))
+                                    if rname in _sizeof_type_args:
                                         declared_names.add(rname)
                                         continue
                                     dtype = 'int64_t*' if self._is_ptr(rname) else 'int64_t'

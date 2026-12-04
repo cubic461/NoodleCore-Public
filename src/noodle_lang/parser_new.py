@@ -158,6 +158,15 @@ class LetStatementNode(ASTNode):
         self.initializer = initializer
         self.mutable = mutable
 
+    @property
+    def value(self):
+        """Backward-compat alias for initializer."""
+        return self.initializer
+
+    @value.setter
+    def value(self, val):
+        self.initializer = val
+
 
 @dataclass
 class ParameterNode:
@@ -1115,7 +1124,6 @@ class NoodleParserNew:
             TokenType.MULTIPLY, TokenType.AMPERSAND, TokenType.PIPE,
             TokenType.TILDE, TokenType.DOLLAR, TokenType.CARET,
             TokenType.LPAREN, TokenType.RPAREN, TokenType.SEMICOLON,
-            TokenType.NUMBER,
         }
         token = self._peek()
         if token is not None and (token.type == TokenType.IDENTIFIER or token.type in keyword_types):
