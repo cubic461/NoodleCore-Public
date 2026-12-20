@@ -1811,7 +1811,7 @@ def cmd_native_build(args) -> int:
                 # NoodleDB v2 object files
                 # internal-ref: pad relatief t.o.v. repo-root (werkt op iMac
                 # <repo-root> én Dell /media/.../Noodle — eerst was
-                # /Users/user hardgecodeerd, Dell vond de headers niet).
+                # een absoluut thuis-pad hardgecodeerd, andere hosts vonden de headers niet).
                 _repo_root = Path(__file__).resolve().parents[4]
                 ndb_dir = _repo_root / 'noodle-core' / 'src' / 'noodledb_v2'
                 if not ndb_dir.exists():
@@ -1883,7 +1883,7 @@ def cmd_native_build(args) -> int:
             # vervangen door echte Winsock-implementaties in nc_runtime_min.c
             # → ws2_32 is nu verplicht voor elke link tegen die runtime op
             # Windows. Geldt voor cross-compile (mingw-triple op POSIX-host)
-            # én native Windows-builds (NC_CC=gcc op flowmike, waar de
+            # én native Windows-builds (NC_CC=gcc op een Windows-host, waar de
             # compiler-basename geen 'mingw' bevat — daarom ook de
             # sys.platform-check).
             if _cc_targets_win or sys.platform.startswith("win"):
