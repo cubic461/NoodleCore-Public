@@ -15,7 +15,7 @@
 // Backends: kan als TensorBackend extension fungeren.
 //
 // Gebaseerd op: github.com/RyanCodrai/turbovec
-// POC resultaten (workstation Pro, AVX-512): 4-bit = 8× compressie, 83% recall, 6× sneller
+// POC resultaten (iMac Pro, AVX-512): 4-bit = 8× compressie, 83% recall, 6× sneller
 // ============================================================
 
 import math_ext
@@ -163,7 +163,7 @@ class TurboQuantIndex {
     // Vector rotatie toepassen
     // ========================================================
 
-    fn rotate(self, vec: List[float]): List[float]] {
+    fn rotate(self, vec: List[float]): List[float] {
         let result: List[float] = []
         for i = 0; i < self.dim; i = i + 1 {
             let sum: float = 0.0

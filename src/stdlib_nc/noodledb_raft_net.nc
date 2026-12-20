@@ -1,4 +1,4 @@
-// noodledb_raft_net.nc - intern: Raft consensus OVER TCP (wire-stack)
+// noodledb_raft_net.nc - internal-ref: Raft consensus OVER TCP (wire-stack)
 // Wire-zuster van noodledb_raft.nc (in-process simulator, onaangetast):
 // zelfde message-semantiek (RequestVote/VoteReply/AppendEntries/AppendAck),
 // maar frames over de bestaande ndb_tcp_*_impl transportlaag uit
@@ -13,7 +13,7 @@
 //         4=AppendAck(a1=ok)
 //   dst zit NIET in het frame: de socket bepaalt de ontvanger; src staat erin.
 //
-// FASE A SCOPE (intern ontwerpcomment):
+// FASE A SCOPE (internal-ref ontwerpcomment):
 //   - leader election met deterministische deadlines (150-300ms spread)
 //   - log replication: append-only, quorum-commit (majority), commit-propagatie
 //     via a1 in AppendEntries; follower dedupeert op monotone cmd_id
@@ -164,16 +164,16 @@ pub fn ndb_raftnet_shutdown() -> int64 {
         g_rfn_listen_fd = 0 - 1
     }
     if g_rfn_ports != null_ptr() {
-        noodle_free(g_rfn_ports as int64)
-        noodle_free(g_rfn_role as int64)
-        noodle_free(g_rfn_term as int64)
-        noodle_free(g_rfn_voted as int64)
-        noodle_free(g_rfn_loglen as int64)
-        noodle_free(g_rfn_commit as int64)
-        noodle_free(g_rfn_deadline as int64)
-        noodle_free(g_rfn_logterms as int64)
-        noodle_free(g_rfn_logcmds as int64)
-        noodle_free(g_rfn_heard as int64)
+        noodle_free(g_rfn_ports)
+        noodle_free(g_rfn_role)
+        noodle_free(g_rfn_term)
+        noodle_free(g_rfn_voted)
+        noodle_free(g_rfn_loglen)
+        noodle_free(g_rfn_commit)
+        noodle_free(g_rfn_deadline)
+        noodle_free(g_rfn_logterms)
+        noodle_free(g_rfn_logcmds)
+        noodle_free(g_rfn_heard)
         g_rfn_ports = null_ptr()
         g_rfn_role = null_ptr()
         g_rfn_term = null_ptr()
@@ -243,8 +243,8 @@ fn rfn_call(peer: int64, mtype: int64, term: int64, a1: int64, a2: int64) -> int
     let rx: *int64 = noodle_alloc(6 * 8) as *int64
     let fd: int64 = ndb_tcp_connect_impl("127.0.0.1", ndb_arr_get(g_rfn_ports, peer))
     if g_rfn_isolated == 1 {
-        noodle_free(buf as int64)
-        noodle_free(rx as int64)
+        noodle_free(buf)
+        noodle_free(rx)
         return 0
     }
     if fd >= 0 {
@@ -271,8 +271,8 @@ fn rfn_call(peer: int64, mtype: int64, term: int64, a1: int64, a2: int64) -> int
     } else {
         got = 0
     }
-    noodle_free(buf as int64)
-    noodle_free(rx as int64)
+    noodle_free(buf)
+    noodle_free(rx)
     return got
 }
 

@@ -25,9 +25,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/cubic461/NoodleCore-Public"
-Documentation = "https://github.com/cubic461/NoodleCore-Public/tree/main/docs"
-Repository = "https://github.com/cubic461/NoodleCore-Public"
+Homepage = "https://github.com/cubic461/NoodleCore"
+Documentation = "https://github.com/cubic461/NoodleCore/tree/main/docs"
+Repository = "https://github.com/cubic461/NoodleCore"
 
 [project.scripts]
 noodle = "noodlecore.public_runner:main"
@@ -36,7 +36,7 @@ noodlec = "noodle_lang.compiler:main"
 [tool.setuptools]
 package-dir = {"" = "src"}
 
-# the wheel must ship the non-Python compiler assets, otherwise a
+# internal-ref: the wheel must ship the non-Python compiler assets, otherwise a
 # non-editable install cannot compile anything: nc_to_c.py inlines
 # nc_runtime_builtins.h from its own directory, cli.py resolves
 # include "x.nc" against ../stdlib_nc, and build_binary compiles

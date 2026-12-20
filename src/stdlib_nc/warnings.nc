@@ -4,10 +4,11 @@
 // warnings.nc - Warning system module for Noodle stdlib
 // Provides warning generation, filtering, and management
 
-module stdlib.warnings;
+module warnings;
 
+extern fn fmt(template: string, ...): string
 /// Warning categories
-public enum Category {
+pub enum Category {
     Deprecation,
     Syntax,
     Type,
@@ -56,12 +57,12 @@ pub enum FilterAction {
 }
 
 /// Global state
-static mut warnings: []Warning = [];
-static mut filters: []FilterRule = [];
+static mut warnings: list<Warning> = [];
+static mut filters: list<FilterRule> = [];
 static mut warning_count: map<string, i32> = {};
 static mut total_count: i32 = 0;
 static mut error_count: i32 = 0;
-static mut treat_as_error: []string = [];
+static mut treat_as_error: list<string> = [];
 static mut silence_all: bool = false;
 
 /// Configuration
@@ -118,7 +119,13 @@ pub fn warn(
     }
     
     // Check if should be error
-    let is_error = action == FilterAction::Error || array::contains(treat_as_error, id);
+    let in_error_list = false;
+    for te in treat_as_error {
+        if te == id {
+            in_error_list = true;
+        }
+    }
+    let is_error = action == FilterAction::Error || in_error_list;
     
     // Create warning
     let w = Warning {
@@ -151,7 +158,7 @@ pub fn warn(
     
     // Fail if configured
     if is_error && config.fail_on_error {
-        sys::exit(1);
+        __builtin_exit(1);
     }
 }
 
@@ -174,109 +181,76 @@ fn glob_match(pattern: string, text: string) -> bool {
     if pattern == text {
         return true;
     }
-    if string::ends_with(pattern, "*") {
+    if pattern.ends_with("*") {
         let prefix = nc___slice(pattern, 0, pattern.len() - 1);
         return nc___starts_with(text, prefix);
     }
     if nc___starts_with(pattern, "*") {
         let suffix = nc___slice(pattern, 1, -1);
-        return string::ends_with(text, suffix);
+        return text.ends_with(suffix);
     }
     return false;
 }
 
 /// Get severity based on category
 fn get_severity(category: Category) -> Severity {
-    match category {
-        Category::Security => return Severity::Critical,
-        Category::Deprecation => return Severity::Medium,
-        Category::Runtime => return Severity::High,
-        Category::Performance => return Severity::Low,
-        Category::Compatibility => return Severity::Medium,
-        _ => return Severity::Medium
+    if category == Category::Security {
+        return Severity::Critical;
     }
+    if category == Category::Runtime {
+        return Severity::High;
+    }
+    if category == Category::Performance {
+        return Severity::Low;
+    }
+    return Severity::Medium;
 }
 
 /// Get warning code prefix
 fn get_code(category: Category) -> string {
-    match category {
-        Category::Deprecation => return "WDEP",
-        Category::Syntax => return "WSYN",
-        Category::Type => return "WTYP",
-        Category::Runtime => return "WRTN",
-        Category::Performance => return "WPER",
-        Category::Security => return "WSEC",
-        Category::Compatibility => return "WCOM",
-        Category::Style => return "WSTY",
-        Category::User => return "WUSR",
-        _ => return "W???"
+    if category == Category::Deprecation {
+        return "WDEP";
     }
+    if category == Category::Syntax {
+        return "WSYN";
+    }
+    if category == Category::Type {
+        return "WTYP";
+    }
+    if category == Category::Runtime {
+        return "WRTN";
+    }
+    if category == Category::Performance {
+        return "WPER";
+    }
+    if category == Category::Security {
+        return "WSEC";
+    }
+    if category == Category::Compatibility {
+        return "WCOM";
+    }
+    if category == Category::Style {
+        return "WSTY";
+    }
+    if category == Category::User {
+        return "WUSR";
+    }
+    return "W???";
 }
 
 /// Get suggestion for warning ID
 fn get_suggestion(id: string) -> string {
-    // Common suggestions based on ID
-    match id {
-        "deprecated-function" => return "Use the newer alternative function.",
-        "unused-variable" => return "Remove unused variable or prefix with _ if intentional.",
-        "shadowed-variable" => return "Rename variable to avoid shadowing outer scope.",
-        "implicit-conversion" => return "Add explicit cast for clarity.",
-        "division-by-zero" => return "Add check for zero divisor.",
-        "null-dereference" => return "Add null check before dereferencing.",
-        "buffer-overflow" => return "Use bounds-checked array access.",
-        "uninitialized-variable" => return "Initialize variable before use.",
-        "memory-leak" => return "Free allocated memory.",
-        "infinite-loop" => return "Add loop termination condition.",
-        _ => return ""
-    }
-}
-
-/// Output warning to console
-fn output_warning(w: Warning, is_error: bool) -> void {
-    let mut parts: []string = [];
-    
-    // Location
-    if w.file != "" {
-        parts.push(w.file);
-        if w.line > 0 {
-            parts.push(":" + string::from_i32(w.line));
-            if w.column > 0 {
-                parts.push(":" + string::from_i32(w.column));
-            }
-        }
-        parts.push(": ");
-    }
-    
-    // Type
-    if is_error {
-        parts.push("error");
-    } else {
-        parts.push("warning");
-    }
-    
-    // Code
-    parts.push("[" + w.code + "-" + w.id + "]");
-    
-    // Message
-    parts.push(w.message);
-    
-    // Suggestion
-    if config.show_suggestions && w.suggestion != "" {
-        parts.push("\n  Suggestion: " + w.suggestion);
-    }
-    
-    let output = string::join(parts, "");
-    
-    if config.colorize {
-        let color = if is_error {
-            "\x1b[31m"  // Red
-        } else {
-            "\x1b[33m"  // Yellow
-        };
-        io::println(color + output + "\x1b[0m");
-    } else {
-        io::println(output);
-    }
+    if id == "deprecated-function" { return "Use the newer alternative function."; }
+    if id == "unused-variable" { return "Remove unused variable or prefix with _ if intentional."; }
+    if id == "shadowed-variable" { return "Rename variable to avoid shadowing outer scope."; }
+    if id == "implicit-conversion" { return "Add explicit cast for clarity."; }
+    if id == "division-by-zero" { return "Add check for zero divisor."; }
+    if id == "null-dereference" { return "Add null check before dereferencing."; }
+    if id == "buffer-overflow" { return "Use bounds-checked array access."; }
+    if id == "uninitialized-variable" { return "Initialize variable before use."; }
+    if id == "memory-leak" { return "Free allocated memory."; }
+    if id == "infinite-loop" { return "Add loop termination check."; }
+    return "";
 }
 
 /// Convenience functions for common warning types
@@ -337,9 +311,13 @@ pub fn treat_as_error_add(id: string) -> void {
 
 /// Don't treat warning as error
 pub fn treat_as_error_remove(id: string) -> void {
-    treat_as_error = array::filter(treat_as_error, fn(x: string) -> bool {
-        return x != id;
-    });
+    let kept: list<string> = [];
+    for x in treat_as_error {
+        if x != id {
+            kept.push(x);
+        }
+    }
+    treat_as_error = kept;
 }
 
 /// Silence all warnings
@@ -348,7 +326,7 @@ pub fn silence(enabled: bool = true) -> void {
 }
 
 /// Get all warnings
-pub fn get_warnings() -> []Warning {
+pub fn get_warnings() -> list<Warning> {
     return warnings;
 }
 
@@ -388,11 +366,11 @@ pub fn clear() -> void {
 /// Print summary
 pub fn summary() -> void {
     if total_count == 0 {
-        io::println("No warnings.");
+        println("No warnings.");
         return;
     }
     
-    io::println(__format(
+    println(fmt(
         "Total warnings: {}, errors: {}",
         total_count,
         error_count
@@ -405,27 +383,31 @@ pub fn summary() -> void {
         grouped[w.id] = count + 1;
     }
     
-    io::println("By type:");
-    for (id, count) in grouped {
-        io::println(__format("  {}: {}", id, count));
+    println("By type:");
+    for id in grouped.keys() {
+        let count = grouped[id] ?? 0;
+        println(fmt("  {}: {}", id, count));
     }
 }
 
 /// Export warnings to file
 pub fn export(path: string, format: string = "text") -> bool {
-    let content = match format {
-        "json" => export_json(),
-        "csv" => export_csv(),
-        _ => export_text()
-    };
+    let content = "";
+    if format == "json" {
+        content = export_json();
+    } else if format == "csv" {
+        content = export_csv();
+    } else {
+        content = export_text();
+    }
     
-    return fs::write_text(path, content);
+    return __builtin_file_write_all(path, content);
 }
 
 fn export_text() -> string {
-    let mut lines: []string = [];
+    let mut lines: list<string> = [];
     for w in warnings {
-        lines.push(__format(
+        lines.push(fmt(
             "{}:{}: {} [{}] {}",
             w.file,
             w.line,
@@ -434,14 +416,18 @@ fn export_text() -> string {
             w.message
         ));
     }
-    return string::join(lines, "\n");
+    return lines.join("\n");
 }
 
 fn export_json() -> string {
-    let mut lines: []string = ["["];
-    for (i, w) in warnings.iter().enumerate() {
-        let comma = if i < warnings.len() - 1 { "," } else { "" };
-        lines.push(__format(
+    let lines: list<string> = ["["];
+    for i in range(0, warnings.len()) {
+        let w = warnings[i];
+        let comma = "";
+        if i < warnings.len() - 1 {
+            comma = ",";
+        }
+        lines.push(fmt(
             "  {{\"id\": \"{}\", \"file\": \"{}\", \"line\": {}, \"message\": \"{}\"}}{}",
             w.id,
             w.file,
@@ -451,13 +437,13 @@ fn export_json() -> string {
         ));
     }
     lines.push("]");
-    return string::join(lines, "\n");
+    return lines.join("\n");
 }
 
 fn export_csv() -> string {
-    let mut lines: []string = ["id,category,file,line,column,message"];
+    let lines: list<string> = ["id,category,file,line,column,message"];
     for w in warnings {
-        lines.push(__format(
+        lines.push(fmt(
             "{},{},{},{},{},{}",
             w.id,
             w.category,
@@ -467,14 +453,19 @@ fn export_csv() -> string {
             w.message
         ));
     }
-    return string::join(lines, "\n");
+    return lines.join("\n");
+}
+
+pub struct SuppressGuard {
+    saved_filters: list<FilterRule>;
+    saved_ids: list<string>;
 }
 
 /// Context manager for temporarily suppressing warnings
-pub fn suppress_scope(ids: []string) -> SuppressGuard {
+pub fn suppress_scope(ids: list<string>) -> SuppressGuard {
     // Save current filters
     let guard = SuppressGuard {
-        saved_filters: filters.clone(),
+        saved_filters: [],
         saved_ids: ids
     };
     
@@ -484,11 +475,6 @@ pub fn suppress_scope(ids: []string) -> SuppressGuard {
     }
     
     return guard;
-}
-
-pub struct SuppressGuard {
-    saved_filters: []FilterRule;
-    saved_ids: []string;
 }
 
 impl SuppressGuard {

@@ -1,5 +1,5 @@
 /*
- * ndb_columnar.c -- NDB Columnar Cache for Vectorized Scans
+ * ndb_columnar.c -- NDB Columnar Cache for Vectorized Scans (internal-ref)
  *
  * Problem: NDB stores rows as a linked list. Walking it per-row costs ~5ms
  * for 1M rows (cache misses on every .next pointer). A contiguous array
@@ -31,11 +31,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* intern: parallel hooks (ndb_parallel.c). Return -1 -> serieel pad. */
+/* internal-ref: parallel hooks (ndb_parallel.c). Return -1 -> serieel pad. */
 int64_t ndb_par_scan(const int64_t* values, const int64_t* row_ptrs,
                      int64_t n_rows, int64_t op, int64_t literal,
                      int64_t* out_ptrs, int64_t max_out);
-/* intern fase 2: GPU aggregate hook (ndb_gpu.c). Return -1 -> CPU-pad. */
+/* internal-ref fase 2: GPU aggregate hook (ndb_gpu.c). Return -1 -> CPU-pad. */
 int64_t ndb_gpu_aggregate_filtered(const int64_t* const* col_data, int64_t n_cols_avail,
                                     const int64_t* col_idxs, const int64_t* op_codes,
                                     const int64_t* is_real, int64_t n_aggs,
@@ -59,7 +59,7 @@ int64_t ndb_par_aggregate(const int64_t* const* col_data, int64_t n_cols_avail,
 
 #define ROW_DATA_OFFSET 8
 #define ROW_NEXT_OFFSET 24
-#define ROW_NULL_OFFSET 56  /* intern follow-up: SqlRow.null_mask (field 7) */
+#define ROW_NULL_OFFSET 56  /* internal-ref follow-up: SqlRow.null_mask (field 7) */
 
 #define COLCACHE_MAX_TABLES 64
 #define COLCACHE_MAX_COLS   32
@@ -88,7 +88,7 @@ typedef struct {
     int64_t* col_data[COLCACHE_MAX_COLS]; /* per-column contiguous arrays */
     int64_t* row_ptrs;         /* row pointers (for result collection) */
     int64_t  row_ptrs_cap;     /* capacity of row_ptrs */
-    int64_t* row_nulls;        /* intern follow-up: null_mask per rij */
+    int64_t* row_nulls;        /* internal-ref follow-up: null_mask per rij */
     int64_t  has_nulls;        /* 1 = ten minste één rij met mask != 0 */
 } ColCacheEntry;
 
@@ -152,7 +152,7 @@ int64_t ndb_colcache_build(int64_t first_row, int64_t num_cols, int64_t max_rows
         return e->num_rows;  /* cache hit — reuse */
     }
 
-    /* Free old data. intern: VRAM-mirror meenemen — hergebruik van het
+    /* Free old data. internal-ref: VRAM-mirror meenemen — hergebruik van het
      * malloc-adres bij rebuild zou anders een stale mirror laten matchen. */
     ndb_gpu_invalidate();
     for (int64_t c = 0; c < e->num_cols; c++) {
@@ -183,7 +183,7 @@ int64_t ndb_colcache_build(int64_t first_row, int64_t num_cols, int64_t max_rows
     }
     e->row_ptrs = (int64_t*)malloc(n * sizeof(int64_t));
     e->row_ptrs_cap = n;
-    e->row_nulls = (int64_t*)malloc(n * sizeof(int64_t));  /* intern follow-up */
+    e->row_nulls = (int64_t*)malloc(n * sizeof(int64_t));  /* internal-ref follow-up */
 
     /* Walk linked list once, fill all columns */
     cur = first_row;
@@ -194,7 +194,7 @@ int64_t ndb_colcache_build(int64_t first_row, int64_t num_cols, int64_t max_rows
             e->col_data[c][i] = data[c];
         }
         e->row_ptrs[i] = cur;
-        /* intern follow-up: NULL-bitmask overnemen; NULL-cel -> waarde 0
+        /* internal-ref follow-up: NULL-bitmask overnemen; NULL-cel -> waarde 0
          * in de cache (conservatief — aggregaten skippen via mask) */
         int64_t nm = *((int64_t*)(cur + ROW_NULL_OFFSET));
         e->row_nulls[i] = nm;
@@ -236,7 +236,7 @@ int64_t ndb_colcache_scan(int64_t col_idx, int64_t op, int64_t literal,
     ColCacheEntry* e = &g_colcache[0];
     if (e->num_rows == 0 || col_idx >= e->num_cols) return 0;
 
-    /* intern: parallel two-phase scan boven threshold (PRAGMA threads).
+    /* internal-ref: parallel two-phase scan boven threshold (PRAGMA threads).
      * Return -1 = niet actief/te klein -> seriële loop hieronder. */
     int64_t par = ndb_par_scan(e->col_data[col_idx], e->row_ptrs,
                                e->num_rows, op, literal, out_ptrs, max_out);
@@ -310,7 +310,7 @@ int64_t ndb_colcache_scan(int64_t col_idx, int64_t op, int64_t literal,
 }
 
 /*
- * intern ronde 4: Multi-predicate AND scan over the columnar cache.
+ * internal-ref ronde 4: Multi-predicate AND scan over the columnar cache.
  *
  * Evaluates ALL predicates per row in ONE pass over the contiguous cached
  * column arrays (short-circuit per row: first failing predicate stops
@@ -337,7 +337,7 @@ int64_t ndb_colcache_scan_multi(const int64_t* cols, const int64_t* ops,
     ColCacheEntry* e = &g_colcache[0];
     if (e->num_rows == 0 || n_preds < 1) return 0;
 
-    /* intern: parallel multi-pred scan. n_preds == 1 valt terug op
+    /* internal-ref: parallel multi-pred scan. n_preds == 1 valt terug op
      * ndb_par_scan binnen scan_run (tight loop) — hier niet dubbel. */
     int64_t par = ndb_par_scan_multi(
         (const int64_t* const*)e->col_data, e->num_cols,
@@ -402,7 +402,7 @@ int64_t ndb_colcache_scan_multi(const int64_t* cols, const int64_t* ops,
 
 
 /*
- * intern Fix F: OR-of-(EQ) scan over the columnar cache.
+ * internal-ref Fix F: OR-of-(EQ) scan over the columnar cache.
  * Spiegel van ndb_colcache_scan_multi (AND), maar OR-semantiek:
  * een rij matcht als MINSTENS EEN predicaat true geeft (3VL: false of
  * unknown -> geen match). NULL-cellen (row_nulls-mask) dragen nooit true
@@ -437,7 +437,7 @@ int64_t ndb_colcache_scan_or(const int64_t* cols, const int64_t* vals,
 }
 
 /*
- * intern b7: LIKE substring-scan over de columnar cache.
+ * internal-ref b7: LIKE substring-scan over de columnar cache.
  * Voor WHERE <textcol> [NOT] LIKE '<pat>' — eén pass over de contiguous
  * col_data array (char* per rij) i.p.v. per-row linked-list deref +
  * per-cell exec_eval_expr (met per-rij heap-dup + strlen van de pattern
@@ -490,7 +490,7 @@ int64_t ndb_like_scan(int64_t col_idx, int64_t col_is_text,
     int64_t n = e->num_rows;
     int64_t count = 0;
     for (int64_t i = 0; i < n; i++) {
-        /* intern: null-bit gezet voor deze cel -> geen match (SQL NULL) */
+        /* internal-ref: null-bit gezet voor deze cel -> geen match (SQL NULL) */
         if (nulls && (nulls[i] >> col_idx) & 1LL) continue;
         const char* s = (const char*)(intptr_t)values[i];
         int m = (s != NULL) && b7_like_match(s, ndb_c_strlen8(s), pat_ptr, pat_len);
@@ -582,7 +582,7 @@ int64_t ndb_colcache_aggregate(const int64_t* col_idxs, const int64_t* op_codes,
     ColCacheEntry* e = &g_colcache[0];
     if (e->num_rows == 0) return 0;
 
-    /* intern follow-up: NULL-tabellen -> geen GPU/parallel pad (die kennen
+    /* internal-ref follow-up: NULL-tabellen -> geen GPU/parallel pad (die kennen
      * geen masks). Serieel pad hieronder verwerkt row_nulls correct. */
     if (e->has_nulls) {
         int64_t n0 = e->num_rows;
@@ -632,7 +632,7 @@ int64_t ndb_colcache_aggregate(const int64_t* col_idxs, const int64_t* op_codes,
                         if (!found) { m = v[i]; found = 1; continue; }
                         u.i = v[i]; double dv = u.d;
                         u.i = m;     double dm = u.d;
-                        /* intern: PG total order — NaN is grootste */
+                        /* internal-ref: PG total order — NaN is grootste */
                         if (dv != dv) m = v[i];
                         else if (dm != dm) ;
                         else if (dv > dm) m = v[i];
@@ -655,7 +655,7 @@ int64_t ndb_colcache_aggregate(const int64_t* col_idxs, const int64_t* op_codes,
                         if (!found) { m = v[i]; found = 1; continue; }
                         u.i = v[i]; double dv = u.d;
                         u.i = m;     double dm = u.d;
-                        /* intern: PG total order — NaN verliest MIN nooit
+                        /* internal-ref: PG total order — NaN verliest MIN nooit
                          * (NaN > alles, dus alleen vervangen als m zelf NaN
                          * is kan niet; nieuwe NaN vervangt wél) */
                         if (dm != dm) ;
@@ -674,14 +674,14 @@ int64_t ndb_colcache_aggregate(const int64_t* col_idxs, const int64_t* op_codes,
         return n0;
     }
 
-    /* intern fase 2: GPU-pad via metal_bridge (PRAGMA gpu=1, default UIT).
+    /* internal-ref fase 2: GPU-pad via metal_bridge (PRAGMA gpu=1, default UIT).
      * -1 = niet actief/mogelijk -> par/serieel hieronder. */
     int64_t gpu = ndb_gpu_aggregate(
         (const int64_t* const*)e->col_data, e->num_cols,
         col_idxs, op_codes, is_real, n_aggs, e->num_rows, out, first);
     if (gpu >= 0) return gpu;
 
-    /* intern: parallel partial+merge boven threshold (PRAGMA threads).
+    /* internal-ref: parallel partial+merge boven threshold (PRAGMA threads).
      * -1 = serieel pad (default). */
     int64_t par = ndb_par_aggregate(
         (const int64_t* const*)e->col_data, e->num_cols,
@@ -720,7 +720,7 @@ int64_t ndb_colcache_aggregate(const int64_t* col_idxs, const int64_t* op_codes,
                 for (int64_t i = 1; i < n; i++) {
                     u.i = v[i]; double dv = u.d;
                     u.i = m;     double dm = u.d;
-                    /* intern: NaN = grootste (PG total order) */
+                    /* internal-ref: NaN = grootste (PG total order) */
                     if (dv != dv) m = v[i];
                     else if (dm != dm) ;
                     else if (dv > dm) m = v[i];
@@ -738,7 +738,7 @@ int64_t ndb_colcache_aggregate(const int64_t* col_idxs, const int64_t* op_codes,
                 for (int64_t i = 1; i < n; i++) {
                     u.i = v[i]; double dv = u.d;
                     u.i = m;     double dm = u.d;
-                    /* intern: MIN behoudt NaN nooit (NaN > alles) */
+                    /* internal-ref: MIN behoudt NaN nooit (NaN > alles) */
                     if (dm != dm) ;
                     else if (dv < dm) m = v[i];
                 }
@@ -755,7 +755,7 @@ int64_t ndb_colcache_aggregate(const int64_t* col_idxs, const int64_t* op_codes,
 /*
  * Get cached column value at (row, col).
  */
-/* intern fase 4b: predicaat-match op rij i (TK_OP 14..19). */
+/* internal-ref fase 4b: predicaat-match op rij i (TK_OP 14..19). */
 static int ndb_pred_match(ColCacheEntry* e, int64_t i,
                           int64_t ci, int64_t op, int64_t lit) {
     int64_t v = e->col_data[ci][i];
@@ -771,7 +771,7 @@ static int ndb_pred_match(ColCacheEntry* e, int64_t i,
 }
 
 /*
- * intern fase 4b: gefilterde aggregate (WHERE-pushdown) over cache[0].
+ * internal-ref fase 4b: gefilterde aggregate (WHERE-pushdown) over cache[0].
  * Predicaten: (fcol, fop TK_OP 14..19, fval int64) — INTEGER-only, afgedwongen
  * door exec_where_collect_preds aan de executor-zijde.
  * Semantiek identiek aan ndb_colcache_aggregate, maar dan over de rijen die
@@ -789,7 +789,7 @@ int64_t ndb_colcache_aggregate_filtered(const int64_t* col_idxs, const int64_t* 
     if (e->num_rows == 0) return 0;
     if (n_preds < 1 || n_preds > 8) return -1;
 
-    /* intern follow-up: NULL-tabellen -> GPU-pad overslaan (geen masks). */
+    /* internal-ref follow-up: NULL-tabellen -> GPU-pad overslaan (geen masks). */
     int64_t gpu = e->has_nulls ? -1 : ndb_gpu_aggregate_filtered(
         (const int64_t* const*)e->col_data, e->num_cols,
         col_idxs, op_codes, is_real, n_aggs,
@@ -837,7 +837,7 @@ int64_t ndb_colcache_aggregate_filtered(const int64_t* col_idxs, const int64_t* 
         int64_t col = col_idxs[a];
         if (col < 0 || col >= e->num_cols) continue;
         int64_t* v = e->col_data[col];
-        /* intern follow-up: mask-aware over deze agg-kolom */
+        /* internal-ref follow-up: mask-aware over deze agg-kolom */
         int64_t* nm = e->row_nulls;
         int64_t bit = e->row_nulls ? (1LL << col) : 0;
 
@@ -859,7 +859,7 @@ int64_t ndb_colcache_aggregate_filtered(const int64_t* col_idxs, const int64_t* 
                 for (int64_t p = 0; p < n_preds && ok; p++)
                     ok = ndb_pred_match(e, i, fcol[p], fop[p], fval[p]);
                 if (!ok) continue;
-                if (nm[i] & bit) continue;  /* intern: NULL skippen */
+                if (nm[i] & bit) continue;  /* internal-ref: NULL skippen */
                 if (is_real[a]) { u.i = v[i]; acc += u.d; }
                 else s += v[i];
             }
@@ -873,12 +873,12 @@ int64_t ndb_colcache_aggregate_filtered(const int64_t* col_idxs, const int64_t* 
                 for (int64_t p = 0; p < n_preds && ok; p++)
                     ok = ndb_pred_match(e, i, fcol[p], fop[p], fval[p]);
                 if (!ok) continue;
-                if (nm[i] & bit) continue;  /* intern: NULL skippen */
+                if (nm[i] & bit) continue;  /* internal-ref: NULL skippen */
                 if (!seen) { m = v[i]; seen = 1; continue; }
                 if (is_real[a]) {
                     union { double d; int64_t i; } uv, um;
                     uv.i = v[i]; um.i = m;
-                    /* intern: NaN = grootste (PG total order) */
+                    /* internal-ref: NaN = grootste (PG total order) */
                     if (uv.d != uv.d) m = v[i];
                     else if (um.d != um.d) ;
                     else if (uv.d > um.d) m = v[i];
@@ -896,12 +896,12 @@ int64_t ndb_colcache_aggregate_filtered(const int64_t* col_idxs, const int64_t* 
                 for (int64_t p = 0; p < n_preds && ok; p++)
                     ok = ndb_pred_match(e, i, fcol[p], fop[p], fval[p]);
                 if (!ok) continue;
-                if (nm[i] & bit) continue;  /* intern: NULL skippen */
+                if (nm[i] & bit) continue;  /* internal-ref: NULL skippen */
                 if (!seen) { m = v[i]; seen = 1; continue; }
                 if (is_real[a]) {
                     union { double d; int64_t i; } uv, um;
                     uv.i = v[i]; um.i = m;
-                    /* intern: MIN behoudt NaN nooit (NaN > alles) */
+                    /* internal-ref: MIN behoudt NaN nooit (NaN > alles) */
                     if (um.d != um.d) ;
                     else if (uv.d < um.d) m = v[i];
                 } else {
@@ -932,10 +932,10 @@ int64_t ndb_colcache_num_rows(void) {
  * Invalidate cache (call on INSERT/UPDATE/DELETE).
  */
 void ndb_colcache_invalidate(void) {
-    /* intern: VRAM-mirror eerst laten vallen (host buffers worden hieronder
+    /* internal-ref: VRAM-mirror eerst laten vallen (host buffers worden hieronder
      * gefreed; cache-identiteit = host_ptr dus mirror moet mee). */
     ndb_gpu_invalidate();
-    /* intern b: trigram-index is afgeleid van de colcache — mee laten
+    /* internal-ref b: trigram-index is afgeleid van de colcache — mee laten
      * vervallen (forward: definitie staat onderaan dit bestand). */
     extern void ndb1228b_trigram_drop(void);
     ndb1228b_trigram_drop();
@@ -951,7 +951,7 @@ void ndb_colcache_invalidate(void) {
 }
 
 /* ========================================================================
- * intern: COLUMNAR STORAGE ENGINE
+ * internal-ref: COLUMNAR STORAGE ENGINE
  *
  * Unlike the ColCache above (which is a transient optimization for row-store
  * tables), this is the actual columnar *storage* for tables created with
@@ -1364,9 +1364,9 @@ int64_t ndb_colstore_sync_table(int64_t table_ptr) {
 }
 
 /*
- * intern scan-pad: TEXT-eq vector-scan over de colcache (zonder index).
+ * internal-ref scan-pad: TEXT-eq vector-scan over de colcache (zonder index).
  *
- * Categorie-c uit de intern-matrix: WHERE <textcol> = <param of literal>
+ * Categorie-c uit de internal-ref-matrix: WHERE <textcol> = <param of literal>
  * zonder index. Het generieke pad evalueert per rij exec_eval_where via
  * de AST (naam-resolutie + typing + heap-dup per rij) = gemeten 65ms op
  * 100k rijen (c1). Dit pad: hash de lookup EENMALIG (FNV-1a, zelfde
@@ -1418,13 +1418,13 @@ int64_t ndb1228_texteq_scan(int64_t col_idx, int64_t col_is_text,
 }
 
 /*
- * intern b-categorie (substring): LIKE '%naald%' conjunct-scan over de
+ * internal-ref b-categorie (substring): LIKE '%naald%' conjunct-scan over de
  * colcache — spiegel van ndb1228_texteq_scan hierboven, maar dan substring
  * i.p.v. equality. Patroon-vormvalidatie gebeurt hier in C (NC doet geen
  * pointer-arithmetiek): alléén exact '%<naald>%' met een naald zonder
  * % _ \ is byte-exacte substring-match (memmem). Elke andere vorm (prefix/
  * suffix-only, _ wildcard, backslash, te kort) retourneert -1 -> executor
- * valt terug op het generieke pad (semantiek ongewijzigd, intern-discipline).
+ * valt terug op het generieke pad (semantiek ongewijzigd, internal-ref-discipline).
  *
  * Cel = engine-strdup NUL-terminated (zelfde redenering als texteq_scan:
  * geen msync nodig); NULL-cel (null-bit of ptr 0) matcht nooit.
@@ -1472,8 +1472,8 @@ int64_t ndb1228b_like_conj_scan(int64_t col_idx, int64_t col_is_text,
 }
 
 /*
- * intern b-categorie stap 2: trigram-substring-index over de colcache
- * (richting intern: eigen indexmodel, geen SQLite-kopie). Eén index per
+ * internal-ref b-categorie stap 2: trigram-substring-index over de colcache
+ * (richting internal-ref: eigen indexmodel, geen SQLite-kopie). Eén index per
  * colcache-slot; de bouw bepaalt col_idx/num_rows en een query met andere
  * kolom of na een rebuild herbouwt (gratis lifecycle: colcache-invalidate
  * op INSERT/UPDATE/DELETE reset num_rows -> trigram-index vervalt mee).
@@ -1649,7 +1649,7 @@ int64_t ndb1228b_trigram_lookup(int64_t col_idx, int64_t col_is_text,
     /* kandidaat-verify: exacte LIKE-semantiek via b7_like_match (zelfde
      * matcher als ndb_like_scan/generiek pad) over het VOLLEDIGE patroon —
      * dekt _ en inner % correct; prefilter is puur een kandidaat-snijder.
-     * intern-les: adjacent-dedupe (cel met gram vaker -> meerdere
+     * internal-ref-les: adjacent-dedupe (cel met gram vaker -> meerdere
      * postings zelfde rowidx, aaneengesloten per sectie). */
     const int64_t *values = e->col_data[col_idx];
     const int64_t *nulls = e->row_nulls ? e->row_nulls : NULL;
@@ -1700,7 +1700,7 @@ void ndb1228b_trigram_drop(void) {
 }
 
 /*
- * intern b-categorie stap 3: monotoniciteitsgate + richtings-loop.
+ * internal-ref b-categorie stap 3: monotoniciteitsgate + richtings-loop.
  *
  * ndb1228b_colcache_mono: is de INT-kolom col_idx in de colcache monotoon
  * niet-dalend (physical row-volgorde)? Resultaat per colcache-generatie
@@ -1743,7 +1743,7 @@ int64_t ndb1228b_colcache_mono(int64_t col_idx, int64_t col_is_text) {
  * ndb1228b_trigram_lookup_dir: zelfde prefilter als trigram_lookup, maar
  * de merge-intersect-walk draait in RIJRICHTING (desc != 0 = vanaf het
  * einde, i.e. hoogste rowidx eerst) en stopt zodra want kandidaten zijn
- * geverifieerd sinds call-start. Fase-protocol (geen out-params, intern):
+ * geverifieerd sinds call-start. Fase-protocol (geen out-params, internal-ref):
  * phase 0 = (her)start de stroom (vorm-validatie; -1 = geen snelpad),
  * phase 1 = vervolg vanaf de bewaarde walk-pointers (g_dir_p1/p2).
  * Retour: -1 = vorm geen snelpad (alleen phase 0); anders
@@ -1862,7 +1862,7 @@ int64_t ndb1228b_trigram_lookup_dir(int64_t col_idx, int64_t col_is_text,
         }
         i = i1;
         /* adjacent-dedupe over de call-grens heen: zelfde rowidx komt
-         * aaneengesloten in de walk-richting (intern-les). */
+         * aaneengesloten in de walk-richting (internal-ref-les). */
         int64_t dupe = (i == g_dir_last_i);
         if (!dupe) g_dir_last_i = i;
         if (dupe) continue;

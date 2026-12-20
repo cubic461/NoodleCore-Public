@@ -1,4 +1,4 @@
-// noodledb_jit.c -- intern JIT Query Compilation: C runtime
+// noodledb_jit.c -- internal-ref JIT Query Compilation: C runtime
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
 // Werkt samen met noodledb_jit.nc (NC-zijde: hot detectie + plan glue) en
@@ -100,10 +100,10 @@ int64_t ndb_jit_i2f(int64_t v) {
     return bits;
 }
 
-// DEBUG: laatste bail-out stage van ndb_jit_try_select
+// DEBUG (internal-ref): laatste bail-out stage van ndb_jit_try_select
 static int64_t g_jit_dbg_stage = 0;
 static int64_t g_jit_dbg_tries = 0;
-// intern debug: log laatste sql bij stage-2 bail (0=uit)
+// internal-ref debug: log laatste sql bij stage-2 bail (0=uit)
 static int64_t g_jit_dbg_sql_log = 0;
 void ndb_jit_dbg_note(int64_t stage) {
     g_jit_dbg_stage = stage;
@@ -112,7 +112,7 @@ void ndb_jit_dbg_try(void) { g_jit_dbg_tries++; }
 int64_t ndb_jit_dbg_stage_get(void) { return g_jit_dbg_stage; }
 int64_t ndb_jit_dbg_tries_get(void) { return g_jit_dbg_tries; }
 
-// intern JIT-5: exec-mode van de laatste kernel-executie via exec_c2 /
+// internal-ref JIT-5: exec-mode van de laatste kernel-executie via exec_c2 /
 // insert_batch_c: 1 = compiled kernel draaide, 0 = geinterpreteerd.
 // EXPLAIN ANALYZE leest dit direct na de inner execute.
 static int64_t g_jit_last_exec_mode = 0;
@@ -127,7 +127,7 @@ void ndb_jit_reset(void) {
     g_jit_compiles = g_jit_hits = g_jit_misses = 0;
     g_jit_compile_ms = 0.0;
     g_jit_last_error[0] = 0;
-    g_jit_last_exec_mode = 0;   // intern: deterministische tests
+    g_jit_last_exec_mode = 0;   // internal-ref: deterministische tests
 }
 
 void ndb_jit_stats(int64_t* compiles, int64_t* hits, int64_t* misses,
@@ -149,7 +149,7 @@ static double now_ms(void) {
     return tv.tv_sec * 1000.0 + tv.tv_usec / 1000.0;
 }
 
-// intern: microsecond-klok voor per-query executietijden (hot-detectie).
+// internal-ref: microsecond-klok voor per-query executietijden (hot-detectie).
 int64_t ndb_jit_now_us(void) {
     struct timeval tv;
     gettimeofday(&tv, NULL);
@@ -162,12 +162,12 @@ int64_t ndb_jit_now_us(void) {
 // de hash zodat elke nieuwe literal-set opnieuw compileert. Dit is een
 // bewuste keuze: SQL queries met literal-waarden herhalen exact.)
 //
-// intern FIX: FNV-1a overloopt signed int64 -> NEGATIEVE hash. De oude
+// internal-ref FIX: FNV-1a overloopt signed int64 -> NEGATIEVE hash. De oude
 // code formatteerde %lld, waardoor kernelsymbool "ndb_jit_kernel_-2613..."
 // een ongeldige C-identifier werd en clang ALTIJD faalde (compiles=0).
 // Nu: uint64_t hash + %llu — altijd een geldig symbool.
 // ========================================
-// intern/JIT-2: STRUCTUUR-hash — literals (nodes[i].lit) en limit_val
+// internal-ref/JIT-2: STRUCTUUR-hash — literals (nodes[i].lit) en limit_val
 // zitten er NIET in. Zelfde template met andere literals hergebruikt de
 // kernel: literals gaan als params[] runtime-array mee (NCzijde levert
 // de bits per executie). Dit elimineert de per-literal ~300ms compiles.
@@ -264,7 +264,7 @@ static void jit_gen_source(const JitQueryPlan* p, char* src, size_t cap, uint64_
     }
 
     snprintf(src, cap,
-        "// intern JIT kernel (pattern hash %llu) — auto-generated\n"
+        "// internal-ref JIT kernel (pattern hash %llu) — auto-generated\n"
         "#include <stdint.h>\n"
         "typedef union { int64_t i; double r; } jit_cell;\n"
         "// SqlRow: rowid@0 data@8 num_cols@16 next@24 xmin@32 xmax@40 (bytes)\n"
@@ -320,7 +320,7 @@ static JitCacheEntry* jit_cache_slot(void) {
 }
 
 // ========================================
-// intern (JIT-4): Compiled query cache manager
+// internal-ref (JIT-4): Compiled query cache manager
 // ========================================
 // Vier garanties bovenop de ronde-1 in-memory LRU:
 //
@@ -539,7 +539,7 @@ static JitPcEntry* jit_pc_get(uint64_t struct_h, int64_t table,
 
     JitPcEntry* e = jit_pc_find(h);
     if (e) {
-        // intern: pc-cache hit = kernel-executie via de manager
+        // internal-ref: pc-cache hit = kernel-executie via de manager
         g_jit_hits++;
         return e;   // bestaat al (memory hit)
     }
@@ -649,7 +649,7 @@ static JitPcEntry* jit_pc_get(uint64_t struct_h, int64_t table,
     return e;
 }
 
-// Pinned-markering rond kernel-executie (intern eis 5)
+// Pinned-markering rond kernel-executie (internal-ref eis 5)
 void ndb_jit_pc_pin(uint64_t h) {
     JitPcEntry* e = jit_pc_find(h);
     if (e) e->pinned = 1;
@@ -734,7 +734,7 @@ int64_t ndb_jit_pc_fp_ok(uint64_t h) {
     return 0;
 }
 
-// intern test-API: flush IN-MEMORY entries maar BEWAAR de schijf-artefacten
+// internal-ref test-API: flush IN-MEMORY entries maar BEWAAR de schijf-artefacten
 // (simuleert een restart binnen het proces: volgende call = disk-hit)
 void ndb_jit_pc_drop_all_memory(void) {
     for (int i = 0; i < JIT_PC_MAX; i++) {
@@ -744,18 +744,18 @@ void ndb_jit_pc_drop_all_memory(void) {
     g_jit_pc_resident = 0;
 }
 
-// intern test-API: byte-granulair resident plafond (PRAGMA is MB-granulair)
+// internal-ref test-API: byte-granulair resident plafond (PRAGMA is MB-granulair)
 void ndb_jit_pc_set_max_bytes(int64_t bytes) {
     if (bytes < 1024) bytes = 1024;
     g_jit_pc_max_bytes = bytes;
 }
 
-// intern test-API: forceer evictie-loop nu (normaal lazy bij insert/get)
+// internal-ref test-API: forceer evictie-loop nu (normaal lazy bij insert/get)
 void ndb_jit_pc_evict_forced(void) {
     jit_pc_evict_to_budget();
 }
 
-// intern bench: pure cache-hit lookup overhead in ns per lookup.
+// internal-ref bench: pure cache-hit lookup overhead in ns per lookup.
 // Meet schema_fp + pc_find tegen een bestaande entry (de exacte work die
 // een cache-hit toevoegt boven een mis), iters keer. Return ns/lookup
 // (int64; totale tijd via CLOCK_MONOTONIC).
@@ -891,10 +891,10 @@ int64_t ndb_jit_exec_c(const int64_t* nodes, int64_t n_nodes,
 }
 
 // ========================================
-// intern (JIT-4): SELECT exec via persistent cache-manager
+// internal-ref (JIT-4): SELECT exec via persistent cache-manager
 // ========================================
 // Zelfde plan-ABI als ndb_jit_exec_c, maar de kernel komt uit de
-// intern cache: key = structuur-hash ^ schema-fingerprint, artefact
+// internal-ref cache: key = structuur-hash ^ schema-fingerprint, artefact
 // op schijf (atomair), LRU + resident-MB plafond, pinning tijdens
 // executie. Compile-callback schrijft de C source met het symbool
 // ndb_jit_kern_<hash> — de generator emitteert de naam zelf, dus de
@@ -963,14 +963,14 @@ int64_t ndb_jit_exec_c2(const int64_t* nodes, int64_t n_nodes,
     }
     int64_t r = kernel((const unsigned char*)(intptr_t)first_row, limit, out, max_rows, params);
     e->pinned = 0;
-    g_jit_last_exec_mode = 1;   // intern JIT-5: compiled kernel draaide
+    g_jit_last_exec_mode = 1;   // internal-ref JIT-5: compiled kernel draaide
     // post-exec budget check (evictie kan tijdens compile zijn uitgebleven)
     jit_pc_evict_to_budget();
     return r;
 }
 
 // ========================================
-// intern JIT-3: INSERT-batch kernels
+// internal-ref JIT-3: INSERT-batch kernels
 // ========================================
 // Gecompileerde native kernel voor ndb_exec_insert_batch: de volledige
 // per-rij loop (row-alloc, col-map, TEXT-strdup, linked-list append,
@@ -981,8 +981,8 @@ int64_t ndb_jit_exec_c2(const int64_t* nodes, int64_t n_nodes,
 //
 // SqlTable offsets: num_rows@32 first_row@40 last_row@48 next_rowid@56
 // SqlRow  offsets: rowid@0 data@8 num_cols@16 next@24 xmin@32 xmax@40
-//                  prev_version@48 null_mask@56 — 64 bytes totaal.
-//                  NOO-JIT3-FIX: was 56 bytes; de intern null_maskOverlap
+//                  prev_version@48 null_mask@56 (internal-ref) — 64 bytes totaal.
+//                  NOO-JIT3-FIX: was 56 bytes; de internal-ref null_maskOverlap
 //                  schreef null_mask van rij r over rowid van rij r+1.
 // SqlColumn: 72 bytes, type_id@16 (berekend in ndb_fast_stubs.c / sql.nc)
 
@@ -1004,7 +1004,7 @@ static int64_t g_jit_ins_call_thr = 8;    // calls (cumulatief) -> compilen
 static int64_t g_jit_ins_hits     = 0;    // kernel-executies
 static int64_t g_jit_ins_fallbacks= 0;
 
-// intern: hot-detectie side-table (calls/failed per structuur-hash).
+// internal-ref: hot-detectie side-table (calls/failed per structuur-hash).
 // De kernel zelf woont in de persistent pc-cache (evictie veilig).
 typedef struct {
     uint64_t struct_h;
@@ -1044,7 +1044,7 @@ int64_t ndb_jit_ins_compiles_get(void)  { return g_jit_ins_compiles; }
 int64_t ndb_jit_ins_hits_get(void)      { return g_jit_ins_hits; }
 int64_t ndb_jit_ins_fallbacks_get(void) { return g_jit_ins_fallbacks; }
 
-// intern: structuur-hash ZONDER table pointer — de table-identiteit zit
+// internal-ref: structuur-hash ZONDER table pointer — de table-identiteit zit
 // in de schema-fingerprint (jit_pc_get). Pointer in de hash zou dezelfde
 // query op een nieuwe tabel-alloc 'anders' maken (en na restart ongeldig).
 // NOO-JIT3-NULL v2: versie-tag in de hash — kernels met masks-argument
@@ -1061,7 +1061,7 @@ static uint64_t jit_ins_hash(int64_t n_cols, int64_t n_params,
     return h ? h : 1;
 }
 
-// intern: compile-context voor de INSERT kernel (jit_pc_get callback)
+// internal-ref: compile-context voor de INSERT kernel (jit_pc_get callback)
 typedef struct {
     int64_t n_cols, n_params, n_map;
     int64_t cols[JIT_MAX_COLS];   // cols[i] = doelkolom van param i (-1 = skip)
@@ -1072,7 +1072,7 @@ typedef struct {
 static void jit_ins_gen_source(const JitInsCtx* e, char* src, size_t cap, uint64_t hash) {
     size_t off = 0;
     #define EMIT(...) do { off += (size_t)snprintf(src + off, cap - off, __VA_ARGS__); } while (0)
-    EMIT("// intern JIT-3 generated INSERT-batch kernel (hash %llu)\n",
+    EMIT("// internal-ref JIT-3 generated INSERT-batch kernel (hash %llu)\n",
         (unsigned long long)hash);
     EMIT("#include <stdint.h>\n#include <string.h>\n");
     EMIT("typedef int64_t (*jit_alloc_t)(int64_t);\n");
@@ -1080,7 +1080,7 @@ static void jit_ins_gen_source(const JitInsCtx* e, char* src, size_t cap, uint64
     EMIT("typedef void    (*jit_idx_t)(int64_t, int64_t, int64_t, int64_t);\n");
     EMIT("typedef int64_t (*jit_palloc_t)(int64_t, int64_t, int64_t);\n");
     EMIT("typedef void    (*jit_pfree_t)(int64_t);\n");
-    // NOO-JIT3-NULL v2: const int64_t* masks = per-rij null_mask (intern
+    // NOO-JIT3-NULL v2: const int64_t* masks = per-rij null_mask (internal-ref
     // bitmap). NULL-arg = geen enkele cel NULL (backward compat: alle
     // bestaande callers geven geen masks).
     EMIT("int64_t ndb_jit_ins_kernel_%llu(int64_t table, const int64_t* pf, "
@@ -1091,7 +1091,7 @@ static void jit_ins_gen_source(const JitInsCtx* e, char* src, size_t cap, uint64
     EMIT("    int64_t values[%d];\n", JIT_MAX_COLS);
     EMIT("    // EEN pool-blok voor de hele batch: rows + data arrays\n");
     EMIT("    // layout: [row_0..row_{n-1}][data_0..data_{n-1}]\n");
-    EMIT("    // size = rows (64B/rij, intern null_mask) + data arrays (ncols*8B/rij)\n");
+    EMIT("    // size = rows (64B/rij, internal-ref null_mask) + data arrays (ncols*8B/rij)\n");
     EMIT("    int64_t rows_base = pa((64 + ncols * 8) * n_rows, 2 * n_rows, 1);\n");
     EMIT("    if (rows_base == 0) return -1;   // pool vol -> NC fallback\n");
     EMIT("    int64_t data_base = rows_base + 64 * n_rows;\n");
@@ -1140,7 +1140,7 @@ static void jit_ins_gen_source(const JitInsCtx* e, char* src, size_t cap, uint64
     EMIT("        *(int64_t*)(intptr_t)(table + 48) = row;\n");
     EMIT("        *(int64_t*)(intptr_t)(table + 32) += 1;\n");
     EMIT("        *(int64_t*)(intptr_t)(table + 56) = rid + 1;\n");
-    // NOO-JIT3-NULL v2: per-rij null_mask (intern bitmap, veld 7 @56).
+    // NOO-JIT3-NULL v2: per-rij null_mask (internal-ref bitmap, veld 7 @56).
     // masks==NULL -> 0 (geen NULL-cellen; identiek aan pre-v2 gedrag).
     EMIT("        *(int64_t*)(intptr_t)(row + 56) = masks ? masks[r] : 0;\n");
     EMIT("        ix(table, (int64_t)(intptr_t)values, ncols, row);\n");
@@ -1151,7 +1151,7 @@ static void jit_ins_gen_source(const JitInsCtx* e, char* src, size_t cap, uint64
     #undef EMIT
 }
 
-// intern pool-allocator helper voor de kernels (gebruikt de registry
+// internal-ref pool-allocator helper voor de kernels (gebruikt de registry
 // uit ndb_fast_stubs.c). size = bytes, refcount = slices die hieruit
 // worden uitgedeeld (2 per rij: row + data). Return base of 0.
 static int64_t jit_ins_pool_alloc(int64_t size, int64_t refcount, int64_t unused) {
@@ -1165,7 +1165,7 @@ static int64_t jit_ins_pool_alloc(int64_t size, int64_t refcount, int64_t unused
     return (int64_t)(intptr_t)p;
 }
 
-// intern: compile-callback voor jit_pc_get — schrijft INSERT-kernel source
+// internal-ref: compile-callback voor jit_pc_get — schrijft INSERT-kernel source
 static int jit_ins_write_src(const char* c_path, uint64_t hash, void* ctx) {
     JitInsCtx* c = (JitInsCtx*)ctx;
     char src[8192];
@@ -1186,9 +1186,9 @@ int64_t ndb_jit_insert_batch_v2_c(int64_t table, int64_t n_cols,
 
 // Hoofd-entry vanuit de NC executor (ndb_jit_try_insert_batch).
 // cols[i] = doelkolom van param i (-1 = param overslaan).
-// NOO-JIT3-NULL v2: null_masks = per-rij null_mask (intern bitmap),
+// NOO-JIT3-NULL v2: null_masks = per-rij null_mask (internal-ref bitmap),
 // NULL-arg = geen NULL-cellen (backward compat met alle bestaande callers).
-// intern: kernel woont in de persistent cache (jit_pc_get); hot-detectie
+// internal-ref: kernel woont in de persistent cache (jit_pc_get); hot-detectie
 // in de side-table hieronder. Return: >=0 laatste rowid, -1 = fallback.
 int64_t ndb_jit_insert_batch_c(int64_t table, int64_t n_cols,
                                const int64_t* cols, int64_t n_map,
@@ -1208,13 +1208,13 @@ int64_t ndb_jit_insert_batch_v2_c(int64_t table, int64_t n_cols,
     if (n_cols < 1 || n_cols > JIT_MAX_COLS) { g_jit_ins_fallbacks++; return -1; }
     if (n_map < 1 || n_map > n_cols || n_map > n_params) { g_jit_ins_fallbacks++; return -1; }
 
-    /* intern: de JIT-kernel schrijft rijen rechtstreeks (geen
+    /* internal-ref: de JIT-kernel schrijft rijen rechtstreeks (geen
      * constraint-pad). Tabellen met PK/UNIQUE (constr-bit 1|2) of
      * CHECK/FK (op 40/48/56/64 — alles ongelijk 0 betekent geconfigureerd)
      * mogen nooit via de kernel: dup-PK zou stilletjes doorflippen.
      * Fallback -> NC interpreter-loop, die nu via
      * ndb_insert_with_constraints_c wel handhaaft.
-     * intern: constr-bit 4 (NOT NULL) ook — de kernel schrijft 0-cellen
+     * internal-ref: constr-bit 4 (NOT NULL) ook — de kernel schrijft 0-cellen
      * zonder NULL-bit-afweging; NOT NULL-handhaving leeft alleen in het
      * constraint-pad. Kolommen mét default (16/128/256/512) mogen wél:
      * kernel vult 0 als default-waarde (pre-existing gedrag, niet van
@@ -1298,7 +1298,7 @@ int64_t ndb_jit_insert_batch_v2_c(int64_t table, int64_t n_cols,
         g_jit_last_exec_mode = 0;
     } else {
         g_jit_ins_hits++;
-        g_jit_last_exec_mode = 1;   // intern JIT-5
+        g_jit_last_exec_mode = 1;   // internal-ref JIT-5
     }
     jit_pc_evict_to_budget();
     return r;

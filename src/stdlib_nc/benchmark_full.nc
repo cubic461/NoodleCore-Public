@@ -135,26 +135,24 @@ fn bench_add_result(result: BenchResult): void {
 // SECTION 1: NOODLEDB BENCHMARKS
 // ========================================
 
+// NOO-3455: `MemoryBackend` / `Map<string, TensorData>::new()` / `TensorFilter_new()` was een
+// niet-bestaande JS/Rust-dialect-API (nul definities in de stdlib). Sectie 1 meet nu het echte
+// ultra_memory.nc tier-contract: ultra_init() + ultra_tier_store / ultra_tier_retrieve (RAM-tier).
+// "filter" = lineaire scan over de opgeslagen keys (O(n) is de kost die een list+filter maakt).
+
 fn bench_noodledb_store(): BenchResult {
     let result: BenchResult
     result.name = "noodledb_store"
     result.iterations = BENCH_MEDIUM_N
     
-    let backend: MemoryBackend
-    backend.tensors = Map<string, TensorData>::new()
-    backend.max_size = 1024 * 1024 * 1024
-    backend.current_size = 0
+    ultra_init()
     
-    let warmup_data = Array<f32>::from([1.0, 2.0, 3.0, 4.0])
-    let shape = Array<i32>::from([4])
+    let data: *void = alloc(64)
     let i: int64 = 0
     while i < BENCH_WARMUP {
-        MemoryBackend_store(&mut backend, "warmup", shape.clone(), warmup_data.clone())
+        ultra_tier_store(ULTRA_TIER_RAM, "warmup", data, 64)
         i = i + 1
     }
-    
-    let data = Array<f32>::from([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
-    let shape2 = Array<i32>::from([8])
     
     let start: int64 = bench_now()
     result.min_ns = 999999999999
@@ -166,7 +164,7 @@ fn bench_noodledb_store(): BenchResult {
         
         let id: *int8 = "tensor_"
         id = id + int64_to_string(i)
-        MemoryBackend_store(&mut backend, id, shape2.clone(), data.clone())
+        ultra_tier_store(ULTRA_TIER_RAM, id, data, 64)
         
         let iter_ns: int64 = bench_elapsed_ns(iter_start)
         if iter_ns < result.min_ns { result.min_ns = iter_ns }
@@ -181,6 +179,9 @@ fn bench_noodledb_store(): BenchResult {
     result.python_equiv_ns = 1500.0
     result.speedup = result.python_equiv_ns / result.avg_ns
     
+    free(data)
+    ultra_cleanup()
+    
     return result
 }
 
@@ -189,25 +190,20 @@ fn bench_noodledb_get(): BenchResult {
     result.name = "noodledb_get"
     result.iterations = BENCH_MEDIUM_N
     
-    let backend: MemoryBackend
-    backend.tensors = Map<string, TensorData>::new()
-    backend.max_size = 1024 * 1024 * 1024
-    backend.current_size = 0
+    ultra_init()
     
-    let data = Array<f32>::from([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
-    let shape = Array<i32>::from([8])
-    
+    let data: *void = alloc(64)
     let i: int64 = 0
     while i < BENCH_MEDIUM_N {
         let id: *int8 = "tensor_"
         id = id + int64_to_string(i)
-        MemoryBackend_store(&mut backend, id, shape.clone(), data.clone())
+        ultra_tier_store(ULTRA_TIER_RAM, id, data, 64)
         i = i + 1
     }
     
     i = 0
     while i < BENCH_WARMUP {
-        MemoryBackend_get(&backend, "tensor_0")
+        ultra_tier_retrieve(ULTRA_TIER_RAM, "tensor_0")
         i = i + 1
     }
     
@@ -221,7 +217,7 @@ fn bench_noodledb_get(): BenchResult {
         
         let id: *int8 = "tensor_"
         id = id + int64_to_string(i % BENCH_MEDIUM_N)
-        let t = MemoryBackend_get(&backend, id)
+        let t: *void = ultra_tier_retrieve(ULTRA_TIER_RAM, id)
         
         let iter_ns: int64 = bench_elapsed_ns(iter_start)
         if iter_ns < result.min_ns { result.min_ns = iter_ns }
@@ -236,6 +232,9 @@ fn bench_noodledb_get(): BenchResult {
     result.python_equiv_ns = 80.0
     result.speedup = result.python_equiv_ns / result.avg_ns
     
+    free(data)
+    ultra_cleanup()
+    
     return result
 }
 
@@ -244,26 +243,30 @@ fn bench_noodledb_filter(): BenchResult {
     result.name = "noodledb_filter"
     result.iterations = BENCH_SMALL_N
     
-    let backend: MemoryBackend
-    backend.tensors = Map<string, TensorData>::new()
-    backend.max_size = 1024 * 1024 * 1024
-    backend.current_size = 0
+    ultra_init()
     
-    let data = Array<f32>::from([1.0, 2.0, 3.0, 4.0])
-    let shape = Array<i32>::from([4])
-    
+    let data: *void = alloc(64)
     let i: int64 = 0
     while i < 1000 {
         let id: *int8 = "tensor_"
         id = id + int64_to_string(i)
-        MemoryBackend_store(&mut backend, id, shape.clone(), data.clone())
+        ultra_tier_store(ULTRA_TIER_RAM, id, data, 64)
         i = i + 1
     }
     
-    let filter = TensorFilter_new()
+    // "filter": elke opgeslagen key ophalen; match = pointer niet null
     i = 0
     while i < BENCH_WARMUP / 10 {
-        MemoryBackend_list(&backend, filter)
+        let matches: int64 = 0
+        let k: int64 = 0
+        while k < 1000 {
+            let id: *int8 = "tensor_"
+            id = id + int64_to_string(k)
+            if ultra_tier_retrieve(ULTRA_TIER_RAM, id) != null {
+                matches = matches + 1
+            }
+            k = k + 1
+        }
         i = i + 1
     }
     
@@ -275,8 +278,16 @@ fn bench_noodledb_filter(): BenchResult {
     while i < BENCH_SMALL_N {
         let iter_start: int64 = bench_now()
         
-        let results = MemoryBackend_list(&backend, filter)
-        
+        let matches: int64 = 0
+        let k: int64 = 0
+        while k < 1000 {
+            let id: *int8 = "tensor_"
+            id = id + int64_to_string(k)
+            if ultra_tier_retrieve(ULTRA_TIER_RAM, id) != null {
+                matches = matches + 1
+            }
+            k = k + 1
+        }
         let iter_ns: int64 = bench_elapsed_ns(iter_start)
         if iter_ns < result.min_ns { result.min_ns = iter_ns }
         if iter_ns > result.max_ns { result.max_ns = iter_ns }
@@ -289,6 +300,9 @@ fn bench_noodledb_filter(): BenchResult {
     result.ops_per_sec = 1000000000.0 / result.avg_ns
     result.python_equiv_ns = 50000.0
     result.speedup = result.python_equiv_ns / result.avg_ns
+    
+    free(data)
+    ultra_cleanup()
     
     return result
 }
@@ -1063,4 +1077,6 @@ fn bench_recursion_fib_memo(): BenchResult {
     result.python_equiv_ns = 500.0
     result.speedup = result.python_equiv_ns / result.avg_ns
     
-    free(memo as
+    free(memo as *void)
+    return result
+}

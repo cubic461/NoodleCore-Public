@@ -22,7 +22,7 @@ pub fn _noodle_main() -> int64 {
     while i < 100000 {
         let p: *int8 = noodle_alloc(32)
         dummy = dummy + (p as int64)
-        noodle_free(p as int64)
+        noodle_free(p)
         i = i + 1
     }
     let t1: int64 = bench_now()
@@ -33,7 +33,7 @@ pub fn _noodle_main() -> int64 {
     let j: int64 = 0
     while j < 1000 {
         let p: *int8 = noodle_alloc(524288)
-        noodle_free(p as int64)
+        noodle_free(p)
         j = j + 1
     }
     let t3: int64 = bench_now()
@@ -47,13 +47,13 @@ pub fn _noodle_main() -> int64 {
         let m: int64 = 0
         while m < 10 {
             let p: *int8 = noodle_alloc(40)
-            noodle_free(p as int64)
+            noodle_free(p)
             m = m + 1
         }
         // 1 large alloc (like result buffer)
         if k % 100 == 0 {
             let big: *int8 = noodle_alloc(1048576)
-            noodle_free(big as int64)
+            noodle_free(big)
         }
         k = k + 1
     }
@@ -77,7 +77,7 @@ pub fn _noodle_main() -> int64 {
         noodle_free(saved)
         q = q + 1
     }
-    noodle_free(ptrs as int64)
+    noodle_free(ptrs)
     let t7: int64 = bench_now()
     bench_report("10K alloc batch + free batch", t6, t7)
     

@@ -147,7 +147,7 @@ fn log_add_console_handler(): bool {
         return false
     }
     
-    handler.write_fn = __builtin_console_write as *void
+    handler.write_fn = _log_console_write as *void
     handler.min_level = LOG_LEVEL_TRACE
     handler.enabled = true
     
@@ -281,6 +281,12 @@ fn log_level_name(level: int64): str {
 }
 
 // Write to handler
+// NOO-3455: een builtin-naam is geen expressie-waarde (`__builtin_console_write as *void`
+// gaf strict-fout); expliciete thunk met het write_fn-contract (ptr -> int64).
+fn _log_console_write(s: int64): int64 {
+    return __builtin_console_write(s as int64)
+}
+
 fn log_write_to_handler(handler: *LogHandler, message: str): void {
     if handler == null || handler.write_fn == null {
         return
@@ -496,7 +502,9 @@ fn int64_to_string(value: int64): str {
 // Convert digit to character
 fn int64_digit_to_char(digit: int64): str {
     let digits: str = "0123456789"
-    return string_char_at(digits, digit)
+    // string_char_at geeft een ASCII-CODE (int) terug, geen string-pointer
+    // (zelfde fix als format.nc, NOO-3455 4e poort 5dec).
+    return substring(digits, digit, digit + 1)
 }
 
 // Convert string to int64

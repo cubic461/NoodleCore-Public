@@ -14,6 +14,8 @@
 use "memory.nc"
 use "types.nc"
 use "errors.nc"
+// NOO-3455: module leest NIRModule/NIRFunction/NIRPrimitiveType uit nir_converter.nc (zie kop-comment)
+use "nir_converter.nc"
 
 // ========================================
 // LLVM TYPE CONSTANTS

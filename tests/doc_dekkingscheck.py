@@ -18,6 +18,10 @@ bestandsgrootte als proxy voor belang) + dekkingspercentage.
 import os, sys, collections
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else "."
+# Harde drempel (NOO-3456: CI-gate, geen adviesrapport): dekking mag niet
+# onder MIN_PCT zakken. Gemeten 3dec 2026 op de spiegel: 21.6%; drempel met
+# marge eronder. Nieuwe ongedocumenteerde bron -> CI rood.
+MIN_PCT = float(sys.argv[2]) if len(sys.argv) > 2 else 20.0
 
 # ---------- docs-tekst verzamelen ----------
 docs_text = []
@@ -88,3 +92,8 @@ for rel, size in ongedocumenteerd:
 print("\nongedocumenteerd per map:")
 for d, n in per_dir.most_common(10):
     print(f"  {n:4}  {d}")
+
+if pct < MIN_PCT:
+    print(f"\nDEKKINGS-GATE ROOD: {pct:.1f}% < drempel {MIN_PCT:.1f}%")
+    sys.exit(1)
+print(f"\nDEKKINGS-GATE GROEN: {pct:.1f}% >= drempel {MIN_PCT:.1f}%")

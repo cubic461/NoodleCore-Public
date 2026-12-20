@@ -1,5 +1,5 @@
 /*
- * ndb_gpu.c -- GPU execution via HAL (intern fase 2)
+ * ndb_gpu.c -- GPU execution via HAL (internal-ref fase 2)
  *
  * Offload COUNT/SUM/MAX/MIN aggregate fast-path naar Metal GPU via de
  * bewezen metal_bridge (fase 1, Vega 56: 231 GB/s private VRAM, exacte
@@ -29,7 +29,7 @@
  *
  * Semantiek-waakhonden (vallen terug op CPU):
  *   - SUM op REAL kolom met unsafe waarden (NaN/Inf/|x|>1e30) -> CPU
- *     (intern fase 3: veilige REAL SUM draait op GPU via float3-split
+ *     (internal-ref fase 3: veilige REAL SUM draait op GPU via float3-split
  *      + double-double fp32 Knuth-2Sum accumulatie + fp64 merge)
  *   - n_aggs > NDB_GPU_MAX_AGGS (16) -> CPU
  *   - niet-integer op codes -> CPU
@@ -548,7 +548,7 @@ int64_t ndb_gpu_aggregate(const int64_t* const* col_data, int64_t n_cols_avail,
 }
 
 /* ------------------------------------------------------------------ */
-/* Fase 4a: GPU vector search (L2 top-k) — killer feature intern.      */
+/* Fase 4a: GPU vector search (L2 top-k) — killer feature internal-ref.      */
 /*                                                                      */
 /* Patroon: db-matrix (n x d fp32, GPU-resident gecachet per host-     */
 /* pointer) x query-vector (d fp32). Kernel berekent per db-rij de     */
@@ -789,7 +789,7 @@ int64_t ndb_gpu_l2_topk(const float* db_host, int64_t n, int64_t d,
     return out_n;
 }
 
-/* ==== intern FASE 4B BEGIN ==== */
+/* ==== internal-ref FASE 4B BEGIN ==== */
 /* Fase 4b: gefilterde aggregate kernel (WHERE-pushdown).
  * Bron: scripts/ndb_aggf_kernel.metal + ndb_aggf_host.c.part
  * Gegenereerd door scripts/ndb_build_aggf.py -- handmatige edits
@@ -903,7 +903,7 @@ static const char* GPU_AGGF_SRC =
 "}\n"
 ;
 
-/* HOST-CODE voor intern fase 4b — wordt ge-append aan ndb_gpu.c
+/* HOST-CODE voor internal-ref fase 4b — wordt ge-append aan ndb_gpu.c
    (mechanisch ingelast door scripts/ndb_build_aggf.py; niet direct editten) */
 
 #define NDB_GPU_MAX_PREDS 8
@@ -1099,4 +1099,4 @@ int64_t ndb_gpu_aggregate_filtered(const int64_t* const* col_data,
     (void)done;
     return n_rows;
 }
-/* ==== intern FASE 4B END ==== */
+/* ==== internal-ref FASE 4B END ==== */

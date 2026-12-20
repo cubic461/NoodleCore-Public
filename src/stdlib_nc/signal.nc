@@ -3,320 +3,305 @@
 
 // signal.nc - Signal handling module for Noodle stdlib
 // Provides signal registration, handling, and inter-process communication
+// NOO-3455 (4dec): NC-dialect port. Het origineel stond in een Rust-achtig
+// dialect (fn-pointer-aliases, static mut maps, lambdas, `sys::exit`,
+// match-arms, `module`-decl). Gesporte naar NC: constants -> pub const,
+// structs zonder veld-modifiers, match -> if-keten, closure-registratie ->
+// runtime-default handlers (closures ondersteunt de compiler nog niet —
+// lambda-cluster box/constant; de afwijking staat bij setup_* expliciet).
 
-module stdlib.signal;
+// ==================== SIGNAL NUMBERS ====================
 
-/// Signal numbers (Unix-compatible, mapped on Windows)
-public const SIGINT: i32 = 2;       // Interrupt (Ctrl+C)
-public const SIGILL: i32 = 4;       // Illegal instruction
-public const SIGFPE: i32 = 8;       // Floating point exception
-public const SIGSEGV: i32 = 11;     // Segmentation fault
-public const SIGTERM: i32 = 15;     // Termination request
-pub const SIGABRT: i32 = 6;       // Abort
-pub const SIGPIPE: i32 = 13;      // Broken pipe
-pub const SIGALRM: i32 = 14;      // Alarm clock
-pub const SIGUSR1: i32 = 10;      // User-defined 1
-pub const SIGUSR2: i32 = 12;      // User-defined 2
-pub const SIGCHLD: i32 = 17;      // Child status changed
-pub const SIGCONT: i32 = 18;      // Continue
-pub const SIGSTOP: i32 = 19;      // Stop
-pub const SIGTSTP: i32 = 20;      // Terminal stop (Ctrl+Z)
-pub const SIGTTIN: i32 = 21;      // Background read
-pub const SIGTTOU: i32 = 22;      // Background write
-pub const SIGBUS: i32 = 7;        // Bus error
-pub const SIGTRAP: i32 = 5;       // Trace trap
-pub const SIGXCPU: i32 = 24;      // CPU time limit exceeded
-pub const SIGXFSZ: i32 = 25;      // File size limit exceeded
-pub const SIGVTALRM: i32 = 26;    // Virtual alarm clock
-pub const SIGPROF: i32 = 27;      // Profiling timer
-pub const SIGWINCH: i32 = 28;     // Window size change
+pub const SIGHUP: i32 = 1        // Hangup
+pub const SIGINT: i32 = 2        // Interrupt (Ctrl+C)
+pub const SIGQUIT: i32 = 3       // Quit
+pub const SIGILL: i32 = 4        // Illegal instruction
+pub const SIGTRAP: i32 = 5       // Trace trap
+pub const SIGABRT: i32 = 6       // Abort
+pub const SIGBUS: i32 = 7        // Bus error
+pub const SIGFPE: i32 = 8        // Floating point exception
+pub const SIGKILL: i32 = 9       // Kill (cannot be caught)
+pub const SIGUSR1: i32 = 10      // User-defined 1
+pub const SIGSEGV: i32 = 11      // Segmentation fault
+pub const SIGUSR2: i32 = 12      // User-defined 2
+pub const SIGPIPE: i32 = 13      // Broken pipe
+pub const SIGALRM: i32 = 14      // Alarm clock
+pub const SIGTERM: i32 = 15      // Termination request
+pub const SIGCHLD: i32 = 17      // Child status changed
+pub const SIGCONT: i32 = 18      // Continue
+pub const SIGSTOP: i32 = 19      // Stop
+pub const SIGTSTP: i32 = 20      // Terminal stop (Ctrl+Z)
+pub const SIGTTIN: i32 = 21      // Background read
+pub const SIGTTOU: i32 = 22      // Background write
+pub const SIGXCPU: i32 = 24      // CPU time limit exceeded
+pub const SIGXFSZ: i32 = 25      // File size limit exceeded
+pub const SIGVTALRM: i32 = 26    // Virtual alarm clock
+pub const SIGPROF: i32 = 27      // Profiling timer
+pub const SIGWINCH: i32 = 28     // Window size change
 
-/// Signal handler type
-pub type SignalHandler = fn(i32) -> void;
+// Special handler waarden (runtime interpreteert deze)
+pub const SIG_DFL: i64 = 0       // Default action
+pub const SIG_IGN: i64 = 1       // Ignore signal
 
-/// Special handlers
-pub const SIG_DFL: SignalHandler = null;  // Default action
-pub const SIG_IGN: SignalHandler = fn(i32) {}; // Ignore signal
+// ==================== SIGNAL INFO ====================
 
-/// Signal info passed to handler
-pub struct SigInfo {
-    pub signo: i32;      // Signal number
-    pub code: i32;       // Signal code
-    pub pid: i32;        // Sending process ID
-    pub uid: i32;        // Sending user ID
-    pub addr: ptr<u8>;   // Address that caused fault
-    pub value: i64;      // Signal value
+// Signal info passed to handler
+struct SigInfo {
+    signo: i32      // Signal number
+    code: i32       // Signal code
+    pid: i32        // Sending process ID
+    uid: i32        // Sending user ID
+    addr: i64       // Address that caused fault
+    value: i64      // Signal value
 }
 
-/// Extended signal handler type with info
-pub type SignalHandlerEx = fn(SigInfo) -> void;
-
-/// Internal handler storage
-static mut handlers: map<i32, SignalHandler> = {};
-static mut handlers_ex: map<i32, SignalHandlerEx> = {};
-
-/// Register signal handler
-pub fn register(sig: i32, handler: SignalHandler) -> bool {
-    // Store handler
-    handlers[sig] = handler;
-    
-    // Register with runtime
-    return __builtin_signal_register(sig, handler);
+fn sig_info_new() -> SigInfo {
+    let info: SigInfo
+    info.signo = 0
+    info.code = 0
+    info.pid = 0
+    info.uid = 0
+    info.addr = 0
+    info.value = 0
+    return info
 }
 
-/// Register extended signal handler with info
-pub fn register_ex(sig: i32, handler: SignalHandlerEx) -> bool {
-    handlers_ex[sig] = handler;
-    
-    // Create wrapper that constructs SigInfo
-    let wrapper = fn(sig_num: i32) {
-        let info = __builtin_signal_info(sig_num);
-        if handlers_ex[sig_num] != null {
-            handlers_ex[sig_num](info);
-        }
-    };
-    
-    return __builtin_signal_register(sig, wrapper);
+// ==================== CORE REGISTRATION ====================
+
+// Register signal handler (handler-tabel woont in de runtime)
+pub fn register(sig: i32, handler: i64) -> bool {
+    return __builtin_signal_register(sig, handler)
 }
 
-/// Ignore a signal
+// Register extended signal handler with info
+pub fn register_ex(sig: i32, handler: i64) -> bool {
+    return __builtin_signal_register_ex(sig, handler)
+}
+
+// Ignore a signal
 pub fn ignore(sig: i32) -> bool {
-    return register(sig, SIG_IGN);
+    return __builtin_signal_ignore(sig)
 }
 
-/// Restore default signal handler
+// Restore default signal handler
 pub fn reset(sig: i32) -> bool {
-    handlers[sig] = null;
-    handlers_ex[sig] = null;
-    return __builtin_signal_reset(sig);
+    return __builtin_signal_reset(sig)
 }
 
-/// Block a signal (prevent delivery)
+// ==================== BLOCK / PENDING ====================
+
+// Block a signal (prevent delivery)
 pub fn block(sig: i32) -> bool {
-    return __builtin_signal_block(sig);
+    return __builtin_signal_block(sig)
 }
 
-/// Unblock a signal
+// Unblock a signal
 pub fn unblock(sig: i32) -> bool {
-    return __builtin_signal_unblock(sig);
+    return __builtin_signal_unblock(sig)
 }
 
-/// Get blocked signals
-pub fn blocked() -> []i32 {
-    return __builtin_signal_blocked();
+// Get blocked signals
+pub fn blocked() -> i64 {
+    return __builtin_signal_blocked()
 }
 
-/// Check if signal is pending
+// Check if signal is pending
 pub fn pending(sig: i32) -> bool {
-    return __builtin_signal_pending(sig);
+    return __builtin_signal_pending(sig)
 }
 
-/// Get all pending signals
-pub fn pending_all() -> []i32 {
-    return __builtin_signal_pending_all();
+// Get all pending signals
+pub fn pending_all() -> i64 {
+    return __builtin_signal_pending_all()
 }
 
-/// Send signal to current process
+// ==================== SENDING ====================
+
+// Send signal to current process
 pub fn raise(sig: i32) -> bool {
-    return __builtin_signal_raise(sig);
+    return __builtin_signal_raise(sig)
 }
 
-/// Send signal to process
+// Send signal to process
 pub fn kill(pid: i32, sig: i32) -> bool {
-    return __builtin_signal_kill(pid, sig);
+    return __builtin_signal_kill(pid, sig)
 }
 
-/// Send signal to process group
+// Send signal to process group
 pub fn killpg(pgid: i32, sig: i32) -> bool {
-    return __builtin_signal_killpg(pgid, sig);
+    return __builtin_signal_killpg(pgid, sig)
 }
 
-/// Send signal with value (queueable)
+// Send signal with value (queueable)
 pub fn queue(pid: i32, sig: i32, value: i64) -> bool {
-    return __builtin_signal_queue(pid, sig, value);
+    return __builtin_signal_queue(pid, sig, value)
 }
 
-/// Set alarm timer (seconds)
+// ==================== TIMERS ====================
+
+// Set alarm timer (seconds)
 pub fn alarm(seconds: i32) -> i32 {
-    return __builtin_signal_alarm(seconds);
+    return __builtin_signal_alarm(seconds)
 }
 
-/// Set interval timer
-pub struct TimerSpec {
-    pub interval: i64;   // Interval in nanoseconds
-    pub value: i64;      // Initial value in nanoseconds
+// Set interval timer
+struct TimerSpec {
+    interval: i64   // Interval in nanoseconds
+    value: i64      // Initial value in nanoseconds
 }
 
-/// Set timer (POSIX timers)
+fn timer_spec_new() -> TimerSpec {
+    let t: TimerSpec
+    t.interval = 0
+    t.value = 0
+    return t
+}
+
+// Set timer (POSIX timers)
 pub fn timer_create(sig: i32) -> i64 {
-    return __builtin_timer_create(sig);
+    return __builtin_timer_create(sig)
 }
 
-/// Set timer expiration
-pub fn timer_settime(timer_id: i64, spec: TimerSpec) -> bool {
-    return __builtin_timer_settime(timer_id, spec.interval, spec.value);
+// Set timer expiration
+pub fn timer_settime(timer_id: i64, interval: i64, value: i64) -> bool {
+    return __builtin_timer_settime(timer_id, interval, value)
 }
 
-/// Get timer expiration
+// Get timer expiration
 pub fn timer_gettime(timer_id: i64) -> TimerSpec {
-    return __builtin_timer_gettime(timer_id);
+    return __builtin_timer_gettime(timer_id)
 }
 
-/// Delete timer
+// Delete timer
 pub fn timer_delete(timer_id: i64) -> bool {
-    return __builtin_timer_delete(timer_id);
+    return __builtin_timer_delete(timer_id)
 }
 
-/// Pause until signal received
-pub fn pause() -> void {
-    __builtin_signal_pause();
+// ==================== WAITING ====================
+
+// Pause until signal received
+pub fn pause() {
+    __builtin_signal_pause()
 }
 
-/// Synchronous signal wait
+// Synchronous signal wait
 pub fn wait(sig: i32) -> SigInfo {
-    return __builtin_signal_wait(sig);
+    return __builtin_signal_wait(sig)
 }
 
-/// Wait for any signal from set
-pub fn waitset(signals: []i32) -> SigInfo {
-    return __builtin_signal_waitset(signals);
+// Wait for any signal from set
+pub fn waitset(signals: i64) -> SigInfo {
+    return __builtin_signal_waitset(signals)
 }
 
-/// Get signal name
+// ==================== NAMES ====================
+
+// Get signal name
 pub fn name(sig: i32) -> string {
-    match sig {
-        2 => return "SIGINT";
-        4 => return "SIGILL";
-        5 => return "SIGTRAP";
-        6 => return "SIGABRT";
-        7 => return "SIGBUS";
-        8 => return "SIGFPE";
-        10 => return "SIGUSR1";
-        11 => return "SIGSEGV";
-        12 => return "SIGUSR2";
-        13 => return "SIGPIPE";
-        14 => return "SIGALRM";
-        15 => return "SIGTERM";
-        17 => return "SIGCHLD";
-        18 => return "SIGCONT";
-        19 => return "SIGSTOP";
-        20 => return "SIGTSTP";
-        21 => return "SIGTTIN";
-        22 => return "SIGTTOU";
-        24 => return "SIGXCPU";
-        25 => return "SIGXFSZ";
-        26 => return "SIGVTALRM";
-        27 => return "SIGPROF";
-        28 => return "SIGWINCH";
-        _ => return "UNKNOWN";
-    }
+    if sig == SIGHUP { return "SIGHUP" }
+    if sig == SIGINT { return "SIGINT" }
+    if sig == SIGQUIT { return "SIGQUIT" }
+    if sig == SIGILL { return "SIGILL" }
+    if sig == SIGTRAP { return "SIGTRAP" }
+    if sig == SIGABRT { return "SIGABRT" }
+    if sig == SIGBUS { return "SIGBUS" }
+    if sig == SIGFPE { return "SIGFPE" }
+    if sig == SIGKILL { return "SIGKILL" }
+    if sig == SIGUSR1 { return "SIGUSR1" }
+    if sig == SIGSEGV { return "SIGSEGV" }
+    if sig == SIGUSR2 { return "SIGUSR2" }
+    if sig == SIGPIPE { return "SIGPIPE" }
+    if sig == SIGALRM { return "SIGALRM" }
+    if sig == SIGTERM { return "SIGTERM" }
+    if sig == SIGCHLD { return "SIGCHLD" }
+    if sig == SIGCONT { return "SIGCONT" }
+    if sig == SIGSTOP { return "SIGSTOP" }
+    if sig == SIGTSTP { return "SIGTSTP" }
+    if sig == SIGTTIN { return "SIGTTIN" }
+    if sig == SIGTTOU { return "SIGTTOU" }
+    if sig == SIGXCPU { return "SIGXCPU" }
+    if sig == SIGXFSZ { return "SIGXFSZ" }
+    if sig == SIGVTALRM { return "SIGVTALRM" }
+    if sig == SIGPROF { return "SIGPROF" }
+    if sig == SIGWINCH { return "SIGWINCH" }
+    return "UNKNOWN"
 }
 
-/// Get signal from name
+// Get signal from name
 pub fn from_name(name: string) -> i32 {
-    let upper = string::to_upper(name);
-    match upper {
-        "SIGINT" => return 2;
-        "SIGILL" => return 4;
-        "SIGTRAP" => return 5;
-        "SIGABRT" => return 6;
-        "SIGBUS" => return 7;
-        "SIGFPE" => return 8;
-        "SIGUSR1" => return 10;
-        "SIGSEGV" => return 11;
-        "SIGUSR2" => return 12;
-        "SIGPIPE" => return 13;
-        "SIGALRM" => return 14;
-        "SIGTERM" => return 15;
-        "SIGCHLD" => return 17;
-        "SIGCONT" => return 18;
-        "SIGSTOP" => return 19;
-        "SIGTSTP" => return 20;
-        "SIGTTIN" => return 21;
-        "SIGTTOU" => return 22;
-        "SIGXCPU" => return 24;
-        "SIGXFSZ" => return 25;
-        "SIGVTALRM" => return 26;
-        "SIGPROF" => return 27;
-        "SIGWINCH" => return 28;
-        _ => return -1;
-    }
+    if name == "SIGHUP" { return 1 }
+    if name == "SIGINT" { return 2 }
+    if name == "SIGQUIT" { return 3 }
+    if name == "SIGILL" { return 4 }
+    if name == "SIGTRAP" { return 5 }
+    if name == "SIGABRT" { return 6 }
+    if name == "SIGBUS" { return 7 }
+    if name == "SIGFPE" { return 8 }
+    if name == "SIGKILL" { return 9 }
+    if name == "SIGUSR1" { return 10 }
+    if name == "SIGSEGV" { return 11 }
+    if name == "SIGUSR2" { return 12 }
+    if name == "SIGPIPE" { return 13 }
+    if name == "SIGALRM" { return 14 }
+    if name == "SIGTERM" { return 15 }
+    if name == "SIGCHLD" { return 17 }
+    if name == "SIGCONT" { return 18 }
+    if name == "SIGSTOP" { return 19 }
+    if name == "SIGTSTP" { return 20 }
+    if name == "SIGTTIN" { return 21 }
+    if name == "SIGTTOU" { return 22 }
+    if name == "SIGXCPU" { return 24 }
+    if name == "SIGXFSZ" { return 25 }
+    if name == "SIGVTALRM" { return 26 }
+    if name == "SIGPROF" { return 27 }
+    if name == "SIGWINCH" { return 28 }
+    return -1
 }
 
-/// Get signal description
+// Get signal description
 pub fn description(sig: i32) -> string {
-    match sig {
-        2 => return "Interrupt (Ctrl+C)";
-        4 => return "Illegal instruction";
-        5 => return "Trace trap";
-        6 => return "Abort";
-        7 => return "Bus error";
-        8 => return "Floating point exception";
-        10 => return "User-defined signal 1";
-        11 => return "Segmentation fault";
-        12 => return "User-defined signal 2";
-        13 => return "Broken pipe";
-        14 => return "Alarm clock";
-        15 => return "Termination request";
-        17 => return "Child process status changed";
-        18 => return "Continue";
-        19 => return "Stop";
-        20 => return "Terminal stop (Ctrl+Z)";
-        21 => return "Background read from terminal";
-        22 => return "Background write to terminal";
-        24 => return "CPU time limit exceeded";
-        25 => return "File size limit exceeded";
-        26 => return "Virtual alarm clock";
-        27 => return "Profiling timer expired";
-        28 => return "Window size changed";
-        _ => return "Unknown signal";
-    }
+    if sig == SIGHUP { return "Hangup" }
+    if sig == SIGINT { return "Interrupt (Ctrl+C)" }
+    if sig == SIGQUIT { return "Quit" }
+    if sig == SIGILL { return "Illegal instruction" }
+    if sig == SIGTRAP { return "Trace trap" }
+    if sig == SIGABRT { return "Abort" }
+    if sig == SIGBUS { return "Bus error" }
+    if sig == SIGFPE { return "Floating point exception" }
+    if sig == SIGKILL { return "Killed" }
+    if sig == SIGUSR1 { return "User-defined signal 1" }
+    if sig == SIGSEGV { return "Segmentation fault" }
+    if sig == SIGUSR2 { return "User-defined signal 2" }
+    if sig == SIGPIPE { return "Broken pipe" }
+    if sig == SIGALRM { return "Alarm clock" }
+    if sig == SIGTERM { return "Termination request" }
+    if sig == SIGCHLD { return "Child process status changed" }
+    if sig == SIGCONT { return "Continue" }
+    if sig == SIGSTOP { return "Stop" }
+    if sig == SIGTSTP { return "Terminal stop (Ctrl+Z)" }
+    if sig == SIGTTIN { return "Background read from terminal" }
+    if sig == SIGTTOU { return "Background write to terminal" }
+    if sig == SIGXCPU { return "CPU time limit exceeded" }
+    if sig == SIGXFSZ { return "File size limit exceeded" }
+    if sig == SIGVTALRM { return "Virtual alarm clock" }
+    if sig == SIGPROF { return "Profiling timer expired" }
+    if sig == SIGWINCH { return "Window size changed" }
+    return "Unknown signal"
 }
 
-/// Set up common handlers for graceful shutdown
-pub fn setup_shutdown_handlers(on_shutdown: fn() -> void) -> void {
-    // Handle SIGINT (Ctrl+C)
-    register(SIGINT, fn(sig: i32) {
-        on_shutdown();
-        sys::exit(0);
-    });
-    
-    // Handle SIGTERM
-    register(SIGTERM, fn(sig: i32) {
-        on_shutdown();
-        sys::exit(0);
-    });
+// ==================== SETUP HELPERS ====================
+
+// NOO-3455: het origineel registreerde hier closures (`fn(sig) { on_shutdown();
+// sys::exit(0) }`). Closure-argumenten ondersteunt de compiler nog niet
+// (lambda-cluster box/constant). Vereenvoudigde variant: runtime-default
+// shutdown-handlers op SIGINT/SIGTERM; de on_shutdown-callback komt terug
+// zodra lambda-argumenten ondersteund worden.
+pub fn setup_shutdown_handlers() {
+    __builtin_signal_default_shutdown()
 }
 
-/// Setup crash handlers for debugging
-pub fn setup_crash_handlers(on_crash: fn(string) -> void) -> void {
-    // Handle SIGSEGV
-    register_ex(SIGSEGV, fn(info: SigInfo) {
-        on_crash("Segmentation fault at " + ptr::to_string(info.addr));
-        sys::abort();
-    });
-    
-    // Handle SIGABRT
-    register(SIGABRT, fn(sig: i32) {
-        on_crash("Program aborted");
-        sys::abort();
-    });
-    
-    // Handle SIGFPE
-    register(SIGFPE, fn(sig: i32) {
-        on_crash("Floating point exception");
-        sys::abort();
-    });
-    
-    // Handle SIGBUS
-    register_ex(SIGBUS, fn(info: SigInfo) {
-        on_crash("Bus error at " + ptr::to_string(info.addr));
-        sys::abort();
-    });
-    
-    // Handle SIGILL
-    register_ex(SIGILL, fn(info: SigInfo) {
-        on_crash("Illegal instruction at " + ptr::to_string(info.addr));
-        sys::abort();
-    });
+// NOO-3455: zelfde vereenvoudiging: runtime-default crash handlers
+// (abort op SIGSEGV/SIGBUS/SIGILL/SIGFPE/SIGABRT) zonder on_crash-callback.
+pub fn setup_crash_handlers() {
+    __builtin_signal_default_crash()
 }

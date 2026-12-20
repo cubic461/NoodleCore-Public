@@ -72,7 +72,6 @@ Draaien: `python -m pytest tests/ -v` (zie CONTRIBUTING.md).
 | `test_stack_frame_basic` | 2 |  |
 | `test_stdlib_basic` | 1 |  |
 | `test_string_llvm_gen` | 3 | Test to verify that functions with string return types generate correct LLVM IR. |
-| `test_string_methods` | 11 | Noodle Lang::String Methods Test - test_string_methods.py |
 | `test_string_ops_basic` | 3 |  |
 | `test_string_return_fix` | 2 | Test to verify that string return types are correctly mapped to i8* in LLVM IR. |
 | `test_symbol_table_basic` | 1 |  |

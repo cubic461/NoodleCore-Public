@@ -30,11 +30,26 @@ BEWUST = {
     ("docs/grammar/language_specification.md", "loop_arena.py"),  # wacht op snapshot-refresh (F8)
     ("CONTRIBUTING.md", "search.nc"),                              # tutorial-fictie
     ("CANONICAL.md", None),                                        # changelog noteert historisch
+    ("CANONICAL.md", "_IMPLEMENTATION_REPORT.md"),                 # glob-vermelding, geen pad
+    ("docs/grammar/phase2_language_extensions.md", "pattern_matching_lexer.py"),  # prototype-periode
+    ("docs/grammar/phase2_language_extensions.md", "simple_pattern_test.py"),     # prototype-periode
+}
+
+# Historische implementatie-verslagen (CANONICAL: gearchiveerd): verwijzen
+# per definitie naar de prototype-boom (NoodleLex-periode), niet naar deze
+# checkout. Alleen CHECK A (paden) vrijgesteld; inhoudelijke checks gelden.
+HISTORISCHE_RAPPORTEN = {
+    "docs/grammar/COLLECTIONS_IMPLEMENTATION_REPORT.md",
+    "docs/grammar/IO_ABSTRACTIONS_IMPLEMENTATION_REPORT.md",
+    "docs/grammar/PATTERN_MATCHING_IMPLEMENTATION_REPORT.md",
+    "docs/grammar/GENERIC_TYPE_IMPLEMENTATION_REPORT.md",
 }
 
 def b(code, pad, regel, tekst):
     # bewuste uitzonderingen (2dec review): zie BEWUST-tabel hierboven
     if code == "A" and (pad, os.path.basename(tekst.split(": ")[-1])) in BEWUST:
+        return
+    if code == "A" and pad in HISTORISCHE_RAPPORTEN:
         return
     if code == "B" and pad == "CANONICAL.md":
         return  # changelog noteert historisch wat verwijderd is
@@ -104,8 +119,8 @@ gecheckt["statusclaims"] = len(claims)
 
 # code-bewijs per bekend claim-onderwerp
 BEWIJS = {
-    "async": ("src/noodle_lang/parser.py", r"is_async|ASYNC"),
-    "actor": ("src/noodle_lang/parser.py", r"(?i)actor|mailbox|spawn"),
+    "async": ("src/noodle_lang/parser_new.py", r"is_async|ASYNC"),
+    "actor": ("src/noodle_lang/parser_new.py", r"(?i)actor|mailbox|spawn"),
     "regio|arena|region": ("src", None),
 }
 def _vind_bewijs(kandidaat):

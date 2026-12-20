@@ -1,4 +1,4 @@
-// noodledb_compression.nc - NDB Column Compression
+// noodledb_compression.nc - NDB Column Compression (internal-ref)
 // Scheme's volgens NDB VISION 2030 principe 16: RLE, DELTA+VARINT, DICTIONARY.
 // Formaat is byte-gebaseerd, compatibel met Python referentie
 // (noodledb/compression/ndb_compression_ref.py).
@@ -29,19 +29,19 @@ pub fn ndbc_worst_case_int(n: int64) -> int64 {
 }
 
 // Zigzag: map signed -> unsigned varint-friendly
-// intern: `v << 1` op negatieve v in C is defined (int64 wrap); OK.
+// internal-ref: `v << 1` op negatieve v in C is defined (int64 wrap); OK.
 fn ndbc_zz_enc(v: int64) -> int64 {
     return (v << 1) ^ (v >> 63)
 }
 
 fn ndbc_zz_dec(v: int64) -> int64 {
-    // intern FIX (v2): mask na arithmetic >> 1 forceert logische shift.
+    // internal-ref FIX (v2): mask na arithmetic >> 1 forceert logische shift.
     // Zonder mask: zz_dec van pattern -1 (= 2^64-1) geeft 0 i.p.v. INT64_MIN.
     return ((v >> 1) & 9223372036854775807) ^ (0 - (v & 1))
 }
 
 // Write unsigned varint at buf[pos], return new pos
-// intern FIX (v2): de vorige aanpak `(rest & 0x7FFF..FF) >> 7` liet bit 63
+// internal-ref FIX (v2): de vorige aanpak `(rest & 0x7FFF..FF) >> 7` liet bit 63
 // VALLEN: zigzag patronen >= 2^63 (origineel <= -2^62) kregen 9 bytes i.p.v.
 // 10 -> stille datacorruptie. Correct: arithmetic >> 7 + mask 2^57-1 (top 7
 // sign-vulbits weg). Alle 64 bits blijven behouden.

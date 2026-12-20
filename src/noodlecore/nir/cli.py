@@ -110,7 +110,7 @@ def _resolve_includes(source: str, file_path: Path, _seen: set | None = None) ->
     source = use_pattern.sub(_replace, source)
     source = use_pattern2.sub(_replace, source)
 
-    # __init__.nc-gestuurde her-export. Een `pub use naam` in een
+    # internal-ref: __init__.nc-gestuurde her-export. Een `pub use naam` in een
     # ge-include-de module betekent: die crate-fn is ook voor gebruikerscode
     # aanroepbaar. Implementatie: herschrijf in de SAMENGESTELDE source de
     # regel naar `pub(crate) use naam` (marker-syntax) en documenteer hem in
@@ -121,7 +121,7 @@ def _resolve_includes(source: str, file_path: Path, _seen: set | None = None) ->
                             re.MULTILINE)
 
     def _pub_use_repl(m):
-        return f"{m.group(1)}pub(crate) use {m.group(2)}  // her-export"
+        return f"{m.group(1)}pub(crate) use {m.group(2)}  // internal-ref re-export"
 
     source = pub_use_re.sub(_pub_use_repl, source)
 
@@ -365,7 +365,7 @@ def cmd_compile(args) -> int:
         # Generate LLVM IR
         llvm_ir = generate_llvm_ir(ast_module)
 
-        # Apply inline caching and block layout optimizations
+        # Apply inline caching and block layout optimizations (internal-ref)
         if getattr(args, 'inline_cache', True) and not getattr(args, 'no_inline_cache', False):
             from noodlecore.nir.inline_cache_optimizer import optimize_llvm_ir
             llvm_ir, ic_summary = optimize_llvm_ir(llvm_ir)
@@ -422,7 +422,7 @@ def cmd_nc_compile(args) -> int:
         source = _resolve_includes(source, file_path)
         
         # Parse .nc to AST
-        # NOO-1468: filename meegeven zodat semantic errors (bv. undeclared
+        # internal-ref: filename meegeven zodat semantic errors (bv. undeclared
         # identifier) de echte bestandsnaam tonen i.p.v. '<source>'.
         nc_ast = parse_nc(source, str(file_path))
         
@@ -431,7 +431,7 @@ def cmd_nc_compile(args) -> int:
         
         # Convert .nc AST to NIR
         converter = NCToNIRConverter()
-        # regel->bestand-map voor de priv-veld-check (werkt
+        # internal-ref fase-2: regel->bestand-map voor de priv-veld-check (werkt
         # op de gepreprocesde source; zonder includes is de check een no-op).
         converter.build_line_file_map(source, str(file_path))
         nir_module = converter.convert(nc_ast)
@@ -454,7 +454,7 @@ def cmd_nc_compile(args) -> int:
         
         llvm_ir = generate_llvm_ir(nir_module)
         
-        # Apply inline caching and block layout optimizations
+        # Apply inline caching and block layout optimizations (internal-ref)
         if getattr(args, 'inline_cache', False) and not getattr(args, 'no_inline_cache', False):
             from noodlecore.nir.inline_cache_optimizer import optimize_llvm_ir
             llvm_ir, ic_summary = optimize_llvm_ir(llvm_ir)
@@ -558,7 +558,7 @@ def _get_nc_link_flags() -> list:
 
 
 def _module_uses_mgpu(nir_module) -> bool:
-    """Detecteert nc_mgpu_* aanroepen in de NIR-module.
+    """internal-ref: detecteert nc_mgpu_* aanroepen in de NIR-module.
 
     Scant CallInst-targets op de nc_mgpu_ prefix (bridge-ABI:
     nc_mgpu_ndev/_dev_name/_run_vscale/_run_gemm/...). Net als de
@@ -585,14 +585,14 @@ def _module_uses_mgpu(nir_module) -> bool:
 
 
 def _build_mgpu_backends(output_path: Path, cc: str, verbose: bool) -> bool:
-    """intern: bouwt libncu_hal/libnvk_hal naast de output-exe.
+    """internal-ref: bouwt libncu_hal/libnvk_hal naast de output-exe.
 
     De dispatcher (in de exe gelinkt) dlopen't de backends via
-    env-override, OS-zoekpad of dladdr-dir. Door ze naast
+    env-override, OS-zoekpad of dladdr-dir (internal-ref). Door ze naast
     de exe te zetten vindt de bridge ze via _NSGetExecutablePath
     (macOS) of dladdr (Linux) — geen env-vars nodig.
 
-    -D symbool-renames i.p.v. objcopy (Mach-O-les, intern):
+    -D symbool-renames i.p.v. objcopy (Mach-O-les, internal-ref):
     gelijk aan build_multi_gpu.sh. Reuse: als de .so's al naast een
     recente exe liggen (zelfde runtime-bron, nieuwere mtime), skip.
     """
@@ -617,7 +617,7 @@ def _build_mgpu_backends(output_path: Path, cc: str, verbose: bool) -> bool:
 
     cu_src, vk_src = rt / 'hal_cuda_runtime.c', rt / 'hal_vulkan_runtime.c'
     if not cu_src.exists() or not vk_src.exists():
-        print("[WARN] intern: hal_cuda/vulkan_runtime.c ontbreken — "
+        print("[WARN] internal-ref: hal_cuda/vulkan_runtime.c ontbreken — "
               "multi-GPU backends niet gebouwd", file=sys.stderr)
         return False
 
@@ -631,7 +631,7 @@ def _build_mgpu_backends(output_path: Path, cc: str, verbose: bool) -> bool:
             continue
         syms = hal_syms(src)
         if not syms:
-            print(f"[WARN] intern: geen nc_hal_* symbolen in "
+            print(f"[WARN] internal-ref: geen nc_hal_* symbolen in "
                   f"{src.name}", file=sys.stderr)
             return False
         defs = [f'-D{s}={prefix}{s}' for s in syms]
@@ -643,10 +643,10 @@ def _build_mgpu_backends(output_path: Path, cc: str, verbose: bool) -> bool:
                '-lpthread', *ldl]
         r = _sp.run(cmd, capture_output=True, text=True, timeout=300)
         if r.returncode != 0:
-            print(f"[ERROR] intern: backend-build {out_so.name} faalde:"
+            print(f"[ERROR] internal-ref: backend-build {out_so.name} faalde:"
                   f"\n{r.stderr[:400]}", file=sys.stderr)
             return False
-        # intern-les: harde verify dat de renames écht geëxporteerd
+        # internal-ref-les: harde verify dat de renames écht geëxporteerd
         # worden (stille objcopy-no-op klasse defect vangen).
         chk = _sp.run(['nm', '-g', str(out_so)], capture_output=True,
                       text=True, timeout=60)
@@ -658,55 +658,97 @@ def _build_mgpu_backends(output_path: Path, cc: str, verbose: bool) -> bool:
                 have.add(toks[-1].lstrip('_'))
         missing = want - have
         if missing:
-            print(f"[ERROR] intern: {out_so.name} mist gerenamede "
+            print(f"[ERROR] internal-ref: {out_so.name} mist gerenamede "
                   f"symbolen: {sorted(missing)[:4]}", file=sys.stderr)
             return False
         if verbose:
-            print(f"[INFO] intern: backend {out_so.name} gebouwd "
+            print(f"[INFO] internal-ref: backend {out_so.name} gebouwd "
                   f"({len(want)} symbolen)")
     return True
 
 
 def _link_mgpu(clang_args: list, cc: str, verbose: bool,
                targets_win: bool = False) -> bool:
-    """intern: link bridge + dispatcher in de exe (C-ABI int64)."""
+    """internal-ref: link bridge + dispatcher in de exe (C-ABI int64)."""
     rt = Path(__file__).parent.parent / 'runtime'
     bridge, disp = rt / 'hal_mgpu_bridge.c', rt / 'hal_multi_gpu.c'
     if not bridge.exists() or not disp.exists():
-        print("[WARN] intern: hal_mgpu_bridge.c/hal_multi_gpu.c "
+        print("[WARN] internal-ref: hal_mgpu_bridge.c/hal_multi_gpu.c "
               "ontbreken — nc_mgpu_* linkt niet", file=sys.stderr)
         return False
     ldl = [] if targets_win else ['-ldl']
     clang_args.extend([str(bridge), str(disp), '-lpthread', *ldl,
                        '-I' + str(rt)])
     if verbose:
-        print("[INFO] intern: linking hal_mgpu_bridge.c + "
+        print("[INFO] internal-ref: linking hal_mgpu_bridge.c + "
               "hal_multi_gpu.c (multi-GPU dispatcher)")
     return True
 
 
-# intern link-stap 2b: cross-module NDB-externs (.nc-definitie-modules)
+# internal-ref link-stap 2b: cross-module NDB-externs (.nc-definitie-modules)
 # ---------------------------------------------------------------
 # De executor (in de include-IR van user-code) declareert ~93 functies als
 # extern (ndb_sec_*, ndbps_*, ndb_autoix_*, ndb_jit_autotune_*, ndb_persist_*,
 # ndbv2_*, ndb579_*, ndb_cdc_*, ndbc_*). Definities wonen in aparte .nc-modules
 # die de include-resolutie NIET binnenhaalt; de volledige dylib-build linkt ze
 # allemaal mee (ndb_build_dylib.py), de standalone native-build deed dat niet.
-# Bewijs 18okt (testwerk/noo1259_step2): inc-IR + deze 10 modules + C-helpers
+# Bewijs 18okt (run-scratch/noo1259_step2): inc-IR + deze 10 modules + C-helpers
 # + shim => LINK_RC=0, probe RUN_RC=0 'connect ok' (NDB_WARMUP_OFF=1).
 # Patroon = dylib-pariteit: gedeelde StructRegistry (2-pass), CCodeGenerator
 # export pub fns, static-flip op _g_/g_ globals (dylib-build doet hetzelfde,
-# scripts/ndb_build_dylib.py intern static-flip) tegen dup-symbolen.
+# scripts/ndb_build_dylib.py internal-ref static-flip) tegen dup-symbolen.
 _NDB_MODULE_NAMES = [
     'noodledb_security', 'noodledb_packed_store', 'noodledb_jit',
     'noodledb_autoix', 'noodledb_sql_persist', 'noodledb_v2store',
     'noodledb_hnsw', 'noodledb_cdc', 'noodledb_compression',
     'noodledb_compression_t2',
+    # internal-ref: policy-gate + ledger werden niet meegecompileerd, zodat
+    # _ndb1296_gate_sql/_ndb_ledger_* undefined bleven en runtime tegen
+    # de STALE libnoodledb_noo38.dylib (install-name /tmp/...) resolveten
+    # -> gemengde engine-domeinen -> free()-SEGV in ndb_warmup_churn.
+    'noodledb_policy', 'noodledb_ledger',
+    # internal-ref (20okt): internal-ref voegde noodledb_adaptive_loop.nc toe
+    # (ndbal_* gate/stats) maar alléén aan de dylib-build; de executor
+    # extern-referenced ndbal_get_mode/heat_score/log_at/stats -> undefined
+    # op de standalone exe-link (exec7_fix build 20okt). Zelfde set houdt
+    # beide link-routes synchroon. De loop-module dependeert op
+    # noodledb_adaptive.nc (ndbas_* access/score, internal-ref heat-koppeling)
+    # -> die module moet mee (2e link-fout zelfde build).
+    'noodledb_adaptive_loop',
+    'noodledb_adaptive',
+    # internal-ref (15nov): executor/sql/query_builder ontbraken -> undefined
+    # _ndb_exec_*/_ndb_drop_table/_ndb_execute_ast/_npl_run_gate op de
+    # standalone exe-link (api-include trekt executor-chain externs in het
+    # IR). Zelfde klasse als internal-ref: lijst synchroon houden met de
+    # dylib-build (die deze modules wél linkt, ndb_build_dylib.py 128-137).
+    # internal-ref (15nov): volledige dylib-pariteitsset (ndb_build_dylib.py),
+    # minus test-modules, minus de include-chain-modules (sql/executor/
+    # parser/wal/sysstate/api/core komen al in het user-IR terecht via
+    # include "noodledb_sql_api.nc" — apart compilen gaf 210 duplicate-
+    # symbolen, build8-bewijs). Alleen extern-definitie-modules die NIET
+    # via include binnenkomen, plus executor-afhankelijke hulpmodules.
+    'noodledb_query_builder',
+    'noodledb_sysstate2',
+    # internal-ref (15nov, b16): noodledb_compliance + sysstate zitten in de
+    # include-chain van drivers (api→sysstate→compliance) — apart compilen
+    # geeft c_*/ss_*-dups. Alleen meelinken als NIET ge-include.
+    'noodledb_hybrid',
+    'noodledb_fts',
+    'noodledb_replication',
+    'noodledb_sharding',
+    'noodledb_raft',
+    'noodledb_raft_net',
+    'noodledb_raft_lan',
+    'noodledb_repl_net',
+    'noodledb_partition_loop',
+    'noodledb_planner_adaptive',
+    'noodledb_jit_race',
+    'noodledb_graph',
 ]
 
 
 def _ndb_repo_root(stdlib_dir: Path) -> Path:
-    """Repo-root uit de stdlib-locatie (hoofdrepo en publieke layout)."""
+    """Repo-root uit de stdlib-locatie (hoofdrepo én publieke layout)."""
     p = stdlib_dir.parent          # .../src
     if p.name == 'src':
         if p.parent.name == 'noodle-lang':   # hoofdrepo: <root>/noodle-lang/src
@@ -775,10 +817,10 @@ def _ndb_build_module_objs(stdlib_dir: Path, repo_root: Path,
             if is_struct and not is_extern:
                 shared_registry.register_from_ast(st)
 
-    # v2store-C includeert noodledb_runtime.h -> -I v2-dir.
+    # v2store-C includeert noodledb_runtime.h -> -I v2-dir (internal-ref).
     # Zoekvolgorde: hoofdrepo-layout (repo/noodle-core/src/noodledb_v2),
-    # dan sibling-checkout (repo-naast elkaar op dezelfde machine), dan
-    # binnen de repo zelf.
+    # dan sibling-checkout (repo-naast elkaar op dezelfde machine, zoals
+    # de 18okt-probe deed), dan binnen de repo zelf (publieke sync later).
     v2_dir = None
     for _cand in (repo_root / 'noodle-core' / 'src' / 'noodledb_v2',
                   repo_root.parent / 'noodle-core' / 'src' / 'noodledb_v2',
@@ -858,11 +900,15 @@ def cmd_native_build(args) -> int:
     import subprocess
     import tempfile
     
+    # internal-ref: c_code init voor beide routes (LLVM-route genereert geen
+    # c_code; http-link-detectie checkt er veilig op)
+    c_code = ''
+
     # BENCH-FIX: -flto breaks alloc() pointer arithmetic at -O0 on macOS clang.
     # Only enable LTO when explicitly requested via --lto flag.
     lto_flag = getattr(args, 'lto', False)
     
-    # intern: --omp = OpenMP parallel for op de C-backend. Impliceert
+    # internal-ref: --omp = OpenMP parallel for op de C-backend. Impliceert
     # --backend c (de OMP-emitter zit in nc_to_c.py). Combineerbaar met
     # --hal: dan stuurt de HAL-scheduler alles toch al naar cpu-c.
     omp_mode = bool(getattr(args, 'omp', False)) and \
@@ -904,7 +950,7 @@ def cmd_native_build(args) -> int:
             print(f"[INFO] Parsing {file_path}...")
         
         # Parse .nc to AST
-        # NOO-1468: filename meegeven zodat semantic errors (bv. undeclared
+        # internal-ref: filename meegeven zodat semantic errors (bv. undeclared
         # identifier) de echte bestandsnaam tonen i.p.v. '<source>'.
         nc_ast = parse_nc(source, str(file_path))
         
@@ -913,24 +959,24 @@ def cmd_native_build(args) -> int:
         
         # Convert .nc AST to NIR
         converter = NCToNIRConverter()
-        # regel->bestand-map voor de priv-veld-check (werkt
+        # internal-ref fase-2: regel->bestand-map voor de priv-veld-check (werkt
         # op de gepreprocesde source; zonder includes is de check een no-op).
         converter.build_line_file_map(source, str(file_path))
         nir_module = converter.convert(nc_ast)
         
         # === NIR OPTIMIZATION (Fase 1: SIMD/vectorisatie pipeline) ===
-        # Pas NIR optimalisatie toe voor backend code generatie.
+        # Pas NIR optimalisatie toe vóór backend code generatie.
         # Dit omvat: constant folding, DCE, CSE.
         # SIMD auto-vectorisatie is alleen actief voor LLVM backend.
         opt_level = getattr(args, 'opt_level', 2)
-        # --hal-chain impliceert --hal. MOET voor de
+        # internal-ref fase 4: --hal-chain impliceert --hal. MOET vóór de
         # hal_mode-beslissing hieronder: anders draait de NIR-optimizer
         # (CSE/constant-folding) die de loop-structuren herschrijft
         # waardoor MSL-translatie (en dus pin-policy) stil degradeert.
         if getattr(args, 'hal_chain', False):
             args.hal = True
-        # HAL-mode (backend=adaptive): NIET
-        # optimaliseren voor scheduling. CSE/constant-folding herschrijft
+        # internal-ref fase 2 (17 aug): in HAL-mode (backend=adaptive) NIET
+        # optimaliseren vóór scheduling. CSE/constant-folding herschrijft
         # loops (GEP-index != gid, mov-copies) waardoor
         # NIRToMSLConverter de kernels niet meer herkent -> gpu-metal
         # degradeerde STIL naar cpu-llvm/cpu-c. De optimizer draait
@@ -943,7 +989,7 @@ def cmd_native_build(args) -> int:
             # C backend: clang -O3 doet eigen vectorisatie, NIR SIMD pass
             # zou SIMD instructies genereren die nc_to_c niet kan vertalen.
             # Algemene optimalisaties (CF/DCE/CSE) zijn veilig voor alle backends.
-            # intern (klasse A): AutoVectorizerPass genereert structureel
+            # internal-ref (klasse A): AutoVectorizerPass genereert structureel
             # kapotte NIR (19/19 .vector-emissies clang-invalid, 0 valide:
             # weggegooide loop-headers, <8 x float> op int-loops, None-
             # operanden). SIMD-pass default UIT voor alle backends; klasse
@@ -974,12 +1020,12 @@ def cmd_native_build(args) -> int:
         backend_choice = getattr(args, 'backend', 'adaptive')
         profiles = select_backends(nir_module)
         
-        # === HAL MODE: hardware-bewuste backend-keuze ===
+        # === HAL MODE (internal-ref): hardware-bewuste backend-keuze ===
         # Detecteert echte hardware (CPU caps + GPU's) en laat de
         # HALScheduler de per-functie keuze herberekenen. Legacy
         # Backend enum blijft leidend voor de build-pipeline zelf.
-        gpu_names = []  # gpu-metal functies (voor wrappers)
-        # intern: platform-GPU-backend overal beschikbaar (ook zonder
+        gpu_names = []  # internal-ref fase 2: gpu-metal functies (voor wrappers)
+        # internal-ref: platform-GPU-backend overal beschikbaar (ook zonder
         # --hal; de LLVM-fallback-link gebruikt hem voor hal-runtimes).
         _gpu_be_name = None
         if getattr(args, 'hal', False):
@@ -987,14 +1033,14 @@ def cmd_native_build(args) -> int:
             devices = HardwareDetector.detect_all()
             hal_sched = HALScheduler(devices=devices)
             hal_plan = hal_sched.schedule_module(nir_module)
-            # intern fase 3c: --hal-force-gpu — override alléén de
+            # internal-ref fase 3c: --hal-force-gpu — override alléén de
             # MSL-translatable kernel-functies naar gpu-metal (default-
             # policy stuurt reduce->CPU wegens upload-kost). Niet-kernel
             # functies houden hun HAL-keuze; dit is het test-pad voor
             # GPU-reduce + expliciete override voor GPU-resident data.
             if getattr(args, 'hal_force_gpu', False):
                 from noodlecore.nir.hal import get_backend as _get_be
-                # intern: --hal-force-gpu duwt naar de PLATFORM-GPU-
+                # internal-ref: --hal-force-gpu duwt naar de PLATFORM-GPU-
                 # backend (macOS -> gpu-metal; overriden via
                 # NC_HAL_GPU_BACKEND, bijv. gpu-vulkan voor MoltenVK).
                 _gname = hal_sched._platform_gpu_backend(None) or "gpu-metal"
@@ -1005,7 +1051,7 @@ def cmd_native_build(args) -> int:
                             hal_plan[_name] = (_gm, "force: " + _gname +
                                                " (--hal-force-gpu)")
             hal_to_legacy = {"cpu-c": Backend.C, "cpu-llvm": Backend.LLVM}
-            # intern: GPU-backend die bij het platform past (macOS ->
+            # internal-ref: GPU-backend die bij het platform past (macOS ->
             # gpu-metal; Linux+NVIDIA -> gpu-cuda). De wrapper-generator
             # en de te linken runtime worden daarop gekozen.
             _gpu_be_name = hal_sched._platform_gpu_backend(None)
@@ -1017,7 +1063,7 @@ def cmd_native_build(args) -> int:
                 be, reason = entry
                 if _gpu_be_name and be.name == _gpu_be_name:
                     gpu_names.append(name)
-                    # intern fase 2 (383a8bec): ECHTE GPU-build. De functie
+                    # internal-ref fase 2 (383a8bec): ECHTE GPU-build. De functie
                     # gaat naar de C-subset; apply_*_wrappers() vervangt
                     # de body door een GPU-dispatch wrapper (runtime
                     # compile) met CPU-fallback. Geen deval meer.
@@ -1025,7 +1071,7 @@ def cmd_native_build(args) -> int:
                 else:
                     p.backend = hal_to_legacy.get(be.name, Backend.C)
                 p.reason = f"HAL[{be.name}]: {reason}"
-            # intern benchmark-cache (disk): een eerdere `hal --bench`
+            # internal-ref benchmark-cache (disk): een eerdere `hal --bench`
             # meting voor deze module is het sterkste bewijs en
             # overschrijft de per-func heuristiek (komt NA de loop).
             src_file = getattr(args, 'file', None)
@@ -1051,10 +1097,10 @@ def cmd_native_build(args) -> int:
                           f"(backends: {', '.join(d.backend_names)})")
                 if gpu_names:
                     print(f"[INFO] HAL: {len(gpu_names)} func(s) -> "
-                          f"{_gpu_be_name} (intern/intern: C-wrapper + "
+                          f"{_gpu_be_name} (internal-ref/internal-ref: C-wrapper + "
                           f"GPU "
                           f"dispatch; CPU-fallback ingebouwd)")
-            # intern float-safety: VERWIJDERD (16 aug, na c85ab713). De
+            # internal-ref float-safety: VERWIJDERD (16 aug, na c85ab713). De
             # uniform-LLVM policy bestond omdat mixed C+LLVM float calling
             # onbewijsbaar was. Sinds 4ea9f631 (arg-path bitcast) en
             # c85ab713 (return-path bitcast + NIR float-propagatie) is de
@@ -1093,8 +1139,8 @@ def cmd_native_build(args) -> int:
             else:
                 print(f"[INFO] Module backend: {module_backend.value}")
         
-        # Check for C compiler (intern: NC_CC env-override — machines
-        # zonder clang, bijv. testlaptop met alleen msys64-gcc, kunnen nu
+        # Check for C compiler (NC_CC env-override — machines zonder
+        # clang, bijv. een Windows-machine met alleen msys64-gcc, kunnen nu
         # NC_CC=gcc of NC_CC=/abs/pad/naar/gcc gebruiken; default clang)
         _cc = os.environ.get('NC_CC', 'clang')
         try:
@@ -1102,9 +1148,9 @@ def cmd_native_build(args) -> int:
         except (subprocess.CalledProcessError, FileNotFoundError):
             print(f"[ERROR] '{_cc}' not found in PATH", file=sys.stderr)
             print(f"[HINT] Install LLVM/Clang and add to PATH, or set "
-                  f"NC_CC=/path/to/gcc", file=sys.stderr)
+                  f"NC_CC=/path/to/gcc (internal-ref)", file=sys.stderr)
             return 1
-        # intern: gcc kan geen LLVM IR (.ll) consumeren — dwing het
+        # internal-ref: gcc kan geen LLVM IR (.ll) consumeren — dwing het
         # C-backend wanneer de geselecteerde compiler gcc is.
         _cc_base = os.path.basename(_cc).lower()
         _cc_is_gcc = ('gcc' in _cc_base or 'mingw' in _cc_base
@@ -1113,11 +1159,11 @@ def cmd_native_build(args) -> int:
             print(f"[INFO] NC_CC={_cc} is geen clang — forcing C backend "
                   f"(gcc kan geen .ll linken)", file=sys.stderr)
             module_backend = Backend.C
-        # intern: cross-compile-detectie — een mingw-triple op een
-        # POSIX-host bouwt voor Windows: -ldl en host-auto-link-libs
+        # internal-ref: cross-compile-detectie — een mingw-triple op een
+        # POSIX-host bouwt vóór Windows: -ldl en host-auto-link-libs
         # (Homebrew ssh2/zip/openssl) zijn daar ongeldig.
         _cc_targets_win = ('mingw' in _cc_base or 'windows' in _cc_base)
-        # intern: probe of de compiler -march=native accepteert (MinGW
+        # internal-ref: probe of de compiler -march=native accepteert (MinGW
         # gcc doet dat normaal wel; een enkele vendor-gcc niet).
         try:
             subprocess.run([_cc, '-march=native', '-x', 'c', '-fsyntax-only',
@@ -1130,7 +1176,7 @@ def cmd_native_build(args) -> int:
                   f"overgeslagen", file=sys.stderr)
         
         # === COMPILATION PATH ===
-        # intern: nc_mgpu_*-gebruik éénmalig bepalen (geldt voor alle
+        # internal-ref: nc_mgpu_*-gebruik éénmalig bepalen (geldt voor alle
         # backend-paden; gebruikt door de linker en de backend-builder).
         _uses_mgpu = _module_uses_mgpu(nir_module)
         if module_backend is None:
@@ -1142,7 +1188,7 @@ def cmd_native_build(args) -> int:
             
             obj_files = []
             
-            # intern: cross-backend mapping (altijd definiëren, ook als er
+            # internal-ref: cross-backend mapping (altijd definiëren, ook als er
             # geen C-funcs zijn — de LLVM-generator gebruikt dit voor de
             # float-ABI-bitcast en de C-generator voor extern-declaraties)
             cross_funcs = {
@@ -1163,14 +1209,30 @@ def cmd_native_build(args) -> int:
                 c_sub.structs = nir_module.structs
                 c_sub.global_constants = nir_module.global_constants
                 c_sub.global_variables = nir_module.global_variables
+                # internal-ref: float_array_params (internal-ref) is een
+                # NIRModule-veld dat de handmatige subset-bouw hierboven
+                # NIET meekopieerde. Zonder het verloor de C-generator het
+                # [float]-elementtype van array-params (bv. quantize_vec's
+                # vec): GEP-loads bleven untyped -> internal-ref call-wrap
+                # _nc_to_float op al-float bits -> INT64_MIN i.p.v. de code.
+                c_sub.float_array_params = getattr(
+                    nir_module, 'float_array_params', {}) or {}
+                if getattr(nir_module, 'float_globals', None):
+                    c_sub.float_globals = nir_module.float_globals
                 
                 c_gen = CCodeGenerator(parallel=omp_mode)
-                # intern: geef de C-generator de functies mee die de LLVM
+                # internal-ref: geef de C-generator de functies mee die de LLVM
                 # kant compilen — voorkomt RUNTIME_RENAME_MAP misfire op
                 # user-funcs (matmul → nc_tensor_matmul arity-mismatch).
-                c_code = c_gen.generate(c_sub, cross_backend_funcs=cross_funcs)
+                # internal-ref Gat A: mixed_mode — de internal-ref static-marking
+                # maakt C-subset-symbolen intern; de LLVM-link-unit
+                # declareert ze extern → undefined cross-fn symbolen
+                # (_dequantize_scalar uit _search_packed_asym). In mixed
+                # mode blijft alles external.
+                c_code = c_gen.generate(c_sub, cross_backend_funcs=cross_funcs,
+                                        mixed_mode=True)
 
-                # intern fase 2: gpu-metal funcs in de C-subset krijgen een
+                # internal-ref fase 2: gpu-metal funcs in de C-subset krijgen een
                 # Metal-dispatch wrapper (MSL runtime compile) met ingebouwde
                 # CPU-fallback. Zelfde C-signatuur dus de LLVM-kant (declare)
                 # merkt er niets van.
@@ -1187,7 +1249,7 @@ def cmd_native_build(args) -> int:
                         elif _gpu_be_name == "gpu-vulkan":
                             # Linux: policy koos Vulkan (ICD's aanwezig);
                             # macOS: alleen via NC_HAL_GPU_BACKEND=gpu-vulkan
-                            # (MoltenVK, intern test-pad).
+                            # (MoltenVK, internal-ref test-pad).
                             from noodlecore.nir.hal.vulkan_backend import \
                                 apply_vulkan_wrappers
                             c_code, gpu_wrapped_mixed = \
@@ -1211,15 +1273,15 @@ def cmd_native_build(args) -> int:
                 if 'main' not in c_names:
                     pass  # no main wrapper — LLVM side handles it
                 else:
-                    # intern fix: returnwaarde doorspelen (was: return 0,
+                    # internal-ref fix: returnwaarde doorspelen (was: return 0,
                     # slikte _noodle_main()'s exit code door)
-                    # intern: argc/argv doorgeven aan de runtime zodat
+                    # internal-ref: argc/argv doorgeven aan de runtime zodat
                     # nc_argc()/nc_argv() in native binaries werken.
                     c_code += ('\nint main(int argc, char** argv) { '
                                '__nc_set_args(argc, argv); '
                                'return (int)_noodle_main(); }\n')
                 
-                # intern: encoding='utf-8' — Windows cp1252 kan <-> in
+                # internal-ref: encoding='utf-8' — Windows cp1252 kan ↔ in
                 # nc_to_c-comments niet encoderen (charmap codec error).
                 with tempfile.NamedTemporaryFile(mode='w', suffix='.c',
                                                  encoding='utf-8',
@@ -1238,7 +1300,7 @@ def cmd_native_build(args) -> int:
                 c_path.unlink()
                 if r.returncode != 0:
                     print(f"[ERROR] C subset compilation failed:", file=sys.stderr)
-                    print(r.stderr[:5000], file=sys.stderr)  # intern: volledig genoeg om te diagnosticeren (was 500)
+                    print(r.stderr[:5000], file=sys.stderr)  # internal-ref: volledig genoeg om te diagnosticeren (was 500)
                     return 1
                 obj_files.append(str(c_ll))
             
@@ -1259,7 +1321,7 @@ def cmd_native_build(args) -> int:
                 inline_profs = analyze_inlining(llvm_sub)
                 from noodlecore.nir.llvm_generator import LLVMIRGenerator
                 llvm_gen = LLVMIRGenerator()
-                # intern: voor de LLVM-generator zijn de CROSS-functies de
+                # internal-ref: voor de LLVM-generator zijn de CROSS-functies de
                 # C-gecompileerden (c_names) — hun int64_t-signatuur dicteert
                 # de ABI (float args als i64 raw bits, zie gen_call). De
                 # NIR return-type wordt meegegeven zodat gen_call ook de
@@ -1281,7 +1343,7 @@ def cmd_native_build(args) -> int:
                 
                 # Add 'declare' statements for functions compiled via C
                 # so the LLVM linker knows they exist externally.
-                # intern fix: llvm_generator emit zelf AL een declare voor
+                # internal-ref fix: llvm_generator emit zelf AL een declare voor
                 # cross-backend callees (gen_call -> declared_functions),
                 # met de ECHTE signatuur. De oude string-check
                 # ('define.*@x' als letterlijke tekst, nooit regex) zag
@@ -1309,7 +1371,7 @@ def cmd_native_build(args) -> int:
             runtime_c = Path(__file__).parent.parent / 'runtime' / 'nc_runtime_min.c'
             runtime_str = Path(__file__).parent.parent / 'runtime' / 'nc_runtime_strings.c'
             
-            # intern Linux-portability: nc_runtime gebruikt strptime/
+            # internal-ref Linux-portability: nc_runtime gebruikt strptime/
             # strdup/realpath (POSIX/GNU). Op glibc zijn die alleen
             # zichtbaar met feature-test macros; zonder -> implicit-decl
             # errors op Linux (macOS heeft ze altijd aan).
@@ -1320,7 +1382,7 @@ def cmd_native_build(args) -> int:
                 clang_args.append(str(runtime_ll))
                 if runtime_str.exists():
                     clang_args.append(str(runtime_str))
-                # intern mixed-mode fix: de C-transpiler renamet alloc→
+                # internal-ref mixed-mode fix: de C-transpiler renamet alloc→
                 # noodle_alloc (RUNTIME_RENAME_MAP) maar nc_runtime_inline.ll
                 # definieert alleen @alloc; noodle_alloc zit in min.c.
                 # min.c integraal linken botst met strings.c (32 duplicate
@@ -1332,18 +1394,18 @@ def cmd_native_build(args) -> int:
                     if _shim_c is None:
                         _shim_c = Path(tempfile.gettempdir()) / 'nc_mixed_shim.c'
                     _shim_c.write_text(
-                        '/* intern mixed-mode shim: alleen symbolen die '
+                        '/* internal-ref mixed-mode shim: alleen symbolen die '
                         'nc_runtime_inline.ll + strings.c missen */\n'
                         '#include <stdlib.h>\n'
                         '#include <stdint.h>\n'
-                        '/* intern: noodle_alloc = BYTES + zero-init */\n'
+                        '/* internal-ref: noodle_alloc = BYTES + zero-init */\n'
                         '__attribute__((weak)) int64_t noodle_alloc(int64_t bytes)'
                         ' { if (bytes <= 0) bytes = 1; void* p = calloc(1,'
                         ' (size_t)bytes); if (!p) { exit(1); }'
                         ' return (int64_t)(intptr_t)p; }\n'
                         '__attribute__((weak)) void noodle_free(int64_t* p)'
                         ' { free(p); }\n'
-                        '/* intern fase 3c: nc_time_ms zit alleen in '
+                        '/* internal-ref fase 3c: nc_time_ms zit alleen in '
                         'nc_runtime_min.c (niet in inline.ll/strings.c) — '
                         'mixed builds met timing faalden op link. Zelfde '
                         'implementatie als min.c. */\n'
@@ -1353,14 +1415,57 @@ def cmd_native_build(args) -> int:
                         '    clock_gettime(CLOCK_MONOTONIC, &ts);\n'
                         '    return (int64_t)(ts.tv_sec * 1000LL'
                         ' + ts.tv_nsec / 1000000LL);\n'
-                        '}\n')
+                        '}\n'
+                        '/* internal-ref: __nc_set_args zit alleen in '
+                        'nc_runtime_min.c; de mixed-link gebruikt '
+                        'inline.ll+strings.c+deze shim. Zonder hem: '
+                        'Undefined symbols ___nc_set_args (main-wrapper '
+                        'internal-ref argc/argv). Weak, zelfde semantiek. */\n'
+                        '__attribute__((weak)) void __nc_set_args('
+                        'int argc, char** argv) {\n'
+                        '    (void)argc; (void)argv;\n'
+                        '}\n'
+                        '__attribute__((weak)) int64_t __nc_main_argc('
+                        'void) { return 0; }\n'
+                        '__attribute__((weak)) int64_t __nc_main_argv('
+                        'int64_t idx) { (void)idx; return 0; }\n')
                     clang_args.append(str(_shim_c))
             elif runtime_c.exists():
                 clang_args.append(str(runtime_c))
-            # intern fase 2 / intern: GPU-runtime linken bij wrappers
+            # internal-ref: nc_http_* externs -> nc_runtime_http.c meelinken
+            # (runtime bestond al, werd door native-build nooit gelinkt;
+            # stdlib/http.nc deelde hem alleen). internal-ref: detectie op de
+            # NIR-instructies i.p.v. c_code - nc_to_c.py inline't de 112KB
+            # nc_runtime_builtins.h (met nc_http_-declaraties) in c_code,
+            # waardoor ELKE build de http-runtime meelinkte en op Windows
+            # (MinGW, geen sys/socket.h) hard neerviel. SSL via
+            # __has_include: zonder OpenSSL-headers plain-HTTP-only.
+            _uses_http_c = False
+            for _fn in nir_module.functions:
+                for _blk in _fn.blocks:
+                    for _ins in _blk.instructions:
+                        if 'nc_http_' in str(_ins):
+                            _uses_http_c = True
+                            break
+                    if _uses_http_c:
+                        break
+                if _uses_http_c:
+                    break
+            if _uses_http_c:
+                _rt_http = Path(__file__).parent.parent / 'runtime' / \
+                    'nc_runtime_http.c'
+                if _rt_http.exists():
+                    clang_args.append(str(_rt_http))
+                    if args.verbose:
+                        print("[INFO] internal-ref: linking nc_runtime_http.c "
+                              "(HTTP client runtime)")
+                else:
+                    print("[WARN] internal-ref: nc_http_* gebruikt maar "
+                          "nc_runtime_http.c ontbreekt — link faalt")
+            # internal-ref fase 2 / internal-ref: GPU-runtime linken bij wrappers
             # (mixed). macOS -> Metal bridge; Linux+NVIDIA -> CUDA
             # runtime (dlopen libcuda+nvrtc, alleen -ldl nodig).
-            # intern: -ldl bestaat niet op Windows (MinGW) — dl-interop
+            # internal-ref: -ldl bestaat niet op Windows (MinGW) — dl-interop
             # zit daar in libc zelf. Cross-detectie via compiler-triple.
             _ldl = [] if (sys.platform.startswith("win") or _cc_targets_win) else ['-ldl']
             if gpu_names:
@@ -1375,7 +1480,7 @@ def cmd_native_build(args) -> int:
                                   "hal_cuda_runtime.c (CUDA, dlopen)")
                 elif _gpu_be_name == "gpu-vulkan":
                     # Linux: policy (ICD's); macOS: NC_HAL_GPU_BACKEND
-                    # override (MoltenVK-pad, intern)
+                    # override (MoltenVK-pad, internal-ref)
                     _hvr = _rt / 'hal_vulkan_runtime.c'
                     if _hvr.exists():
                         clang_args.extend([str(_hvr)] + _ldl)
@@ -1394,16 +1499,20 @@ def cmd_native_build(args) -> int:
                                   "hal_metal_runtime.c + metal_bridge.mm "
                                   "(Metal)")
             clang_args.extend(obj_files)
-            # intern: nc_mgpu_* in de module -> bridge + dispatcher
+            # internal-ref: nc_mgpu_* in de module -> bridge + dispatcher
             # linken (_uses_mgpu bepaald bij COMPILATION PATH; backends
             # worden na de link naast de exe gebouwd).
             if _uses_mgpu:
                 _link_mgpu(clang_args, _cc, args.verbose, _cc_targets_win)
             # Auto-detect and add external library link flags
-            # intern: host-libs weglaten bij cross-compile (mingw)
+            # internal-ref: host-libs weglaten bij cross-compile (mingw)
             link_flags = [] if _cc_targets_win else _get_nc_link_flags()
             if link_flags:
                 clang_args.extend(link_flags)
+            # internal-ref: Winsock-link op Windows (cross mingw én native);
+            # vóór -o maar ná alle objecten — GNU ld link-volgorde.
+            if _cc_targets_win or sys.platform.startswith("win"):
+                clang_args.append('-lws2_32')
             clang_args.extend(['-o', str(output_path)])
             
             if args.verbose:
@@ -1423,7 +1532,7 @@ def cmd_native_build(args) -> int:
                 print(result.stderr[:500], file=sys.stderr)
                 return 1
             
-            # intern: backends naast de exe bouwen bij nc_mgpu_*-gebruik
+            # internal-ref: backends naast de exe bouwen bij nc_mgpu_*-gebruik
             if _uses_mgpu and output_path.exists():
                 _build_mgpu_backends(output_path, _cc, args.verbose)
             
@@ -1440,9 +1549,9 @@ def cmd_native_build(args) -> int:
             from noodlecore.nir.nc_to_c import CCodeGenerator
             gen = CCodeGenerator(parallel=omp_mode)
             c_code = gen.generate(nir_module)
-            gpu_wrapped = []  # intern: gevuld door HAL GPU-wrapper hook
+            gpu_wrapped = []  # internal-ref: gevuld door HAL GPU-wrapper hook
 
-            # intern HAL fase 2 / intern: GPU-functies krijgen een
+            # internal-ref HAL fase 2 / internal-ref: GPU-functies krijgen een
             # C-wrapper die de GPU-dispatch aanroept i.p.v. deval naar
             # LLVM. Generator naar platform: Linux+NVIDIA -> CUDA
             # (NVRTC), macOS -> Metal (MSL).
@@ -1476,16 +1585,16 @@ def cmd_native_build(args) -> int:
             # Add a C main() wrapper only if the module has a main function.
             has_main = any(f.name == 'main' for f in nir_module.functions)
             if has_main:
-                # intern fix: returnwaarde doorspelen (zie mixed-mode)
-                # intern: argc/argv doorgeven (nc_argc/nc_argv in native)
+                # internal-ref fix: returnwaarde doorspelen (zie mixed-mode)
+                # internal-ref: argc/argv doorgeven (nc_argc/nc_argv in native)
                 c_code += ('\nint main(int argc, char** argv) { '
                            '__nc_set_args(argc, argv); '
                            'return (int)_noodle_main(); }\n')
             else:
-                # intern: een exe zonder entry point is bijna altijd een
+                # internal-ref: een exe zonder entry point is bijna altijd een
                 # fout (verkeerde fn-naam, vergeten main) — de stille stub
                 # produceerde niets-doende binaries die pas ver weg pijn
-                # doen (forger intern run 1: 8 builds, 0 diagnose).
+                # doen (forger internal-ref run 1: 8 builds, 0 diagnose).
                 # Bibliotheken bouwen via de shared-route, niet hier.
                 print("[FOUT] geen 'main'-functie gevonden — een uitvoerbaar "
                       "programma heeft een entry point nodig (fn main() -> int "
@@ -1493,20 +1602,20 @@ def cmd_native_build(args) -> int:
                       file=sys.stderr)
                 sys.exit(2)
             
-            # intern: encoding='utf-8' — Windows cp1252 kan <-> in
+            # internal-ref: encoding='utf-8' — Windows cp1252 kan ↔ in
             # nc_to_c-comments niet encoderen (charmap codec error).
             with tempfile.NamedTemporaryFile(mode='w', suffix='.c',
                                              encoding='utf-8',
                                              delete=False) as f:
                 f.write(c_code)
                 src_path = Path(f.name)
-            # intern: --emit-c — bewaar gegenereerde C-code (debug/cross)
+            # internal-ref: --emit-c — bewaar gegenereerde C-code (debug/cross)
             emit_c = getattr(args, 'emit_c', None)
             if emit_c:
                 import shutil as _shutil
                 _shutil.copyfile(src_path, emit_c)
                 print(f"[INFO] C-code bewaard: {emit_c}")
-            # intern: -march=native werkt niet op alle MinGW-gcc builds
+            # internal-ref: -march=native werkt niet op alle MinGW-gcc builds
             # (bijv. oudere msys2-targets) — alleen meegeven als de
             # compiler het accepteert (op de geselecteerde _cc getest).
             opt_level = f"-O{args.opt_level}"
@@ -1525,7 +1634,31 @@ def cmd_native_build(args) -> int:
                 clang_args.append(str(runtime_c))
                 if args.verbose:
                     print(f"[INFO] Linking NC runtime (C): {runtime_c.name}")
-            
+            # internal-ref: nc_http_* externs -> nc_runtime_http.c meelinken.
+            # Runtime bestond al maar werd door native-build nooit gelinkt
+            # (stdlib/http.nc declareerde hem alleen). internal-ref: detectie op
+            # de NIR-instructies i.p.v. c_code - de ge-inline nc_runtime_
+            # builtins.h bevat nc_http_-declaraties, waardoor de c_code-scan
+            # ELKE build de http-runtime meegaf (Windows/MinGW: geen
+            # sys/socket.h -> harde compile-faal). SSL via __has_include.
+            _uses_http_c = False
+            for _fn in nir_module.functions:
+                for _blk in _fn.blocks:
+                    for _ins in _blk.instructions:
+                        if 'nc_http_' in str(_ins):
+                            _uses_http_c = True
+                            break
+                    if _uses_http_c:
+                        break
+                if _uses_http_c:
+                    break
+            if _uses_http_c:
+                _rt_http = Path(__file__).parent.parent / 'runtime' / \
+                    'nc_runtime_http.c'
+                if _rt_http.exists():
+                    clang_args.append(str(_rt_http))
+                    if args.verbose:
+                        print("[INFO] NOO1845-linking nc_runtime_http.c")
             # Link matmul runtime (if matmul functions are used in the module)
             matmul_dispatch = Path(__file__).parent.parent / 'runtime' / 'nc_cpu_dispatch.c'
             matmul_legacy = Path(__file__).parent.parent / 'runtime' / 'nc_matmul_runtime.c'
@@ -1554,7 +1687,7 @@ def cmd_native_build(args) -> int:
                             print(f"[INFO] Linking matmul runtime: {matmul_legacy.name}")
 
             # Link OpenCL GPU runtime (if gpu functions are used in the module)
-            # intern fix: nc_opencl_runtime.c is het macOS-OpenCL-pad
+            # internal-ref fix: nc_opencl_runtime.c is het macOS-OpenCL-pad
             # (-framework OpenCL werkt alléén op Apple). Op Linux triggert
             # de uses_gpu-detectie (nc_hal_* symbolen bevatten 'gpu')
             # ten onrechte en breekt de link. Op Linux+NVIDIA is de CUDA
@@ -1578,7 +1711,7 @@ def cmd_native_build(args) -> int:
                     clang_args.extend(['-framework', 'OpenCL'])
                     if args.verbose:
                         print(f"[INFO] Linking GPU runtime: {opencl_c.name}")
-                    # intern: nc_opencl_runtime.c roept nc_matmul_f32/
+                    # internal-ref: nc_opencl_runtime.c roept nc_matmul_f32/
                     # nc_matvec_f32 aan (GPU-fallbacks). Zonder module-
                     # matmul-gebruik werd nc_matmul_runtime.c niet gelinkt
                     # -> undefined symbols bij hal-modules (nc_hal_sync_
@@ -1611,9 +1744,9 @@ def cmd_native_build(args) -> int:
                         print(f"[INFO] Linking attention runtime: {attn_c.name}")
 
             # Link NoodleDB bridge + runtime (for ndb_db_* calls)
-            # intern: alleen linken als de module ook echt ndb_* calls
+            # internal-ref: alleen linken als de module ook echt ndb_* calls
             # heeft — anders faalt de link op Linux (Mach-O .o's van de
-            # workstation kunnen daar niet linken).
+            # iMac kunnen daar niet linken).
             uses_ndb = False
             for func in nir_module.functions:
                 for block in func.blocks:
@@ -1628,12 +1761,12 @@ def cmd_native_build(args) -> int:
             bridge_c = Path(__file__).parent.parent / 'runtime' / 'noodledb_bridge.c'
             if bridge_c.exists() and uses_ndb:
                 clang_args.append(str(bridge_c))
-                # intern link-stap 1: NDB C-helpers meelinken. De executor
+                # internal-ref link-stap 1: NDB C-helpers meelinken. De executor
                 # declareert cross-module functies als extern; definities wonen
                 # in de C-helpers (ndb_fast_stubs.c & co) die de standalone
                 # native-build niet meelinkte (alleen de volledige dylib-build
                 # deed dat). Zonder deze helpers: 393/490 undefined symbols
-                # (linker-lijst 18okt, testwerk/noo1259_final/real_missing.txt).
+                # (linker-lijst 18okt, run-scratch/noo1259_final/real_missing.txt).
                 # Volgorde OK: geen dubbele symbolen t.o.v. nc_runtime_min.c
                 # (enige overlap: noodle_alloc/noodle_free/_nc_fcmp_i — zie
                 # ndb_helper_link_set hieronder, die ze uitfilterd).
@@ -1652,11 +1785,18 @@ def cmd_native_build(args) -> int:
                 _helper_files = [
                     _stdlib / 'ndb_fast_stubs.c',
                     _stdlib / 'ndb_noo658_stubs.c',
+                    # internal-ref (15nov): executor linkt ndb_vec_join_count*/
+                    # ndb1492_cj2_mark uit deze C-helpers (dylib-pariteit,
+                    # runtime_c_files in ndb_build_dylib.py 496-498).
+                    _stdlib / 'ndb_join_count.c',
+                    _stdlib / 'ndb_join_count2.c',
+                    _stdlib / 'ndb_vectorized.c',
                     _stdlib / 'ndb_columnar.c',
                     _stdlib / 'noodledb_jit.c',
                     _stdlib / 'ndb_parallel.c',
                     _stdlib / 'ndb_gpu.c',
                     _stdlib / 'ndb_security.c' if sys.platform == 'darwin' else _stdlib / 'ndb_security_linux.c',
+                    _stdlib / 'ndb_vector_group.c',
                     _rt_dir / 'noodledb_stensor.c',
                     _rt_dir / 'noodledb_tensor.c',
                     _rt_dir / 'noodledb_vector.c',
@@ -1669,15 +1809,14 @@ def cmd_native_build(args) -> int:
                         if args.verbose:
                             print(f"[INFO] Linking NDB helper: {_h.name}")
                 # NoodleDB v2 object files
-                # intern: pad relatief t.o.v. repo-root (werkt op workstation
-                # (meerdere machines: eerst was een absoluut pad hardgecodeerd,
-                # een andere machine vond de headers niet).
+                # internal-ref: pad relatief t.o.v. repo-root (werkt op iMac
+                # <repo-root> én Dell /media/.../Noodle — eerst was
+                # /Users/user hardgecodeerd, Dell vond de headers niet).
                 _repo_root = Path(__file__).resolve().parents[4]
                 ndb_dir = _repo_root / 'noodle-core' / 'src' / 'noodledb_v2'
                 if not ndb_dir.exists():
-                    # Publieke repo: geen hardcoded priv-pad; zoek naast de
-                    # package-installatie (noodle-core-checkout naast deze repo).
-                    ndb_dir = Path(__file__).resolve().parents[5] / 'noodle-core' / 'src' / 'noodledb_v2'
+                    ndb_dir = Path(
+                        '<repo-root>/noodle-core/src/noodledb_v2')
                 ndb_objs = [
                     'noodledb_runtime.o', 'noodledb_v2.o',
                     'noodledb_sort.o',
@@ -1693,11 +1832,11 @@ def cmd_native_build(args) -> int:
                 if args.verbose:
                     print(f"[INFO] Linking NoodleDB: {bridge_c.name}")
             
-            # intern HAL fase 2 / intern: link GPU-runtime bij wrappers.
+            # internal-ref HAL fase 2 / internal-ref: link GPU-runtime bij wrappers.
             # macOS -> Metal bridge; Linux+NVIDIA -> CUDA runtime.
             if gpu_wrapped:
                 rt = Path(__file__).parent.parent / 'runtime'
-                # intern: -ldl niet op Windows (MinGW; triple-detectie)
+                # internal-ref: -ldl niet op Windows (MinGW; triple-detectie)
                 _ldl = [] if (sys.platform.startswith("win") or _cc_targets_win) else ['-ldl']
                 if (_gpu_be_name == "gpu-cuda"
                         and sys.platform.startswith("linux")):
@@ -1734,24 +1873,36 @@ def cmd_native_build(args) -> int:
                           "GPU-wrappers vallen terug op CPU-fallback",
                           file=sys.stderr)
             # Auto-detect and add external library link flags (libssh2, libzip, openssl, etc.)
-            # intern: bij cross-compile (mingw-triple) host-libs weglaten
+            # internal-ref: bij cross-compile (mingw-triple) host-libs weglaten
             link_flags = [] if _cc_targets_win else _get_nc_link_flags()
             if link_flags:
                 clang_args.extend(link_flags)
                 if args.verbose:
                     print(f"[INFO] Auto-link flags: {' '.join(link_flags[:8])}...")
+            # internal-ref: Winsock-link voor Windows-targets. De TCP-stubs zijn
+            # vervangen door echte Winsock-implementaties in nc_runtime_min.c
+            # → ws2_32 is nu verplicht voor elke link tegen die runtime op
+            # Windows. Geldt voor cross-compile (mingw-triple op POSIX-host)
+            # én native Windows-builds (NC_CC=gcc op flowmike, waar de
+            # compiler-basename geen 'mingw' bevat — daarom ook de
+            # sys.platform-check).
+            if _cc_targets_win or sys.platform.startswith("win"):
+                # NÁ de bron/objecten: GNU ld lost -l alleen op tegen wat
+                # er vóór staat (link-volgorde).
+                clang_args.append('-lws2_32')
+                if args.verbose:
+                    print("[INFO] internal-ref: linking -lws2_32 (Winsock)")
             if _cc_targets_win:
-                # TCP-stubs linken zonder winsock; -lws2_32 hoeft nu nog
-                # niet, maar is het aangewezen pad zodra Winsock-port komt.
+                # (internal-ref) host-auto-link-libs blijven weg bij cross-compile
                 pass
             
-            # intern: OpenMP link flags. #pragma omp zonder -fopenmp geeft
+            # internal-ref: OpenMP link flags. #pragma omp zonder -fopenmp geeft
             # stil seriele code (pragma genegeerd) — detecteer en switch
             # naar Homebrew LLVM op macOS (Apple clang: GEEN -fopenmp,
             # bekende pitfall; zie accelerate.py).
             if omp_mode or '#pragma omp' in c_code:
                 if sys.platform == 'darwin':
-                    # intern: bij NC_CC-override NIET naar Homebrew-LLVM
+                    # internal-ref: bij NC_CC-override NIET naar Homebrew-LLVM
                     # switchen — de user heeft expliciet een compiler gekozen.
                     _omp_cc = clang_args[0]
                     if not os.environ.get('NC_CC'):
@@ -1772,14 +1923,14 @@ def cmd_native_build(args) -> int:
                                                f'-L{_omp_lib}']
                             break
                 else:
-                    # intern: Linux — Ubuntu clang heeft geen libomp dev
+                    # internal-ref: Linux — Ubuntu clang heeft geen libomp dev
                     # files. gcc wél (libgomp, standaard geïnstalleerd).
                     # Switch compiler naar gcc voor de OMP-link.
                     import shutil as _shutil
                     if _shutil.which('gcc'):
                         clang_args[0] = 'gcc'
-                        # intern: gcc -O2 autovectoriseert reduction-loops
-                        # NIET standaard (clang -O2 wel). Bewezen op Linux:
+                        # internal-ref: gcc -O2 autovectoriseert reduction-loops
+                        # NIET standaard (clang -O2 wel). Bewezen op Dell:
                         # sum64._omp_fn.0 was pure scalar add (2x speedup).
                         # -O3 + -ftree-vectorize + -fvect-cost-model=dynamic
                         # activeert de vectorizer ook voor gcc.
@@ -1789,7 +1940,7 @@ def cmd_native_build(args) -> int:
                             if _ga not in clang_args:
                                 clang_args.append(_ga)
                 clang_args[1:1] = ['-fopenmp']
-                # intern stap 3: CPU-affinity forceren (altijd aan, ook als
+                # internal-ref stap 3: CPU-affinity forceren (altijd aan, ook als
                 # de user-env iets anders zegt). proc_bind(close) in de
                 # pragma's wordt alleen gehonoreerd door libOMP als
                 # OMP_PROC_BIND niet gezet is; deze env-setter is de
@@ -1799,11 +1950,11 @@ def cmd_native_build(args) -> int:
                 os.environ['OMP_PROC_BIND'] = 'close'
                 os.environ['OMP_PLACES'] = 'cores'
                 if args.verbose:
-                    print(f"[INFO] intern: OpenMP enabled "
+                    print(f"[INFO] internal-ref: OpenMP enabled "
                           f"(compiler: {clang_args[0]}, affinity: close/cores)")
             
-            # intern: nc_mgpu_* calls -> link multi-GPU bridge +
-            # dispatcher in de exe (C-ABI int64). Backends (.so/.dll)
+            # internal-ref: nc_mgpu_* calls -> link multi-GPU bridge +
+            # dispatcher in the exe (C-ABI int64). Backends (.so/.dll)
             # worden na succesvolle link naast de exe gebouwd.
             if _uses_mgpu:
                 _link_mgpu(clang_args, _cc, args.verbose, _cc_targets_win)
@@ -1900,6 +2051,15 @@ def cmd_native_build(args) -> int:
             from noodlecore.nir.llvm_generator import LLVMIRGenerator
             gen = LLVMIRGenerator()
             llvm_ir = gen.generate(nir_module, inline_profiles=inline_profiles)
+            
+            # internal-ref debug-hulp: echte build-IR wegschrijven
+            # (env-gegardeerd; geen effect op normale builds)
+            _dump_ir_path = os.environ.get('NC_DUMP_IR')
+            if _dump_ir_path:
+                Path(_dump_ir_path).write_text(llvm_ir, encoding='utf-8')
+                if args.verbose:
+                    print(f"[INFO] NC_DUMP_IR: LLVM IR naar "
+                          f"{_dump_ir_path}")
             
             # Apply inline caching (if available)
             if getattr(args, 'inline_cache', False) and not getattr(args, 'no_inline_cache', False):
@@ -2006,12 +2166,31 @@ def cmd_native_build(args) -> int:
                 clang_args.append(str(runtime_c))
                 if args.verbose:
                     print(f"[INFO] Linking NC runtime (C): {runtime_c.name}")
+            # internal-ref (LLVM-route): nc_http_* externs -> nc_runtime_http.c
+            # meelinken — zelfde additieve detectie als de C-route. De
+            # LLVM-route heeft geen c_code; scan NIR-instructies.
+            _uses_http_llvm = False
+            for _fn in nir_module.functions:
+                for _blk in _fn.blocks:
+                    for _ins in _blk.instructions:
+                        if 'nc_http_' in str(_ins):
+                            _uses_http_llvm = True
+                            break
+            if _uses_http_llvm:
+                _rt_http = Path(__file__).parent.parent / 'runtime' / \
+                    'nc_runtime_http.c'
+                if _rt_http.exists():
+                    clang_args.append(str(_rt_http))
+                    if args.verbose:
+                        print("[INFO] internal-ref LLVM-route: linking "
+                              "nc_runtime_http.c (HTTP client runtime)")
             
-            # intern link-stap 1 (LLVM-direct route): NDB C-helpers
+            # internal-ref link-stap 1 (LLVM-direct route): NDB C-helpers
             # meelinken bij ndb-gebruik — zelfde set als de C-route hierboven
             # (zie analyse docs/NOO1259_LLVM_LINK_ANALYSE.md). Zonder deze
             # helpers: 393/490 undefined symbols op de link-stap.
             uses_ndb_llvm = False
+            _ndb_static_modules = False
             for _fn in nir_module.functions:
                 for _blk in _fn.blocks:
                     for _ins in _blk.instructions:
@@ -2036,11 +2215,18 @@ def cmd_native_build(args) -> int:
                 _helper_files = [
                     _stdlib / 'ndb_fast_stubs.c',
                     _stdlib / 'ndb_noo658_stubs.c',
+                    # internal-ref (15nov): executor linkt ndb_vec_join_count*/
+                    # ndb1492_cj2_mark uit deze C-helpers (dylib-pariteit,
+                    # runtime_c_files in ndb_build_dylib.py 496-498).
+                    _stdlib / 'ndb_join_count.c',
+                    _stdlib / 'ndb_join_count2.c',
+                    _stdlib / 'ndb_vectorized.c',
                     _stdlib / 'ndb_columnar.c',
                     _stdlib / 'noodledb_jit.c',
                     _stdlib / 'ndb_parallel.c',
                     _stdlib / 'ndb_gpu.c',
                     _stdlib / 'ndb_security.c' if sys.platform == 'darwin' else _stdlib / 'ndb_security_linux.c',
+                    _stdlib / 'ndb_vector_group.c',
                     _rt_dir / 'noodledb_stensor.c',
                     _rt_dir / 'noodledb_tensor.c',
                     _rt_dir / 'noodledb_vector.c',
@@ -2053,7 +2239,7 @@ def cmd_native_build(args) -> int:
                         if args.verbose:
                             print(f"[INFO] Linking NDB helper: {_h.name}")
                 
-                # intern link-stap 2b: cross-module .nc-externs meelinken.
+                # internal-ref link-stap 2b: cross-module .nc-externs meelinken.
                 # Detectie op de IR zelf (declare zonder define met NDB-prefix);
                 # bij include van noodledb_sql_api(.nc) is dat het geval.
                 import re as _re2b
@@ -2067,23 +2253,119 @@ def cmd_native_build(args) -> int:
                     if args.verbose and _mod_objs:
                         print(f"[INFO] Linking NDB cross-modules: "
                               f"{len(_mod_objs)} .o's")
+                    _ndb_static_modules = bool(_mod_objs)
                     
-                    # intern runtime-dedup: nc_runtime_min.c deelt 8
+                    # internal-ref: de module-.o's callen ndb_db_* (bridge.c)
+                    # en noodledb_v2store gebruikt de v2-transient-runtime.
+                    # Deze C-bestanden HOREN WEL in de exe: zonder hen
+                    # bleven 11 NDB-symbolen undefined en resolveten ze runtime
+                    # tegen de STALE libnoodledb_noo38.dylib (install-name
+                    # /tmp/libnoodledb_noo38.dylib, overgenomen van de
+                    # oude libnoodledb_sql.dylib) -> gemengde engine-
+                    # domeinen -> free()-SEGV in ndb_warmup_churn bij
+                    # default eager-warmup. Statisch meelinken = zelfde
+                    # build als de exe, geen dylib-mix meer.
+                    _v2_dir_1410 = None
+                    for _cand1410 in (
+                            _repo_root_2b / 'noodle-core' / 'src' / 'noodledb_v2',
+                            _repo_root_2b.parent / 'noodle-core' / 'src' / 'noodledb_v2',
+                            _repo_root_2b / 'src' / 'noodledb_v2'):
+                        if (_cand1410 / 'noodledb_runtime.h').exists():
+                            _v2_dir_1410 = _cand1410
+                            break
+                    if _v2_dir_1410 is not None:
+                        _inc1410 = f'-I{_v2_dir_1410}'
+                        if _inc1410 not in clang_args:
+                            clang_args.append(_inc1410)
+                        # Volledige v2-set (pariteit met scripts/
+                        # ndb_build_dylib.py): runtime alleen is niet
+                        # genoeg — runtime.c callt de v1-engine-API
+                        # (_ndb_init/_ndb_hash/_ndb_transient_*) uit
+                        # noodledb_v2.c; phase2/3/4/6 + sort + nc_nbf
+                        # horen bij die set. Bridge (ndb_db_*) staat in
+                        # de runtime-dir, niet in v2.
+                        _v2_set_1410 = (
+                            'noodledb_runtime.c', 'noodledb_v2.c',
+                            'noodledb_sort.c', 'noodledb_v2_phase2.c',
+                            'noodledb_v2_phase3.c', 'noodledb_v2_phase4.c',
+                            'noodledb_v2_phase6.c', 'nc_nbf.c')
+                        for _c1410 in _v2_set_1410:
+                            _p1410 = _v2_dir_1410 / _c1410
+                            if _p1410.exists() and str(_p1410) not in clang_args:
+                                clang_args.append(str(_p1410))
+                        _bridge1410 = (_rt_dir / 'noodledb_bridge.c')
+                        if _bridge1410.exists() and str(_bridge1410) not in clang_args:
+                            clang_args.append(str(_bridge1410))
+                        if args.verbose:
+                            print(f"[INFO] internal-ref: v2-runtime + bridge "
+                                  f"statisch gelinkt ({len(_v2_set_1410)} v2-C "
+                                  f"+ bridge)")
+                    
+                    # internal-ref runtime-dedup: nc_runtime_min.c deelt 8
                     # runtime-symbolen (__nc_throw, nc_strequals,
                     # nc_int_to_float, nc_time_ms, ...) met de NDB-shim
                     # (nc_llvm_ndb_shim.c). Bij actieve NDB-modules min.c
                     # uit de link laten; shim + nc_runtime_prims.c dekken
                     # de runtime-symbolen (bewezen 18okt: 0 undefined).
                     if _mod_objs:
-                        for _rt in (str(runtime_c),):
+                        # internal-ref (15nov): nc_runtime_strings.c gefilterd
+                        # doorlinken — de shim definieert print_*/length/
+                        # alloc/string_equals al (11 dups, build9), maar
+                        # printf_int & co. wonen alléén in strings.c
+                        # (build10: '_printf_int' undefined). Filter de
+                        # dubbele defs eruit i.p.v. heel het bestand.
+                        _rs_dedup = Path(__file__).parent.parent / 'runtime' / 'nc_runtime_strings.c'
+                        _rs_str = str(_rs_dedup)
+                        if _rs_str in clang_args:
+                            _dup_fns = ['print_str', 'print_nl', 'print_int',
+                                        'string_equals', 'length', 'char_at',
+                                        'substring', 'alloc', 'set',
+                                        '_nc_fcmp_i', 'noodle_alloc']
+                            _c_rs = _rs_dedup.read_text()
+                            _changed = False
+                            for _fn in _dup_fns:
+                                # static maken = TU-lokaal: de shim-def wint
+                                # op link-niveau, strings.c-hulp blijft lokaal
+                                # beschikbaar voor zijn eigen TU (delegeert).
+                                for _sig in (f'int64_t {_fn}(',
+                                             f'void {_fn}(',
+                                             f'char* {_fn}('):
+                                    _c_rs = _c_rs.replace(
+                                        '\n' + _sig,
+                                        '\nstatic ' + _sig)
+                                    _changed = True
+                            if _changed:
+                                with tempfile.NamedTemporaryFile(
+                                        mode='w', suffix='.c',
+                                        delete=False) as _tf:
+                                    _tf.write(_c_rs)
+                                clang_args[clang_args.index(_rs_str)] = _tf.name
+                                if args.verbose:
+                                    print("[INFO] NDB runtime-dedup: "
+                                          "strings.c gefilterd (shim-dups eruit)")
+                        # internal-ref (15nov): ook de LLVM-inline-runtime eruit
+                        # bij actieve NDB-modules — inline.ll definieert
+                        # alloc/noodle_alloc/set die fast_stubs.c/shim ook
+                        # leveren (3 dups, build12-bewijs). De C-route
+                        # (min.c) werd al gededup't; de ll-route (29okt)
+                        # kwam na de internal-ref-dedup en werd nooit meegenomen.
+                        # min.c zelf ÉRUIT laten (33 dups met strings.c, b15):
+                        # de datetime-buit buildins wonen sinds internal-ref in
+                        # het zelfstandige nc_datetime_runtime.c (18 fns,
+                        # alleen libc) dat hieronder meegevoegd wordt.
+                        for _rt in (str(runtime_c), str(runtime_ll)):
                             if _rt in clang_args:
                                 clang_args.remove(_rt)
                                 if args.verbose:
                                     print(f"[INFO] NDB runtime-dedup: "
                                           f"{Path(_rt).name} uit link "
                                           f"(shim+prims dekken runtime)")
+                        _dt_rt = (Path(__file__).parent.parent / 'runtime'
+                                  / 'nc_datetime_runtime.c')
+                        if _dt_rt.exists() and str(_dt_rt) not in clang_args:
+                            clang_args.append(str(_dt_rt))
                     
-                    # intern dedup: als de include-IR string_dup_len zelf
+                    # internal-ref dedup: als de include-IR string_dup_len zelf
                     # definieert (flat i8* ABI), mogen de C-defs uit
                     # ndb_fast_stubs.c niet dubbel gelinkt worden (bewezen
                     # 18okt: link_full4 2 dups -> link_full5 RC=0 na dedup).
@@ -2092,13 +2374,13 @@ def cmd_native_build(args) -> int:
                         r'define[^@]*@string_dup_len', llvm_ir))
                     if _has_dup and _fs.exists() and str(_fs) in clang_args:
                         _c_fs = _fs.read_text()
-                        if '/* intern: def in inc-IR */' not in _c_fs:
+                        if '/* internal-ref: def in inc-IR */' not in _c_fs:
                             _c_fs = _c_fs.replace(
                                 'int64_t string_dup_len(int64_t src, '
                                 'int64_t len) {',
                                 'int64_t string_dup_len(int64_t src, '
                                 'int64_t len); '
-                                '/* intern: def in inc-IR */\n#if 0\n'
+                                '/* internal-ref: def in inc-IR */\n#if 0\n'
                                 'int64_t string_dup_len(int64_t src, '
                                 'int64_t len) {', 1)
                             _c_fs = _c_fs.replace(
@@ -2110,7 +2392,7 @@ def cmd_native_build(args) -> int:
                                 'for (int64_t i = 0; i < len; i++) '
                                 '{ if (pa[i] != pb[i]) return 0; } '
                                 'return 1; }',
-                                '#endif /* intern */', 1)
+                                '#endif /* internal-ref */', 1)
                             with tempfile.NamedTemporaryFile(
                                     mode='w', suffix='.c',
                                     delete=False) as _tf:
@@ -2124,15 +2406,33 @@ def cmd_native_build(args) -> int:
                                       "string_n_equals defs uitgeschakeld "
                                       "(gedefinieerd in inc-IR)")
             
-            # intern: nc_mgpu_* calls -> link multi-GPU bridge +
-            # dispatcher in the exe (C-ABI int64). Backends (.so/.dll)
+            # internal-ref: nc_mgpu_* calls -> link multi-GPU bridge +
+            # dispatcher in de exe (C-ABI int64). Backends (.so/.dll)
             # worden na succesvolle link naast de exe gebouwd.
             if _uses_mgpu:
                 _link_mgpu(clang_args, _cc, args.verbose, _cc_targets_win)
 
             # Auto-detect and add external library link flags
-            # intern: host-libs weglaten bij cross-compile (mingw)
+            # internal-ref: host-libs weglaten bij cross-compile (mingw)
             link_flags = [] if _cc_targets_win else _get_nc_link_flags()
+            # internal-ref: bij actieve statische NDB-module-route is
+            # -lnoodledb_sql actief schadelijk: de libnoodledb_sql.dylib
+            # in stdlib_nc heeft een STALE install-name (/tmp/libnoodledb_
+            # noo38.dylib) die in de exe terechtkomt; alle NDB-symbolen
+            # zitten al statisch in de exe. De stale dylib mag nooit een
+            # fallback worden voor ontbrekende symbolen (bewezen 18okt:
+            # 11 symbolen resolveden tegen de oude engine -> free-SEGV).
+            if _ndb_static_modules:
+                # -lnoodledb_sql + bijbehorende -L en -rpath voor stdlib_nc
+                # weg (dezelfde block-bron in nc_link_config.toml); andere
+                # libs (ssh2/zip/openssl) blijven ongemoeid.
+                _ndb_L = '-L<repo-root>/noodle-lang/src/stdlib_nc'
+                _ndb_rp = '-Wl,-rpath,<repo-root>/noodle-lang/src/stdlib_nc'
+                link_flags = [f for f in link_flags
+                              if f not in ('-lnoodledb_sql', _ndb_L, _ndb_rp)]
+                if args.verbose:
+                    print("[INFO] internal-ref: -lnoodledb_sql uit link "
+                          "(statische NDB-modules actief)")
             if link_flags:
                 clang_args.extend(link_flags)
                 if args.verbose:
@@ -2145,7 +2445,7 @@ def cmd_native_build(args) -> int:
                 print(f"[INFO] LTO enabled (cross-module inlining)")
             print(f"[INFO] Running: {' '.join(clang_args)}")
         
-        # intern giant-IR two-step: Apple clang 17 frontend SEGV't op
+        # internal-ref giant-IR two-step: Apple clang 17 frontend SEGV't op
         # -O1/-O2 bij enorme include-IR (346k regels / 14MB .ll; bewezen
         # 18okt: -O2 SEGV 3/3 deterministisch, -O0 compileert OK).
         # Grote IR vooraf apart naar .o compileren (op -O0) en dat linken.
@@ -2160,7 +2460,7 @@ def cmd_native_build(args) -> int:
                         capture_output=True, text=True)
                     if _pre.returncode == 0:
                         if args.verbose:
-                            print(f"[INFO] intern giant-IR two-step: "
+                            print(f"[INFO] internal-ref giant-IR two-step: "
                                   f"IR vooraf gecompileerd (-O0) naar "
                                   f"{os.path.basename(_giant_o)}")
                         clang_args[-1] = _giant_o
@@ -2178,7 +2478,7 @@ def cmd_native_build(args) -> int:
         
         # Cleanup temp file
         src_path.unlink()
-        # intern: dedup-fast_stubs tempfile opruimen (delete=False)
+        # internal-ref: dedup-fast_stubs tempfile opruimen (delete=False)
         _dedup_tmp = locals().get('_fs_dedup')
         if _dedup_tmp is not None:
             try:
@@ -2209,13 +2509,13 @@ def cmd_native_build(args) -> int:
                 if lto_flag:
                     clang_args.append('-flto')
                 clang_args = [a for a in clang_args if a]  # remove empty
-                # intern: ook de LLVM-fallback-pad moet de multi-GPU
+                # internal-ref: ook de LLVM-fallback-pad moet de multi-GPU
                 # bridge linken bij nc_mgpu_*-gebruik (de C-fallback
                 # draait met een verse clang_args zonder runtime-links).
                 if _uses_mgpu:
                     _link_mgpu(clang_args, _cc, args.verbose,
                                _cc_targets_win)
-                # intern fix: de LLVM-fallback linkde noch de GPU-runtime
+                # internal-ref fix: de LLVM-fallback linkde noch de GPU-runtime
                 # (nc_hal_* externs uit de .nc source) noch nc_time_ms
                 # (zit alleen in nc_runtime_min.c, niet in inline.ll/
                 # strings.c). Zelfde weak-shim als mixed-mode + hal-
@@ -2243,7 +2543,7 @@ def cmd_native_build(args) -> int:
                                  if sys.platform.startswith("linux")
                                  else "gpu-metal")
                     _extra_rt = []
-                    # intern: -ldl niet op Windows (MinGW; triple-detectie)
+                    # internal-ref: -ldl niet op Windows (MinGW; triple-detectie)
                     _ldl2 = [] if (sys.platform.startswith("win") or _cc_targets_win) else ['-ldl']
                     if (_gbn2 == "gpu-cuda"
                             and sys.platform.startswith("linux")):
@@ -2275,7 +2575,7 @@ def cmd_native_build(args) -> int:
                 print(result.stderr, file=sys.stderr)
                 return 1
         
-        # intern: bij nc_mgpu_*-gebruik de backend-.so's/.dll's naast
+        # internal-ref: bij nc_mgpu_*-gebruik de backend-.so's/.dll's naast
         # de exe bouwen (dispatcher dlopen't ze via exec-dir resolve).
         if _uses_mgpu and output_path.exists():
             _build_mgpu_backends(output_path, _cc, args.verbose)
@@ -2700,7 +3000,7 @@ def cmd_hal(args) -> int:
         source = _resolve_includes(file_path.read_text(encoding="utf-8"),
                                    file_path)
         _conv = NCToNIRConverter()
-        _conv.build_line_file_map(source, str(file_path))  # intern: priv-veld-check
+        _conv.build_line_file_map(source, str(file_path))  # internal-ref: priv-veld-check
         nir_module = _conv.convert(parse_nc(source))
 
         sched = HALScheduler(devices=devices)
@@ -2717,7 +3017,7 @@ def cmd_hal(args) -> int:
 
 
 def _hal_bench(args, file_path: Path, sched) -> int:
-    """intern: meet module wall-time per cpu-backend en sla het op in
+    """internal-ref: meet module wall-time per cpu-backend en sla het op in
     de persistente benchmark-cache.
 
     Per backend: native-build met --backend <c|llvm> + 3 runs (mediaan).
@@ -2934,7 +3234,7 @@ def main() -> int:
     native_build_parser.add_argument(
         "--emit-c",
         metavar="PATH",
-        help="intern: gegenereerde C-code bewaren naar PATH (debug/cross-compile)",
+        help="internal-ref: gegenereerde C-code bewaren naar PATH (debug/cross-compile)",
     )
     native_build_parser.add_argument(
         "--backend",
@@ -2958,7 +3258,7 @@ def main() -> int:
     native_build_parser.add_argument(
         "--hal", action="store_true",
         help="Use HAL scheduler (hardware detection + caps) for backend "
-             "selection instead of static heuristic"
+             "selection instead of static heuristic (internal-ref)"
     )
     native_build_parser.add_argument(
         "--hal-force-gpu", action="store_true",
@@ -2968,14 +3268,14 @@ def main() -> int:
     )
     native_build_parser.add_argument(
         "--hal-chain", action="store_true",
-        help="HAL fase 4: laat de scheduler keten-optimale "
+        help="HAL fase 4 (internal-ref): laat de scheduler keten-optimale "
              "keuzes maken voor modules die nc_hal_pin gebruiken — "
              "reduce-kernels met GPU-resident input gaan naar gpu-metal "
              "(pool-pad: geen upload/readback). Impliceert --hal."
     )
     native_build_parser.add_argument(
         "--omp", action="store_true",
-        help="intern: OpenMP parallel for + reduction voor canonical "
+        help="internal-ref: OpenMP parallel for + reduction voor canonical "
              "while-loops in de C-backend (multi-core). Impliceert "
              "--backend c."
     )

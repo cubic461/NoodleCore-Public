@@ -32,7 +32,7 @@ enum TypeKind {
 // SECTION 2: BASE TYPE
 // ===========================================
 
-struct Type {
+pub struct Type {
     kind: TypeKind
 }
 
@@ -76,7 +76,7 @@ fn type_hash(t: Type) -> i64 {
 // SECTION 3: PRIMITIVE TYPES
 // ===========================================
 
-struct PrimitiveType {
+pub struct PrimitiveType {
     base: Type
     name: string
 }
@@ -101,18 +101,18 @@ fn primitive_hash(p: PrimitiveType) -> i64 {
 }
 
 // Predefined primitive types
-fn type_int() -> PrimitiveType { return primitive_new("int") }
-fn type_float() -> PrimitiveType { return primitive_new("float") }
-fn type_string() -> PrimitiveType { return primitive_new("string") }
-fn type_bool() -> PrimitiveType { return primitive_new("bool") }
-fn type_none() -> PrimitiveType { return primitive_new("none") }
-fn type_any() -> PrimitiveType { return primitive_new("any") }
+pub fn type_int() -> PrimitiveType { return primitive_new("int") }
+pub fn type_float() -> PrimitiveType { return primitive_new("float") }
+pub fn type_string() -> PrimitiveType { return primitive_new("string") }
+pub fn type_bool() -> PrimitiveType { return primitive_new("bool") }
+pub fn type_none() -> PrimitiveType { return primitive_new("none") }
+pub fn type_any() -> PrimitiveType { return primitive_new("any") }
 
 // ===========================================
 // SECTION 4: TYPE VARIABLES
 // ===========================================
 
-struct TypeVar {
+pub struct TypeVar {
     base: Type
     name: string
 }
@@ -157,7 +157,7 @@ fn typevar_substitute(v: TypeVar, subst: Dict<string, Type>) -> Type {
 // SECTION 5: UNKNOWN TYPE
 // ===========================================
 
-struct UnknownType {
+pub struct UnknownType {
     base: Type
 }
 
@@ -166,6 +166,19 @@ fn unknown_new() -> UnknownType {
         base: Type { kind: TypeKind.UNKNOWN }
     }
 }
+
+fn get_unknown_type() -> Type {
+    return Type { kind: TypeKind.UNKNOWN }
+}
+
+// Typecheck-constanten (typecheck.nc/repl.nc): binnen dit Type-model
+// (alleen kind) zijn alle primitieven TypeKind.PRIMITIVE; de fns geven
+// elk een eigen naam voor de call-sites.
+fn BOOL_TYPE() -> Type { return Type { kind: TypeKind.PRIMITIVE } }
+fn INT_TYPE() -> Type { return Type { kind: TypeKind.PRIMITIVE } }
+fn FLOAT_TYPE() -> Type { return Type { kind: TypeKind.PRIMITIVE } }
+fn STRING_TYPE() -> Type { return Type { kind: TypeKind.PRIMITIVE } }
+fn NONE_TYPE() -> Type { return Type { kind: TypeKind.PRIMITIVE } }
 
 fn unknown_to_string(u: UnknownType) -> string {
     return "?"
@@ -179,7 +192,7 @@ fn unknown_equals(u1: UnknownType, u2: UnknownType) -> bool {
 // SECTION 6: FUNCTION TYPE
 // ===========================================
 
-struct FunctionType {
+pub struct FunctionType {
     base: Type
     param_types: List<Type>
     return_type: Type
@@ -194,7 +207,7 @@ fn function_new(param_types: List<Type>, return_type: Type) -> FunctionType {
 }
 
 fn function_to_string(f: FunctionType) -> string {
-    let params: List<string> = list_new()
+    let params: List<string> = list_new(8)
     let i: i64 = 0
     while i < list_len(f.param_types) {
         let p: Type = list_get(f.param_types, i)
@@ -259,7 +272,7 @@ fn function_free_vars(f: FunctionType) -> Set<string> {
 }
 
 fn function_substitute(f: FunctionType, subst: Dict<string, Type>) -> Type {
-    let new_params: List<Type> = list_new()
+    let new_params: List<Type> = list_new(8)
     let i: i64 = 0
     while i < list_len(f.param_types) {
         list_push(new_params, type_substitute(list_get(f.param_types, i), subst))
@@ -274,7 +287,7 @@ fn function_substitute(f: FunctionType, subst: Dict<string, Type>) -> Type {
 // SECTION 7: GENERIC TYPE
 // ===========================================
 
-struct GenericType {
+pub struct GenericType {
     base: Type
     name: string
     type_params: List<Type>
@@ -289,7 +302,7 @@ fn generic_new(name: string, type_params: List<Type>) -> GenericType {
 }
 
 fn generic_to_string(g: GenericType) -> string {
-    let params: List<string> = list_new()
+    let params: List<string> = list_new(8)
     let i: i64 = 0
     while i < list_len(g.type_params) {
         list_push(params, type_to_string(list_get(g.type_params, i)))
@@ -352,7 +365,7 @@ fn generic_free_vars(g: GenericType) -> Set<string> {
 }
 
 fn generic_substitute(g: GenericType, subst: Dict<string, Type>) -> Type {
-    let new_params: List<Type> = list_new()
+    let new_params: List<Type> = list_new(8)
     let i: i64 = 0
     while i < list_len(g.type_params) {
         list_push(new_params, type_substitute(list_get(g.type_params, i), subst))
@@ -366,14 +379,14 @@ fn generic_substitute(g: GenericType, subst: Dict<string, Type>) -> Type {
 // SECTION 8: UNION TYPE
 // ===========================================
 
-struct UnionType {
+pub struct UnionType {
     base: Type
     types: List<Type>
 }
 
 fn union_normalize(types: List<Type>) -> List<Type> {
     // Flatten nested unions and remove duplicates
-    let result: List<Type> = list_new()
+    let result: List<Type> = list_new(8)
     let i: i64 = 0
     while i < list_len(types) {
         let t: Type = list_get(types, i)
@@ -412,7 +425,7 @@ fn union_new(types: List<Type>) -> UnionType {
 }
 
 fn union_to_string(u: UnionType) -> string {
-    let parts: List<string> = list_new()
+    let parts: List<string> = list_new(8)
     let i: i64 = 0
     while i < list_len(u.types) {
         list_push(parts, type_to_string(list_get(u.types, i)))
@@ -471,7 +484,7 @@ fn union_free_vars(u: UnionType) -> Set<string> {
 }
 
 fn union_substitute(u: UnionType, subst: Dict<string, Type>) -> Type {
-    let new_types: List<Type> = list_new()
+    let new_types: List<Type> = list_new(8)
     let i: i64 = 0
     while i < list_len(u.types) {
         list_push(new_types, type_substitute(list_get(u.types, i), subst))
@@ -485,7 +498,7 @@ fn union_substitute(u: UnionType, subst: Dict<string, Type>) -> Type {
 // SECTION 9: TUPLE TYPE
 // ===========================================
 
-struct TupleType {
+pub struct TupleType {
     base: Type
     element_types: List<Type>
 }
@@ -498,7 +511,7 @@ fn tuple_new(element_types: List<Type>) -> TupleType {
 }
 
 fn tuple_to_string(t: TupleType) -> string {
-    let parts: List<string> = list_new()
+    let parts: List<string> = list_new(8)
     let i: i64 = 0
     while i < list_len(t.element_types) {
         list_push(parts, type_to_string(list_get(t.element_types, i)))
@@ -511,7 +524,7 @@ fn tuple_to_string(t: TupleType) -> string {
 // SECTION 10: ARRAY TYPE
 // ===========================================
 
-struct ArrayType {
+pub struct ArrayType {
     base: Type
     element_type: Type
 }
@@ -536,7 +549,7 @@ struct RecordField {
     field_type: Type
 }
 
-struct RecordType {
+pub struct RecordType {
     base: Type
     fields: List<RecordField>
 }
@@ -549,7 +562,7 @@ fn record_new(fields: List<RecordField>) -> RecordType {
 }
 
 fn record_to_string(r: RecordType) -> string {
-    let parts: List<string> = list_new()
+    let parts: List<string> = list_new(8)
     let i: i64 = 0
     while i < list_len(r.fields) {
         let f: RecordField = list_get(r.fields, i)
@@ -591,7 +604,7 @@ fn typevar_gen_fresh(gen: TypeVarGen) -> TypeVar {
 }
 
 fn typevar_gen_fresh_multiple(gen: TypeVarGen, count: i64) -> List<TypeVar> {
-    let result: List<TypeVar> = list_new()
+    let result: List<TypeVar> = list_new(8)
     let i: i64 = 0
     while i < count {
         list_push(result, typevar_gen_fresh(gen))
@@ -604,7 +617,7 @@ fn typevar_gen_fresh_multiple(gen: TypeVarGen, count: i64) -> List<TypeVar> {
 // SECTION 14: TYPE ENVIRONMENT
 // ===========================================
 
-struct TypeScheme {
+pub struct TypeScheme {
     vars: List<string>
     type_val: Type
 }
@@ -616,7 +629,7 @@ fn scheme_new(vars: List<string>, type_val: Type) -> TypeScheme {
     }
 }
 
-struct TypeEnv {
+pub struct TypeEnv {
     bindings: Dict<string, TypeScheme>
 }
 
@@ -626,11 +639,13 @@ fn type_env_new() -> TypeEnv {
     }
 }
 
-fn type_env_get(env: TypeEnv, name: string) -> Option<TypeScheme> {
+// NOO-3455: Option some()/none() bestaat niet in NC (pseudo-port) -> nullable
+// pointer: null = niet gevonden.
+fn type_env_get(env: TypeEnv, name: string) -> *TypeScheme {
     if dict_has(env.bindings, name) {
-        return some(dict_get(env.bindings, name))
+        return dict_get(env.bindings, name) as *TypeScheme
     }
-    return none()
+    return null
 }
 
 fn type_env_set(env: TypeEnv, name: string, scheme: TypeScheme) {
@@ -638,7 +653,7 @@ fn type_env_set(env: TypeEnv, name: string, scheme: TypeScheme) {
 }
 
 fn type_env_extend(env: TypeEnv, name: string, type_val: Type) {
-    let scheme: TypeScheme = scheme_new(list_new(), type_val)
+    let scheme: TypeScheme = scheme_new(list_new(8), type_val)
     type_env_set(env, name, scheme)
 }
 
@@ -717,7 +732,7 @@ fn occurs_check(var_name: string, t: Type) -> bool {
     return type_contains_var(t, var_name)
 }
 
-fn unify(t1: Type, t2: Type, subst: Dict<string, Type>) -> UnifyResult {
+pub fn unify(t1: Type, t2: Type, subst: Dict<string, Type>) -> UnifyResult {
     // Apply current substitution to both types
     let t1_subst: Type = type_substitute(t1, subst)
     let t2_subst: Type = type_substitute(t2, subst)
@@ -840,13 +855,13 @@ fn instantiate(scheme: TypeScheme, gen: TypeVarGen) -> Type {
 // SECTION 18: TYPE INFERENCE ENGINE
 // ===========================================
 
-struct TypeInferenceEngine {
+pub struct TypeInferenceEngine {
     var_gen: TypeVarGen
     env: TypeEnv
     subst: Dict<string, Type>
 }
 
-fn engine_new() -> TypeInferenceEngine {
+pub fn engine_new() -> TypeInferenceEngine {
     return TypeInferenceEngine {
         var_gen: typevar_gen_new("t"),
         env: type_env_new(),
@@ -858,13 +873,15 @@ fn engine_fresh_var(engine: TypeInferenceEngine) -> TypeVar {
     return typevar_gen_fresh(engine.var_gen)
 }
 
-fn engine_unify(engine: TypeInferenceEngine, t1: Type, t2: Type) -> Result<bool, string> {
+// NOO-3455: Result ok()/err() bestaat niet in NC (pseudo-port) -> error-string
+// of null (null = succes; engine.subst is dan bijgewerkt).
+fn engine_unify(engine: TypeInferenceEngine, t1: Type, t2: Type) -> *string {
     let result: UnifyResult = unify(t1, t2, engine.subst)
     if result.success {
         engine.subst = result.subst
-        return ok(true)
+        return null
     }
-    return err(result.error)
+    return result.error
 }
 
 fn engine_instantiate(engine: TypeInferenceEngine, scheme: TypeScheme) -> Type {
@@ -882,34 +899,28 @@ fn engine_apply_subst(engine: TypeInferenceEngine, t: Type) -> Type {
 // ===========================================
 // SECTION 19: PUBLIC API
 // ===========================================
-
-// Export main types
-pub struct Type
-pub struct PrimitiveType
-pub struct TypeVar
-pub struct FunctionType
-pub struct GenericType
-pub struct UnionType
-pub struct TupleType
-pub struct ArrayType
-pub struct RecordType
-pub struct UnknownType
-
-pub struct TypeEnv
-pub struct TypeScheme
-pub struct TypeInferenceEngine
-
-// Export main functions
-pub fn type_int() -> PrimitiveType
-pub fn type_float() -> PrimitiveType
-pub fn type_string() -> PrimitiveType
-pub fn type_bool() -> PrimitiveType
-pub fn type_none() -> PrimitiveType
-pub fn type_any() -> PrimitiveType
-
-pub fn unify(t1: Type, t2: Type, subst: Dict<string, Type>) -> UnifyResult
-pub fn engine_new() -> TypeInferenceEngine
-
-// ===========================================
-// END OF TYPE INFERENCE MODULE
-// ===========================================
+// NOO-3455: de export-stublijst (bodyloze `pub struct X` / `pub fn f()`-
+// declaraties) was een pseudo-Python duplicaat van de definities hierboven en
+// faalde in de strict-parse. De public-API-rol is nu gerealiseerd waar hij
+// hoort: `pub` op de originele definitie. Lijst (allemaal hierboven gedefinieerd):
+//   struct Type
+//   struct PrimitiveType
+//   struct TypeVar
+//   struct FunctionType
+//   struct GenericType
+//   struct UnionType
+//   struct TupleType
+//   struct ArrayType
+//   struct RecordType
+//   struct UnknownType
+//   struct TypeEnv
+//   struct TypeScheme
+//   struct TypeInferenceEngine
+//   fn type_int
+//   fn type_float
+//   fn type_string
+//   fn type_bool
+//   fn type_none
+//   fn type_any
+//   fn unify
+//   fn engine_new

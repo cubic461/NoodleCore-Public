@@ -10,7 +10,7 @@ extern fn ndb_test_print_str(s: *int8) -> void
 extern fn ndb_test_print_int(val: int64) -> void
 extern fn ndb_test_print_ln() -> void
 extern fn ndb_test_assert(condition: int64, name: *int8) -> int64
-// intern: REAL bit conversion for ALTER TYPE assertions
+// internal-ref: REAL bit conversion for ALTER TYPE assertions
 extern fn ndb_i64_to_f64(v: int64) -> int64
 
 // Globals for test tracking
@@ -60,7 +60,7 @@ pub fn ndb_es(cur: *NdbCursor, sql: *int8) -> int64 {
     return ndb_api_execute_simple(cur, sql, nc_strlen(sql)) as int64
 }
 
-// intern: execute SQL and report whether it errored (1=yes, 0=no).
+// internal-ref: execute SQL and report whether it errored (1=yes, 0=no).
 // Use this for "statement must fail" / "statement must succeed" assertions.
 fn ndb_es_is_error(cur: *NdbCursor, sql: *int8) -> int64 {
     ndb_api_execute_simple(cur, sql, nc_strlen(sql))
@@ -92,9 +92,9 @@ fn ndb_build_insert_u(val: int64) -> *int8 {
     let prefix: *int8 = "INSERT INTO u VALUES ("
     let buf: int64 = noodle_alloc(64)
     let pos: int64 = 0
-    // Copy prefix (22 chars — intern: was 21, liet '(' vallen; de milde
+    // Copy prefix (22 chars — internal-ref: was 21, liet '(' vallen; de milde
     // parser slikte "INSERT INTO u VALUES 0, 0)" stil door, de strengere
-    // EOF-check van intern wees het af zoals PG dat doet (42601))
+    // EOF-check van internal-ref wees het af zoals PG dat doet (42601))
     while pos < 22 {
         ndb_byte_set(buf, pos, ndb_byte_get(prefix as int64, pos))
         pos = pos + 1
@@ -232,13 +232,13 @@ fn ndb_test_aggregates() -> void {
 }
 
 // ============================================================
-// TEST: intern — int4/int8 PG-compat type namen (regressie)
+// TEST: internal-ref — int4/int8 PG-compat type namen (regressie)
 // Defect: CREATE TABLE cp (id int4, ...) creëerde TEXT-kolom door
-// ontbrekende alias in intern lijst → SUM/AVG/MIN/MAX telden text-
+// ontbrekende alias in internal-ref lijst → SUM/AVG/MIN/MAX telden text-
 // pointers op (garbage ~1e14) en WHERE id=2 matchte nooit.
 // ============================================================
 fn ndb_test_pg_type_aliases() -> void {
-    ndb_test_print_str("=== intern: PG TYPE ALIASES (int4/int8/smallint/bigint/float8) ===")
+    ndb_test_print_str("=== internal-ref: PG TYPE ALIASES (int4/int8/smallint/bigint/float8) ===")
     ndb_test_print_ln()
     let cur: *NdbCursor = ndb_test_fresh_cursor()
     ndb_es(cur, "CREATE TABLE cp (id int4, naam text)")
@@ -264,10 +264,10 @@ fn ndb_test_pg_type_aliases() -> void {
     ndb_es(cur, "CREATE TABLE t8 (v int8)")
     ndb_es(cur, "INSERT INTO t8 VALUES (10)")
     ndb_es(cur, "INSERT INTO t8 VALUES (20)")
-    // intern/intern: sum(int8/bigint-kolom) is PG int8_sum -> numeric
-    // 1700: cel = pointer-naar-rendered-tekst (intern-kanaal), dus
+    // internal-ref/internal-ref: sum(int8/bigint-kolom) is PG int8_sum -> numeric
+    // 1700: cel = pointer-naar-rendered-tekst (internal-ref-kanaal), dus
     // string-vergelijking i.p.v. q_val (die las heap-bits, ~1e14-garbage).
-    ndb_assert_eq(ndb_q_streq(cur, "SELECT SUM(v) FROM t8", "30"), 1, "int8 SUM (numeric-tekst, intern)")
+    ndb_assert_eq(ndb_q_streq(cur, "SELECT SUM(v) FROM t8", "30"), 1, "int8 SUM (numeric-tekst, internal-ref)")
     ndb_assert_eq(ndb_q_val(cur, "SELECT v FROM t8 WHERE v = 20"), 20, "int8 WHERE")
     ndb_es(cur, "CREATE TABLE ts (v smallint)")
     ndb_es(cur, "INSERT INTO ts VALUES (7)")
@@ -275,7 +275,7 @@ fn ndb_test_pg_type_aliases() -> void {
     ndb_es(cur, "CREATE TABLE tb (v bigint)")
     ndb_es(cur, "INSERT INTO tb VALUES (100)")
     ndb_es(cur, "INSERT INTO tb VALUES (200)")
-    ndb_assert_eq(ndb_q_streq(cur, "SELECT SUM(v) FROM tb", "300"), 1, "bigint SUM (numeric-tekst, intern)")
+    ndb_assert_eq(ndb_q_streq(cur, "SELECT SUM(v) FROM tb", "300"), 1, "bigint SUM (numeric-tekst, internal-ref)")
     // ALTER TABLE ADD COLUMN met int4 alias
     ndb_es(cur, "ALTER TABLE cp ADD COLUMN extra int4")
     ndb_es(cur, "UPDATE cp SET extra = 5 WHERE id = 3")
@@ -350,7 +350,7 @@ fn ndb_test_case_when() -> void {
 }
 
 // ============================================================
-// TEST: VIEWS
+// TEST: VIEWS (internal-ref)
 // ============================================================
 fn ndb_test_views() -> void {
     ndb_test_print_str("=== VIEWS ===")
@@ -446,7 +446,7 @@ fn ndb_test_join() -> void {
 }
 
 // ============================================================
-// TEST: REAL (float64) multi-type support — intern
+// TEST: REAL (float64) multi-type support — internal-ref
 // ============================================================
 fn ndb_test_real_multitype() -> void {
     ndb_test_print_str("=== REAL FLOAT MULTI-TYPE ===")
@@ -489,7 +489,7 @@ fn ndb_test_real_multitype() -> void {
 }
 
 // ============================================================
-// TEST: TEXT multi-type support — intern
+// TEST: TEXT multi-type support — internal-ref
 // ============================================================
 fn ndb_test_text_multitype() -> void {
     ndb_test_print_str("=== TEXT MULTI-TYPE ===")
@@ -534,7 +534,7 @@ fn ndb_test_text_multitype() -> void {
 }
 
 // ============================================================
-// TEST: Triggers — intern
+// TEST: Triggers — internal-ref
 // ============================================================
 fn ndb_test_triggers() -> void {
     ndb_test_print_str("=== TRIGGERS ===")
@@ -605,7 +605,7 @@ fn ndb_test_triggers() -> void {
     ndb_es(cur, "INSERT INTO users VALUES (10, 'Bob', 25)")
     ndb_assert_eq(ndb_q_count(cur, "SELECT * FROM log"), 1, "Single-statement trigger body")
 
-    // --- intern: BEFORE triggers ---
+    // --- internal-ref: BEFORE triggers ---
     // Clean slate for BEFORE trigger tests
     ndb_es(cur, "DELETE FROM log")
     ndb_es(cur, "DELETE FROM users")
@@ -650,7 +650,7 @@ fn ndb_test_triggers() -> void {
 }
 
 // ============================================================
-// TEST: EXPLAIN + QUERY PLANNER
+// TEST: EXPLAIN + QUERY PLANNER (internal-ref)
 // ============================================================
 fn ndb_test_explain() -> void {
     ndb_test_print_str("=== EXPLAIN ===")
@@ -663,7 +663,7 @@ fn ndb_test_explain() -> void {
     ndb_es(cur, "CREATE INDEX idx_v ON u(v)")
 
     // EXPLAIN SELECT * FROM u WHERE v = 20 -> should use INDEXLookup
-    // intern (JIT-5): 4 rijen (plan, table, cost, jit), 2 cols
+    // internal-ref (JIT-5): 4 rijen (plan, table, cost, jit), 2 cols
     ndb_es(cur, "EXPLAIN SELECT * FROM u WHERE v = 20")
     let nr: int64 = 0
     let nc2: int64 = 0
@@ -697,7 +697,7 @@ fn ndb_test_explain() -> void {
 }
 
 // ============================================================
-// TEST: NC NATIVE QUERY API
+// TEST: NC NATIVE QUERY API (internal-ref)
 // ============================================================
 fn ndb_test_query_builder() -> void {
     ndb_test_print_str("=== QUERY BUILDER ===")
@@ -786,7 +786,7 @@ fn ndb_test_query_builder() -> void {
 }
 
 // ============================================================
-// TEST: SCHEMA EVOLUTION
+// TEST: SCHEMA EVOLUTION (internal-ref)
 // ============================================================
 // Helper: query and compare TEXT result (row 0, col 0) with expected literal
 fn ndb_q_streq(cur: *NdbCursor, sql: *int8, expected: *int8) -> int64 {
@@ -809,7 +809,7 @@ fn ndb_q_streq(cur: *NdbCursor, sql: *int8, expected: *int8) -> int64 {
 }
 
 fn ndb_test_schema_evolution() -> void {
-    ndb_test_print_str("=== SCHEMA EVOLUTION ===")
+    ndb_test_print_str("=== SCHEMA EVOLUTION (internal-ref) ===")
     ndb_test_print_ln()
     let cur: *NdbCursor = ndb_test_fresh_cursor()
 

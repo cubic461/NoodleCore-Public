@@ -1,4 +1,4 @@
-// noodledb_ledger.nc — intern: hash-chained tamper-evident mutatie-ledger
+// noodledb_ledger.nc — internal-ref: hash-chained tamper-evident mutatie-ledger
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
 // Fase 1 prototype: append-only ledger NAAST de bestaande WAL. Elke
@@ -71,8 +71,8 @@ pub fn ndb_ledger_brk_reason() -> int64 {
 
 // scratch: run-state (32 prev + 32 fprev + 32 fhash + 32 calc + 32 hdr
 // + 64 anchor/rapport + payload-cap). Layout in één alloc, vaste offsets.
-// intern -> intern (HISTORISCH, gefixt 12okt): top-level reken-lets
-// folden sinds nc_to_nir._fold_const_init (intern, commit 675fee9bf) naar
+// internal-ref -> internal-ref (HISTORISCH, gefixt 12okt): top-level reken-lets
+// folden sinds nc_to_nir._fold_const_init (internal-ref, commit 675fee9bf) naar
 // een constante en emitten niet langer stil als C-global 0. Het destijds
 // bewezen falen (_g_LEDG_IMG_CAP = 0 -> noodle_alloc(0) -> malloc-header
 // corruptie) is codegen-klasse-gedekt. LEDG_IMG_CAP_LIT blijft ALS
@@ -89,7 +89,7 @@ fn ndb_ledg_scratch() -> int64 {
 }
 
 // vaste scratch-offsets: run-state + payload-leeszone + hash-image-zone
-// (intern bugfix: image MOET een eigen zone hebben — bij de scan lag de
+// (internal-ref bugfix: image MOET een eigen zone hebben — bij de scan lag de
 // gelezen payload op dezelfde offset als de preimage, waardoor de hash de
 // payload overschreef vóór de copy-lus: keten "brak" op elke eigen entry)
 fn ledg_off_prev() -> int64 { return 0 }
@@ -229,7 +229,7 @@ pub fn ndb_ledger_open(db_path: *int8) -> int64 {
     ndb_byte_set(lp, plen + 5, 101)  // e
     ndb_byte_set(lp, plen + 6, 114)  // r
     ndb_byte_set(lp, plen + 7, 0)
-    // eigen kopie van het pad (intern-les: caller-ptr kan temporary zijn)
+    // eigen kopie van het pad (internal-ref-les: caller-ptr kan temporary zijn)
     if g_ledg_path != 0 { noodle_free(g_ledg_path) }
     g_ledg_path = noodle_alloc(plen + 9) as int64
     if g_ledg_path == 0 { return 0 - 2 }

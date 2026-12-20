@@ -1,6 +1,6 @@
-// noodledb_sysstate.nc -- intern S1: systeem-toestand SQL-queryable.
+// noodledb_sysstate.nc -- internal-ref S1: systeem-toestand SQL-queryable.
 // Ingest van Linux-systeembronnen in NDB-tabellen (DBOS-provenance-patroon,
-// intern): ingest-bron -> NDB-tabellen -> SQL eroverheen.
+// internal-ref): ingest-bron -> NDB-tabellen -> SQL eroverheen.
 //
 // Bronnen:
 //   packages  <- dpkg-query TSV  (name \t version \t status-abbrev, per regel)
@@ -15,11 +15,11 @@
 //   sysstate_load_journal(cur, path)   -> int64
 //
 // Alle parsing is pure NC (byte-level, geen libc-regex). Executemany gebruikt
-// het intern INSERT-fastpath (prepare-once + prepared batch). String-params
+// het internal-ref INSERT-fastpath (prepare-once + prepared batch). String-params
 // zijn veilig in TEXT-kolommen: het batch-pad dupliceert via ndb_coerce_text_val
 // (col_type==2, val_kind==0 -> direct strdup; bewezen met ctypes-probe 28sep).
 //
-// Geen fn-in-fn, geen append/push (dodenlijst 19-20sep), helpers
+// Geen fn-in-fn (internal-ref), geen append/push (dodenlijst 19-20sep), helpers
 // top-level, if-haakjes verplicht, lengte altijd als parameter meegeven.
 
 // ========================================
@@ -241,7 +241,7 @@ pub fn sysstate_load_packages(cur: *NdbCursor, path: *int8) -> int64 {
         noodle_free(flat[k])
         k = k + 1
     }
-    noodle_free(flat as int64)
+    noodle_free(flat)
     noodle_free(b)
     if res == null_ptr() { return 0 - 2 }
     return nrows
@@ -322,7 +322,7 @@ pub fn sysstate_load_processes(cur: *NdbCursor, path: *int8) -> int64 {
         }
         k = k + 1
     }
-    noodle_free(flat as int64)
+    noodle_free(flat)
     noodle_free(b)
     if res == null_ptr() { return 0 - 2 }
     return nrows
@@ -391,7 +391,7 @@ pub fn sysstate_load_journal(cur: *NdbCursor, path: *int8) -> int64 {
         }
         k = k + 1
     }
-    noodle_free(flat as int64)
+    noodle_free(flat)
     noodle_free(b)
     if res == null_ptr() { return 0 - 2 }
     return nrows

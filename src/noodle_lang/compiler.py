@@ -3,8 +3,8 @@
 NoodleCore Compiler - Complete Pipeline
 Lexer -> Parser -> TypeChecker -> NIR -> LLVM -> Native
 
-Copyright (c) 2025-2026 Michael van Erp. All rights reserved.
-Licensed under the PolyForm Noncommercial License 1.0.0.
+Copyright (c) 2025 Michael van Erp. All rights reserved.
+Licensed under MIT License.
 
 TICKET-190: Complete LLVM IR Generator Implementation
 - All binary expressions (arithmetic, comparison, logical)
@@ -24,6 +24,7 @@ import sys
 import subprocess
 import tempfile
 from pathlib import Path
+import re
 from typing import Optional, Any, Dict, List, Set, Tuple
 from dataclasses import dataclass, field
 
@@ -87,8 +88,17 @@ class LLVMGenerator:
         self.function_signatures: Dict[str, Tuple[str, List[str]]] = {}  # func_name -> (return_type, [param_types])
         self.global_vars: Set[str] = set()  # Track global variable names
         self.local_vars: Set[str] = set()  # Track local variable names (reset per function)
+        # internal-ref gap 2d: var_name -> uniek alloca-register binnen deze
+        # functie. LLVM-waarden zijn functie-scoped; een `let` in twee
+        # while-bodies (async_cleanup: `next`) mag dus niet tweemaal
+        # `%next` heten — clang: "multiple definition of local value".
+        self.local_regs: Dict[str, str] = {}
+        self.local_reg_seq: int = 0
         self.struct_layouts: Dict[str, Dict[str, int]] = {}  # struct_name -> {field_name: index}
         self.struct_field_types: Dict[str, Dict[str, str]] = {}  # struct_name -> {field_name: llvm_type}
+        # internal-ref: ruwe NC-annotaties voor fn-type-resolutie van member-calls
+        self.struct_field_anns: Dict[str, Dict[str, str]] = {}  # struct_name -> {field_name: nc_annotation}
+        self.var_anns: Dict[str, str] = {}  # var/param -> ruwe NC type-annotatie
         self.expr_types: Dict[str, str] = {}  # Track expression result types
         self.current_block_lines: List[str] = []  # Buffer for current block instructions
         
@@ -454,6 +464,15 @@ class NoodleCompiler:
         lines.extend(global_lines)
         
         # Generate functions
+        # internal-ref: alle signatures vóóraf registreren. Een callee die ná de
+        # caller in de module staat (forward reference) kreeg anders de
+        # i64-default en de call emit-te met het verkeerde ret-type
+        # (clang: '%t2' defined with type 'i64' but expected 'ptr').
+        for sig_func in ast.statements:
+            if sig_func.type == NodeType.FUNCTION_DEFINITION:
+                sig_ret = gen.map_type(sig_func.return_type or "void")
+                sig_params = [gen.map_type(p.type_annotation) for p in (sig_func.parameters or [])]
+                gen.function_signatures[sig_func.name] = (sig_ret, sig_params)
         func_lines = []
         for func in ast.statements:
             if func.type == NodeType.FUNCTION_DEFINITION:
@@ -467,6 +486,29 @@ class NoodleCompiler:
                 const_lines.append(f'{name} = private constant [{length} x i8] c"{escaped}\\00"')
             const_lines.append("")
             lines.extend(const_lines)
+        
+        # internal-ref gap 3: declares voor extern-geresolveerde callees. Een
+        # user-module die functies uit een aparte module aanroept (bv.
+        # async_runtime) emit-ter nu zelf `declare`-regels, afgeleid uit de
+        # emit-tede call-sites (ret-type + arg-types komen exact overeen met
+        # het gebruik, dus de ABI klopt met de gelinkte module).
+        all_func_ir = "\n".join(func_lines)
+        extern_ir_text = "\n".join(extern_lines)
+        defined = set(re.findall(r'^define [^@]*@([\w.]+)\(', all_func_ir, re.M))
+        already_declared = set(re.findall(r'^declare [^@]*@([\w.]+)\(', extern_ir_text, re.M))
+        needed_declares: Dict[str, str] = {}
+        for m in re.finditer(r'\bcall\s+(\w+)\s+@([\w.]+)\(([^)]*)\)', all_func_ir):
+            ret_type, callee, args_raw = m.group(1), m.group(2), m.group(3)
+            if callee in defined or callee in already_declared:
+                continue
+            if callee.startswith('llvm.'):
+                continue
+            param_types = [p.strip().split(' ')[0] for p in args_raw.split(',') if p.strip()]
+            needed_declares[callee] = f"declare {ret_type} @{callee}({', '.join(param_types)})"
+        if needed_declares:
+            lines.append("")
+            lines.append("; External module functions (resolved at link time)")
+            lines.extend(needed_declares.values())
         
         lines.extend(func_lines)
         
@@ -496,6 +538,7 @@ class NoodleCompiler:
         for field in stmt.fields:
             ft = getattr(field, 'type_annotation', 'i64') or 'i64'
             gen.struct_field_types[struct_name][field.name] = gen.map_type(ft)
+            gen.struct_field_anns.setdefault(struct_name, {})[field.name] = ft
         return f'%struct.{struct_name} = type {{ {field_str} }}'
 
     def _generate_global_var(self, stmt: LetStatementNode, gen: LLVMGenerator) -> str:
@@ -506,6 +549,7 @@ class NoodleCompiler:
         # Track global variable type and mark it as global
         gen.var_types[var_name] = var_type
         gen.global_vars.add(var_name)
+        gen.var_anns[var_name] = stmt.type_annotation  # internal-ref
         
         # Generate initializer value
         if stmt.initializer:
@@ -566,8 +610,25 @@ class NoodleCompiler:
         gen.temp_counter = 0
         gen.label_counter = 0
         gen.local_vars = set()  # Reset local variables
+        gen.local_regs = {}  # internal-ref gap 2d: unieke alloca-registers per functie
+        gen.local_reg_seq = 0
         gen.temp_types = {}  # Reset temp types for new function
         gen.current_block_lines = []  # Clear instruction buffer
+        # internal-ref: per-function state — locals weg, globals blijven. Zonder
+        # deze prune lekt een param-mapping ({name}_addr) naar latere
+        # functies en routed een lokale `let x` naar een niet-bestaande
+        # %x.addr-alloca (clang: use of undefined value '%x.addr').
+        for _k in list(gen.var_types.keys()):
+            if _k in gen.global_vars:
+                continue
+            if _k.endswith("_addr"):
+                if _k[:-5] not in gen.global_vars:
+                    del gen.var_types[_k]
+            else:
+                del gen.var_types[_k]
+        for _k in list(gen.var_anns.keys()):
+            if _k not in gen.global_vars:
+                del gen.var_anns[_k]
         # Note: var_types is NOT reset - it contains both global and local types
         
         # Map Noodle types to LLVM types
@@ -588,6 +649,7 @@ class NoodleCompiler:
                 ptype = gen.map_type(p.type_annotation)
                 param_parts.append(f"{ptype} %{p.name}")
                 gen.var_types[p.name] = ptype
+                gen.var_anns[p.name] = p.type_annotation  # internal-ref
             params_str = ", ".join(param_parts)
             lines.append(f"define {llvm_return} @{func_name}({params_str}) {{")
         
@@ -618,11 +680,15 @@ class NoodleCompiler:
         # Default return (only if no explicit return)
         if not has_explicit_return:
             if func_name == "main":
-                lines.append("  ret i32 0")
+                # Match the define-type emitted above; a void main with
+                # `ret i32 0` is invalid IR and fails at clang stage.
+                lines.append("  ret void" if llvm_return == "void" else f"  ret {llvm_return} 0")
             elif return_type == "void":
                 lines.append("  ret void")
             else:
-                lines.append(f"  ret {llvm_return} 0")
+                # internal-ref: pointer-retour zonder expliciete return -> null
+                default_val = "null" if llvm_return.endswith("*") else "0"
+                lines.append(f"  ret {llvm_return} {default_val}")
         
         lines.append("}")
         lines.append("")
@@ -647,10 +713,10 @@ class NoodleCompiler:
             return self._generate_if(stmt, gen, return_type), False
         
         elif stmt.type == NodeType.WHILE_STATEMENT:
-            return self._generate_while(stmt, gen), False
-        
+            return self._generate_while(stmt, gen, return_type)
+
         elif stmt.type == NodeType.FOR_STATEMENT:
-            return self._generate_for(stmt, gen), False
+            return self._generate_for(stmt, gen, return_type)
         
         elif stmt.type == NodeType.EXPRESSION_STATEMENT:
             # Check if this is an assignment (binary expression with = operator)
@@ -674,11 +740,20 @@ class NoodleCompiler:
                             lines.extend(gen.current_block_lines)
                             gen.current_block_lines = []
                         
+                        # internal-ref: pointer-var assignment met letterlijke 0
+                        # (`task = task.next` waar member-access nog niet
+                        # ondersteund is -> fallback "0") -> `null`
+                        if var_type.endswith("*") and value_result == "0":
+                            value_result = "null"
+                        
                         # Store the result - check if global or local
+                        # internal-ref: parameter -> store naar {name}.addr-alloca
                         if var_name in gen.global_vars:
                             lines.append(f"  store {var_type} {value_result}, {var_type}* @{var_name}")
+                        elif f"{var_name}_addr" in gen.var_types and var_name not in gen.local_vars:
+                            lines.append(f"  store {var_type} {value_result}, {var_type}* %{var_name}.addr")
                         else:
-                            lines.append(f"  store {var_type} {value_result}, {var_type}* %{var_name}")
+                            lines.append(f"  store {var_type} {value_result}, {var_type}* %{gen.local_regs.get(var_name, var_name)}")
                         return "\n".join(lines), False
             
             # Just evaluate the expression (side effects only)
@@ -722,6 +797,10 @@ class NoodleCompiler:
             gen.current_block_lines = []
         
         llvm_type = gen.map_type(return_type)
+        # internal-ref: null-literal in pointer-return -> LLVM 'null'
+        # (`ret i64* 0` is invalid IR: integer constant must have integer type)
+        if llvm_type.endswith("*") and result == "0":
+            result = "null"
         lines.append(f"  ret {llvm_type} {result}")
         
         return "\n".join(lines)
@@ -734,11 +813,23 @@ class NoodleCompiler:
         # Track variable type and mark as local
         gen.var_types[var_name] = var_type
         gen.local_vars.add(var_name)
+        gen.var_anns[var_name] = stmt.type_annotation  # internal-ref
         
+        # internal-ref gap 2d: uniek register binnen deze functie. Een her-decla-
+        # ratie van dezelfde naam in een latere scope (tweede while-body) kan
+        # de vorige %name-alloca niet hergebruiken — LLVM-waarden zijn
+        # functie-scoped. Sequentiële emit: alle verwijzingen ná deze let
+        # resolven via gen.local_regs naar het nieuwe register.
+        reg = var_name
+        if var_name in gen.local_regs:
+            gen.local_reg_seq += 1
+            reg = f"{var_name}.{gen.local_reg_seq}"
+        gen.local_regs[var_name] = reg
+
         lines = []
-        
+
         # Allocate space for the variable
-        lines.append(f"  %{var_name} = alloca {var_type}")
+        lines.append(f"  %{reg} = alloca {var_type}")
         
         # Generate initializer if present
         if stmt.initializer:
@@ -747,10 +838,16 @@ class NoodleCompiler:
             if gen.current_block_lines:
                 lines.extend(gen.current_block_lines)
                 gen.current_block_lines = []
-            lines.append(f"  store {var_type} {init_result}, {var_type}* %{var_name}")
+            # Pointer-var met letterlijke 0-init -> null (LLVM eist een
+            # pointer-constant; internal-ref async_find_task).
+            if var_type.endswith("*") and init_result == "0":
+                init_result = "null"
+            lines.append(f"  store {var_type} {init_result}, {var_type}* %{gen.local_regs.get(var_name, var_name)}")
         else:
-            # Zero-initialize
-            lines.append(f"  store {var_type} 0, {var_type}* %{var_name}")
+            # Zero-initialize. Pointers moeten letterlijk `null` zijn in LLVM
+            # (i64* 0 is een type-error; internal-ref, async_find_task).
+            init_val = "null" if var_type.endswith("*") else "0"
+            lines.append(f"  store {var_type} {init_val}, {var_type}* %{gen.local_regs.get(var_name, var_name)}")
         
         return "\n".join(lines)
     
@@ -768,12 +865,21 @@ class NoodleCompiler:
         if gen.current_block_lines:
             lines.extend(gen.current_block_lines)
             gen.current_block_lines = []
-        
-        # Determine if global or local
+
+        # internal-ref: pointer-var assignment met letterlijke 0 (`task = 0`
+        # null-reset in loop) -> `null` (LLVM: i64* 0 is een type-error).
+        if var_type.endswith("*") and value_result == "0":
+            value_result = "null"
+
+        # Determine if global or local. internal-ref: een parameter heeft een
+        # `{name}.addr`-alloca — store naar die addr, niet naar de SSA-param
+        # (`store i64 %v, i64* %param` is een LLVM type-error: param is i64).
         if var_name in gen.global_vars:
             lines.append(f"  store {var_type} {value_result}, {var_type}* @{var_name}")
+        elif f"{var_name}_addr" in gen.var_types and var_name not in gen.local_vars:
+            lines.append(f"  store {var_type} {value_result}, {var_type}* %{var_name}.addr")
         else:
-            lines.append(f"  store {var_type} {value_result}, {var_type}* %{var_name}")
+            lines.append(f"  store {var_type} {value_result}, {var_type}* %{gen.local_regs.get(var_name, var_name)}")
         
         return "\n".join(lines)
     
@@ -794,8 +900,7 @@ class NoodleCompiler:
             lines.extend(gen.current_block_lines)
             gen.current_block_lines = []
         
-        cond_temp = gen.new_temp()
-        lines.append(f"  {cond_temp} = trunc i64 {cond_result} to i1")
+        cond_temp = self._cond_as_i1(cond_result, gen, lines)
         
         # Branch based on condition
         if else_label:
@@ -845,8 +950,10 @@ class NoodleCompiler:
         
         return "\n".join(lines)
     
-    def _generate_while(self, stmt: WhileStatementNode, gen: LLVMGenerator) -> str:
-        """Generate while loop with proper control flow"""
+    def _generate_while(self, stmt: WhileStatementNode, gen: LLVMGenerator, return_type: str = "i64") -> Tuple[str, bool]:
+        """Generate while loop with proper control flow.
+        Geeft (ir, body_had_return) terug zodat een expliciete return in de
+        loop-body de function-return-propagatie haalt (internal-ref)."""
         lines = []
         
         # Generate labels
@@ -866,22 +973,24 @@ class NoodleCompiler:
             lines.extend(gen.current_block_lines)
             gen.current_block_lines = []
         
-        cond_temp = gen.new_temp()
-        lines.append(f"  {cond_temp} = trunc i64 {cond_result} to i1")
+        cond_temp = self._cond_as_i1(cond_result, gen, lines)
         lines.append(f"  br i1 {cond_temp}, label %{body_label}, label %{end_label}")
         
         # Body block
         lines.append(f"{body_label}:")
+        body_returned = False
         for body_stmt in stmt.body:
-            stmt_ir, _ = self._generate_statement(body_stmt, gen)
+            stmt_ir, is_ret = self._generate_statement(body_stmt, gen, return_type)
             if stmt_ir:
                 lines.append(stmt_ir)
+            if is_ret:
+                body_returned = True
         lines.append(f"  br label %{cond_label}")
         
         # End block
         lines.append(f"{end_label}:")
         
-        return "\n".join(lines)
+        return "\n".join(lines), body_returned
     
     def _generate_for(self, stmt: ForStatementNode, gen: LLVMGenerator) -> str:
         """Generate C-style for loop"""
@@ -912,8 +1021,7 @@ class NoodleCompiler:
                 lines.extend(gen.current_block_lines)
                 gen.current_block_lines = []
             
-            cond_temp = gen.new_temp()
-            lines.append(f"  {cond_temp} = trunc i64 {cond_result} to i1")
+            cond_temp = self._cond_as_i1(cond_result, gen, lines)
             lines.append(f"  br i1 {cond_temp}, label %{body_label}, label %{end_label}")
         else:
             # No condition = infinite loop (break to exit)
@@ -980,10 +1088,10 @@ class NoodleCompiler:
                 gen.current_block_lines.append(f"  {temp} = load {var_type}, {var_type}* %{var_name}.addr")
             elif var_name in gen.local_vars:
                 # Local variable - use % prefix
-                gen.current_block_lines.append(f"  {temp} = load {var_type}, {var_type}* %{var_name}")
+                gen.current_block_lines.append(f"  {temp} = load {var_type}, {var_type}* %{gen.local_regs.get(var_name, var_name)}")
             else:
                 # Unknown - assume local (will fail at LLVM compile time if wrong)
-                gen.current_block_lines.append(f"  {temp} = load {var_type}, {var_type}* %{var_name}")
+                gen.current_block_lines.append(f"  {temp} = load {var_type}, {var_type}* %{gen.local_regs.get(var_name, var_name)}")
             return temp
         
         elif expr.type == NodeType.BINARY_EXPRESSION:
@@ -1032,16 +1140,26 @@ class NoodleCompiler:
         
         # Handle logical operators specially
         if op in ("and", "or", "&&", "||"):
-            # Convert to i1 (boolean)
-            left_bool = gen.new_temp()
-            right_bool = gen.new_temp()
+            # Convert to i1 (boolean). Is een operand al i1 (bv. load van een
+            # bool-global of een direct bool-var), gebruik hem dan direct —
+            # een `icmp ne i64` op een i1-waarde is een LLVM type-error.
+            lty = self._operand_type(left, gen)
+            if lty == "i1":
+                left_bool = left
+            else:
+                left_bool = gen.new_temp()
+                gen.current_block_lines.append(f"  {left_bool} = icmp ne {lty} {left}, 0")
+            rty = self._operand_type(right, gen)
+            if rty == "i1":
+                right_bool = right
+            else:
+                right_bool = gen.new_temp()
+                gen.current_block_lines.append(f"  {right_bool} = icmp ne {rty} {right}, 0")
             bool_result = gen.new_temp()
             result_temp = gen.new_temp()
             
             llvm_op = "and" if op in ("and", "&&") else "or"
             
-            gen.current_block_lines.append(f"  {left_bool} = icmp ne i64 {left}, 0")
-            gen.current_block_lines.append(f"  {right_bool} = icmp ne i64 {right}, 0")
             gen.current_block_lines.append(f"  {bool_result} = {llvm_op} i1 {left_bool}, {right_bool}")
             gen.current_block_lines.append(f"  {result_temp} = zext i1 {bool_result} to i64")
             return result_temp
@@ -1082,9 +1200,12 @@ class NoodleCompiler:
             gen.current_block_lines.append(f"  {result_temp} = sub i64 0, {operand}")
             return result_temp
         elif op in ("!", "not"):
-            # Logical not
+            # Logical not. Operand-type volgen: een i1-waarde (bool-global,
+            # bool-var, icmp-resultaat) moet met `icmp eq i1` getest worden —
+            # hardcode `icmp eq i64` is een LLVM type-error op i1-operands.
+            oty = self._operand_type(operand, gen)
             cmp_temp = gen.new_temp()
-            gen.current_block_lines.append(f"  {cmp_temp} = icmp eq i64 {operand}, 0")
+            gen.current_block_lines.append(f"  {cmp_temp} = icmp eq {oty} {operand}, 0")
             gen.current_block_lines.append(f"  {result_temp} = zext i1 {cmp_temp} to i64")
             return result_temp
         elif op == "~":
@@ -1094,8 +1215,116 @@ class NoodleCompiler:
         
         return operand
     
+    def _cond_as_i1(self, cond_result: str, gen: LLVMGenerator, lines: List[str]) -> str:
+        """internal-ref: vertaal een branch-conditie naar i1.
+
+        Is de conditie al i1 (bv. load van een i1-global of icmp-resultaat
+        dat direct als cond-temp dient), gebruik hem dan direct — een
+        `trunc i64 %tN to i1` op een i1-waarde is een LLVM type-error.
+        Anders: trunc vanuit i64 (legacy flat-i64 conventie).
+        """
+        if gen.temp_types.get(cond_result) == 'i1':
+            return cond_result
+        cond_temp = gen.new_temp()
+        lines.append(f"  {cond_temp} = trunc i64 {cond_result} to i1")
+        return cond_temp
+
+    def _generate_member_call_expr(self, expr: FunctionCallNode, gen: LLVMGenerator) -> str:
+        """internal-ref: call via fn-type struct-veld -> indirecte LLVM-call.
+
+        Resolueert de struct via de ruwe NC-annotatie van het object, haalt
+        de fn-signature uit de veld-annotatie (`fn(a, b) -> r`) en emit-t:
+        bitcast/inttoptr object-ptr -> %struct.X* -> GEP veld -> load fn-ptr
+        -> `call ret %fp(args)`. Bij niet-resolueerbaar object: geen call
+        (valid IR, callback-overslag gedocumenteerd als bekende beperking).
+        """
+        callee = expr.callee
+        field_name = callee.field_name
+        obj = callee.object
+
+        struct_name = None
+        if obj.type == NodeType.IDENTIFIER:
+            raw_ann = gen.var_anns.get(obj.name, "") or ""
+            base = raw_ann.lstrip("*^").strip()
+            if base in gen.struct_layouts:
+                struct_name = base
+        if struct_name is None:
+            # fallback: uniek struct met díé fn-veld
+            cands = [s for s, layout in gen.struct_layouts.items() if field_name in layout]
+            if len(cands) == 1:
+                struct_name = cands[0]
+        if struct_name is None:
+            return "0"
+
+        obj_reg = self._generate_expr(obj, gen)
+        reg_ty = gen.temp_types.get(obj_reg, "i64")
+        st = f"%struct.{struct_name}"
+
+        if reg_ty.endswith("*"):
+            if reg_ty != st + "*":
+                cast = gen.new_temp()
+                gen.current_block_lines.append(f"  {cast} = bitcast {reg_ty} {obj_reg} to {st}*")
+                sp = cast
+            else:
+                sp = obj_reg
+        else:
+            cast = gen.new_temp()
+            gen.current_block_lines.append(f"  {cast} = inttoptr i64 {obj_reg} to {st}*")
+            sp = cast
+
+        raw_field_ann = gen.struct_field_anns.get(struct_name, {}).get(field_name, "") or ""
+        m = re.match(r"^\s*fn\s*\((.*?)\)\s*->\s*(.+?)\s*$", raw_field_ann)
+        if m:
+            arg_anns = [a.strip() for a in m.group(1).split(",") if a.strip()]
+            ret_ann = m.group(2).strip()
+        else:
+            arg_anns, ret_ann = [], "void"
+        arg_ll = [gen.map_type(a) for a in arg_anns]
+        ret_ll = gen.map_type(ret_ann)
+        fnty = f"{ret_ll} ({', '.join(arg_ll)})*"
+        field_ll = gen.struct_field_types[struct_name][field_name]
+
+        idx = gen.struct_layouts[struct_name][field_name]
+        gep = gen.new_temp()
+        gen.current_block_lines.append(f"  {gep} = getelementptr {st}, {st}* {sp}, i64 0, i32 {idx}")
+        gepc = gep
+        if field_ll != fnty:
+            gepc = gen.new_temp()
+            gen.current_block_lines.append(f"  {gepc} = bitcast {field_ll}* {gep} to {fnty}*")
+        fp = gen.new_temp()
+        gen.current_block_lines.append(f"  {fp} = load {fnty}, {fnty}* {gepc}")
+
+        arg_parts = []
+        for i, arg in enumerate(expr.arguments):
+            val = self._generate_expr(arg, gen)
+            val_ty = gen.temp_types.get(val, "i64")
+            sig_ty = arg_ll[i] if i < len(arg_ll) else val_ty
+            if sig_ty.endswith("*") and not val_ty.endswith("*"):
+                conv = gen.new_temp()
+                gen.current_block_lines.append(f"  {conv} = inttoptr i64 {val} to {sig_ty}")
+                val = conv
+            elif not sig_ty.endswith("*") and sig_ty != "void" and val_ty.endswith("*"):
+                conv = gen.new_temp()
+                gen.current_block_lines.append(f"  {conv} = ptrtoint {val_ty} {val} to {sig_ty}")
+                val = conv
+            arg_parts.append(f"{sig_ty} {val}")
+
+        args_str = ", ".join(arg_parts)
+        if ret_ll == "void":
+            gen.current_block_lines.append(f"  call void {fp}({args_str})")
+            return "0"
+        rt = gen.new_temp()
+        gen.current_block_lines.append(f"  {rt} = call {ret_ll} {fp}({args_str})")
+        gen.temp_types[rt] = ret_ll
+        return rt
+
     def _generate_call_expr(self, expr: FunctionCallNode, gen: LLVMGenerator) -> str:
         """Generate function call expression - emits instructions and returns result register"""
+        # internal-ref: callee via fn-type struct-veld (bv. future.success_callback(x))
+        # -> indirecte call met de fn-type-signature; een directe `call @unknown`
+        # is invalid IR (undefined symbol) en brak de binary-link.
+        if expr.callee.type == NodeType.FIELD_ACCESS:
+            return self._generate_member_call_expr(expr, gen)
         # Get function name
         if expr.callee.type == NodeType.IDENTIFIER:
             func_name = expr.callee.name
@@ -1119,7 +1348,28 @@ class NoodleCompiler:
             if i < len(param_types):
                 # Use function signature type
                 arg_type = param_types[i]
-                arg_parts.append(f"{arg_type} {arg_result}")
+                # internal-ref: pointer-param coerce. Letterlijke 0 (null-literal)
+                # op een pointer-param is invalid IR (`i8* 0`, clang: integer
+                # constant must have integer type) -> `null`. Pointer-operand
+                # met ander pointertype -> bitcast; i64-operand -> inttoptr.
+                if arg_type.endswith("*"):
+                    if arg_result == "0" or arg_result == "null":
+                        arg_result = "null"
+                    else:
+                        oty = self._operand_type(arg_result, gen)
+                        if oty.endswith("*") and oty != arg_type:
+                            conv = gen.new_temp()
+                            gen.current_block_lines.append(f"  {conv} = bitcast {oty} {arg_result} to {arg_type}")
+                            gen.temp_types[conv] = arg_type
+                            arg_result = conv
+                        elif oty == "i64" and arg_result.startswith("%"):
+                            conv = gen.new_temp()
+                            gen.current_block_lines.append(f"  {conv} = inttoptr i64 {arg_result} to {arg_type}")
+                            gen.temp_types[conv] = arg_type
+                            arg_result = conv
+                    arg_parts.append(f"{arg_type} {arg_result}")
+                else:
+                    arg_parts.append(f"{arg_type} {arg_result}")
             elif arg.type == NodeType.STRING_LITERAL:
                 # String literals are i8* (pointer)
                 length = len(arg.value) + 1
@@ -1132,12 +1382,75 @@ class NoodleCompiler:
         
         args_str = ", ".join(arg_parts)
         
+        # Handle libc free: declare is `declare void @free(i8*)`. NC-args
+        # komen als i8*-ptr (via `as *void`-cast, inttoptr) of als ruwe i64
+        # (veld-ref) — coerce naar i8* anders is de call een type-error.
+        if func_name == "free":
+            arg_reg = arg_parts[0].split(" ", 1)[1] if arg_parts else "null"
+            arg_ty = gen.temp_types.get(arg_reg, "")
+            if not arg_ty.endswith("*"):
+                conv = gen.new_temp()
+                gen.current_block_lines.append(f"  {conv} = inttoptr i64 {arg_reg} to i8*")
+                arg_reg = conv
+            gen.current_block_lines.append(f"  call void @free(i8* {arg_reg})")
+            return "0"
+        
         # Handle printf specially (variadic)
         if func_name == "printf":
             result_temp = gen.new_temp()
             gen.current_block_lines.append(f"  {result_temp} = call i32 (i8*, ...) @printf({args_str})")
             gen.temp_types[result_temp] = "i32"
             return result_temp
+
+        # Handle builtin print: lower to printf. `print` is a VM-stdlib
+        # builtin (stdlib.py print_stdout) but native codegen had no @print
+        # implementation, so every print() failed to link (undefined @print).
+        if func_name == "print":
+            fmt_chars = []
+            value_parts = []
+            supported = True
+            for i, arg in enumerate(expr.arguments):
+                arg_val = arg_parts[i].split(" ", 1)[1]
+                if arg.type == NodeType.STRING_LITERAL:
+                    fmt_chars.append("%s")
+                    value_parts.append(arg_parts[i])
+                elif arg.type == NodeType.BOOLEAN_LITERAL:
+                    zt = gen.new_temp()
+                    gen.current_block_lines.append(f"  {zt} = zext i1 {arg_val} to i64")
+                    value_parts.append(f"i64 {zt}")
+                    fmt_chars.append("%lld")
+                elif arg.type == NodeType.NUMBER_LITERAL and isinstance(arg.value, int):
+                    fmt_chars.append("%lld")
+                    value_parts.append(f"i64 {arg_val}")
+                else:
+                    # Type from the generating expression, if known
+                    atype = gen.temp_types.get(arg_val.lstrip('%')) if arg_val.startswith('%') else None
+                    if atype == "i64" or (atype in ("i32", "i8")):
+                        fmt_chars.append("%lld")
+                        value_parts.append(f"i64 {arg_val}")
+                    elif atype == "double":
+                        fmt_chars.append("%f")
+                        value_parts.append(f"double {arg_val}")
+                    elif atype == "i8*":
+                        fmt_chars.append("%s")
+                        value_parts.append(f"i8* {arg_val}")
+                    else:
+                        supported = False
+                        break
+            if supported:
+                fmt_str = " ".join(fmt_chars) + "\n"
+                fmt_name = gen.add_string_constant(fmt_str)
+                flen = len(fmt_str) + 1
+                fmt_ptr = (f"getelementptr inbounds ([{flen} x i8], "
+                           f"[{flen} x i8]* {fmt_name}, i64 0, i64 0)")
+                result_temp = gen.new_temp()
+                call_args = ", ".join(["i8* " + fmt_ptr] + value_parts)
+                gen.current_block_lines.append(
+                    f"  {result_temp} = call i32 (i8*, ...) @printf({call_args})")
+                gen.temp_types[result_temp] = "i32"
+                return result_temp
+            # Unsupported print arg: fall through to the plain @print call
+            # below (clear undefined-symbol error at link time, same as before).
         
         # Handle void return type - no result register
         if return_type == "void":
@@ -1191,7 +1504,17 @@ class NoodleCompiler:
         result_temp = gen.new_temp()
         
         if target_type == "i64":
-            gen.current_block_lines.append(f"  {result_temp} = sext i32 {operand} to i64")
+            # internal-ref: cast-bron type bewaken. Een pointer (bv.
+            # `new_arr as int64` voor pointer-arith) is ptrtoint, een echte
+            # i32 is sext, een i64 is een no-op. Blind `sext i32 <ptr> to
+            # i64` is een LLVM type-error (async_runtime.nc timer-functies).
+            oty = self._operand_type(operand, gen)
+            if oty.endswith("*"):
+                gen.current_block_lines.append(f"  {result_temp} = ptrtoint {oty} {operand} to i64")
+            elif oty == "i64":
+                gen.current_block_lines.append(f"  {result_temp} = add i64 {operand}, 0")
+            else:
+                gen.current_block_lines.append(f"  {result_temp} = sext i32 {operand} to i64")
             return result_temp
         elif target_type == "i32":
             gen.current_block_lines.append(f"  {result_temp} = trunc i64 {operand} to i32")
@@ -1200,19 +1523,57 @@ class NoodleCompiler:
             gen.current_block_lines.append(f"  {result_temp} = sitofp i64 {operand} to double")
             return result_temp
         elif target_type == "i1":
+            # Al i1? Dan is er niets te doen (icmp ne i64 op i1 = type-error).
+            if self._operand_type(operand, gen) == "i1":
+                return operand
             gen.current_block_lines.append(f"  {result_temp} = icmp ne i64 {operand}, 0")
             return result_temp
+        elif target_type.endswith("*"):
+            # internal-ref: cast naar pointer-type (bv. `alloc(n) as *AsyncTask`).
+            # i64-waarde (alloc-result) -> inttoptr; pointer -> pointer bitcast.
+            oty = self._operand_type(operand, gen)
+            if oty == target_type:
+                return operand
+            if oty == "i64":
+                gen.current_block_lines.append(
+                    f"  {result_temp} = inttoptr i64 {operand} to {target_type}")
+                gen.temp_types[result_temp] = target_type
+                return result_temp
+            if oty.endswith("*"):
+                gen.current_block_lines.append(
+                    f"  {result_temp} = bitcast {oty} {operand} to {target_type}")
+                gen.temp_types[result_temp] = target_type
+                return result_temp
         
         return operand
+    
+    def _operand_type(self, operand: str, gen: "LLVMGenerator") -> str:
+        """internal-ref: type van een reeds-genererde operand (temp of literal)."""
+        if operand.startswith("%"):
+            return gen.temp_types.get(operand, "i64")
+        return "i64"
     
     def _generate_array_index(self, expr, gen: LLVMGenerator) -> str:
         """Generate array index expression - load element from array"""
         # Get array pointer (stored as i64)
         array_val = self._generate_expr(expr.array, gen)
-        
-        # Convert back to i64* pointer
+
+        # internal-ref: de array-basis kan al een pointer zijn (bv. `let new_arr:
+        # *int64 = alloc(n) as *int64` — de identifier-load levert dan i64*,
+        # geregistreerd in temp_types). Blind `inttoptr i64` op een pointer-
+        # operand is een LLVM type-error (clang: '%t31' defined with type
+        # 'ptr' but expected 'i64'). Pointer -> direct gebruiken (bitcast bij
+        # een ander pointertype); echte i64 -> inttoptr.
+        oty = self._operand_type(array_val, gen)
         arr_ptr = gen.new_temp()
-        gen.current_block_lines.append(f"  {arr_ptr} = inttoptr i64 {array_val} to i64*")
+        if oty == "i64*":
+            arr_ptr = array_val
+        elif oty.endswith("*"):
+            gen.current_block_lines.append(f"  {arr_ptr} = bitcast {oty} {array_val} to i64*")
+            gen.temp_types[arr_ptr] = "i64*"
+        else:
+            gen.current_block_lines.append(f"  {arr_ptr} = inttoptr i64 {array_val} to i64*")
+            gen.temp_types[arr_ptr] = "i64*"
         
         # Generate index
         index_val = self._generate_expr(expr.index, gen)

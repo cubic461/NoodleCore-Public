@@ -7,27 +7,27 @@
 module locale;
 
 // Current locale settings
-private let current_locale: string = "en_US";
-private let current_language: string = "en";
-private let current_territory: string = "US";
-private let current_encoding: string = "UTF-8";
-private let decimal_point: string = ".";
-private let thousands_sep: string = ",";
-private let currency_symbol: string = "$";
-private let currency_decimal: string = ".";
-private let currency_thousands: string = ",";
-private let date_format: string = "%m/%d/%Y";
-private let time_format: string = "%H:%M:%S";
-private let datetime_format: string = "%m/%d/%Y %H:%M:%S";
-private let am_pm: list<string> = ["AM", "PM"];
-private let first_weekday: int = 1;  // 1 = Monday, 7 = Sunday
-private let month_names: list<string> = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-private let month_names_short: list<string> = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-private let weekday_names: list<string> = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-private let weekday_names_short: list<string> = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+let current_locale: string = "en_US";
+let current_language: string = "en";
+let current_territory: string = "US";
+let current_encoding: string = "UTF-8";
+let decimal_point: string = ".";
+let thousands_sep: string = ",";
+let currency_symbol: string = "$";
+let currency_decimal: string = ".";
+let currency_thousands: string = ",";
+let date_format: string = "%m/%d/%Y";
+let time_format: string = "%H:%M:%S";
+let datetime_format: string = "%m/%d/%Y %H:%M:%S";
+let am_pm: list<string> = ["AM", "PM"];
+let first_weekday: int = 1;  // 1 = Monday, 7 = Sunday
+let month_names: list<string> = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+let month_names_short: list<string> = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+let weekday_names: list<string> = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+let weekday_names_short: list<string> = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 // Locale presets
-private let locale_data: map<string, map<string, any>> = {
+let locale_data: map<string, map<string, any> > = {
     "en_US": {
         "language": "en",
         "territory": "US",
@@ -311,7 +311,10 @@ pub fn format_number(n: float, decimals: int = 2): string {
     let s = n.to_fixed(decimals);
     let parts = s.split(".");
     let int_part = parts[0];
-    let dec_part = if parts.len() > 1 { parts[1] } else { "" };
+    let dec_part = "";
+    if parts.len() > 1 {
+        dec_part = parts[1];
+    }
     
     // Add thousands separators
     let result = "";
@@ -354,7 +357,10 @@ pub fn parse_number(s: string): float {
 // Format currency with locale settings
 pub fn format_currency(amount: float, symbol_position: string = "before"): string {
     let s = "";
-    let abs_amount = amount.abs();
+    let abs_amount: float = amount;
+    if abs_amount < 0.0 {
+        abs_amount = 0.0 - abs_amount;
+    }
     
     // Format the number part
     let num_str = "";
@@ -460,13 +466,13 @@ pub fn get_first_weekday(): int {
 
 // Translate a string (simple key-value translation)
 // For more complex i18n, use a dedicated translation system
-private let translations: map<string, map<string, string>> = {};
+let translations: map<string, map<string, string> > = {};
 
 pub fn load_translations(locale: string, trans: map<string, string>): void {
     translations[locale] = trans;
 }
 
-pub fn translate(key: string, default: string = ""): string {
+pub fn translate(key: string, fallback: string = ""): string {
     if translations.has(current_locale) {
         let trans = translations[current_locale];
         if trans.has(key) {
@@ -480,18 +486,32 @@ pub fn translate(key: string, default: string = ""): string {
             return trans[key];
         }
     }
-    return if default.len() > 0 { default } else { key };
+    let dl: int = fallback.len();
+    if dl > 0 {
+        return fallback;
+    }
+    return key;
 }
 
 // Alias for translate
-pub fn t(key: string, default: string = ""): string {
-    return translate(key, default);
+pub fn t(key: string, fallback: string = ""): string {
+    return translate(key, fallback);
 }
 
 // Plural forms handling
 pub fn translate_plural(key_singular: string, key_plural: string, count: int, default_singular: string = "", default_plural: string = ""): string {
-    let key = if count == 1 { key_singular } else { key_plural };
-    let default_str = if count == 1 { default_singular } else { default_plural };
+    let key = "";
+    if count == 1 {
+        key = key_singular;
+    } else {
+        key = key_plural;
+    }
+    let default_str = "";
+    if count == 1 {
+        default_str = default_singular;
+    } else {
+        default_str = default_plural;
+    }
     return translate(key, default_str);
 }
 

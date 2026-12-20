@@ -1,8 +1,8 @@
 /* ══════════════════════════════════════════════════════════════════
- * intern — GAP-batch r263/r312/r317: C-helpers ndb658_*
+ * internal-ref — GAP-batch r263/r312/r317: C-helpers ndb658_*
  * make_date/make_time/make_timestamp/date_bin/timezone/gcd/lcm/
  * factorial/scale/width_bucket/overlay + range parse/render.
- * Orakel: PG18.1 :54330 (workstation, 6sep 2026 gemeten).
+ * Orakel: PG18.1 :54330 (iMac, 6sep 2026 gemeten).
  * ══════════════════════════════════════════════════════════════════ */
 
 #include <stdint.h>
@@ -21,7 +21,7 @@ static char* n658_dup(const char* s);
 static time_t g_n658_zone_time = 0;
 
 
-/* intern: sessie-zone offset (lokale zone van het proces — de NDB-
+/* internal-ref: sessie-zone offset (lokale zone van het proces — de NDB-
  * server draait met TZ=Europe/Amsterdam; PG rendert timestamptz in
  * sessie-TZ). */
 int64_t ndb658_tz_offset_sess(void) {
@@ -176,7 +176,7 @@ int64_t ndb658_scale(int64_t v, int64_t is_real_bits) {
 /* width_bucket(op, b1, b2, cnt, o_bits, b1_bits, b2_bits) — PG:
  * operand < b1 -> 0; >= b2 -> cnt+1; anders 1 + (op-b1)*cnt/(b2-b1)
  * (afgekapt). b1 == b2 of cnt <= 0 -> error (NC-vlag). */
-/* intern-fix4: width_bucket met intern arg-conventie — o/b1/b2 komen
+/* internal-ref-fix4: width_bucket met internal-ref arg-conventie — o/b1/b2 komen
  * binnen als de RUWE eval-waarde (REAL-literals = f64-bits in het slot,
  * int-literals = raw int). Interpreter per arg via de bits-interpretatie:
  * als de double-lezing een plausible bucket-grotheid geeft (< 1e9 in
@@ -185,7 +185,7 @@ int64_t ndb658_scale(int64_t v, int64_t is_real_bits) {
  * dubbele lezing denormal/0 is maar de int-lezing niet, gebruik int. */
 int64_t ndb658_width_bucket2(int64_t o, int64_t b1, int64_t b2, int64_t cnt) {
     if (cnt <= 0) return -1;
-    /* intern REAL-slot: decimal-literals staan als f64-bits. int-lit:
+    /* internal-ref REAL-slot: decimal-literals staan als f64-bits. int-lit:
      * waarde is klein (< 2^53) en de f64-lezing ervan is denormal -> int. */
     double d_o  = *(double*)&o;
     double d_b1 = *(double*)&b1;
@@ -219,7 +219,7 @@ int64_t ndb658_width_bucket(int64_t o, int64_t b1, int64_t b2, int64_t cnt,
     return 1 + bucket;
 }
 
-/* overlay(s PLACING new FROM start [FOR len]) — PG-semantiek (intern,
+/* overlay(s PLACING new FROM start [FOR len]) — PG-semantiek (internal-ref,
  * orakel PG18.1 :54330 29sep gemeten):
  *   overlay('Txxxxas','hom',2,def)   = 'Thomxas'  (def = len(new), executor-zijde)
  *   overlay('Txxxxas','hom',3,0)     = 'Txhomxxxas' (FOR 0 = pure insert)
@@ -239,7 +239,7 @@ int64_t ndb658_overlay(int64_t sp, int64_t sl,
                                        * error; executor meet dat vanteven */
     int64_t s_len = sl >= 0 ? sl : (int64_t)strlen(s);
     int64_t n_len = nl >= 0 ? nl : (int64_t)strlen(n);
-    int64_t head = start - 1;         /* intern: clamp op s_len — oud
+    int64_t head = start - 1;         /* internal-ref: clamp op s_len — oud
                                        * memcpy'te tot start-1 bytes bij
                                        * start > s_len (lees-overrun). */
     if (head > s_len) head = s_len;
@@ -313,7 +313,7 @@ int64_t ndb658_range_render(int64_t lo_p, int64_t lo_len,
 static double n658_bound_d(const char* s) { return strtod(s, NULL); }
 
 /* @> element: lo <= e < hi (bij [/) semantiek; bounds incl. checken). */
-/* intern-fix8: datum-vorm-detectie 'YYYY-MM-DD...' (minimaal 10 chars,
+/* internal-ref-fix8: datum-vorm-detectie 'YYYY-MM-DD...' (minimaal 10 chars,
  * digits op 0-3/5-6/8-9, dashes op 4 en 7) — voor daterange @> date. */
 static const char* n658_maybe_date_str(const char* s) {
     if (!s) return NULL;
@@ -333,7 +333,7 @@ int64_t ndb658_range_contains_elem(int64_t rp, int64_t rl, int64_t e, int64_t e_
     const char* s = (const char*)(intptr_t)rp;
     n658_range r; n658_range_parse(s, &r);
     if (!r.ok) return -1;
-    /* intern-fix8: daterange @> date — datum-bounds zijn geen getallen
+    /* internal-ref-fix8: daterange @> date — datum-bounds zijn geen getallen
      * (n658_bound_d parst '2026-01-01' als 2026.0 en stopt op '-'), dus
      * bij een STRING-elem (e_bits==2, gezet door de executor wanneer het
      * rechter-operand statisch TEXT is) vergelijken we lexicografisch —
@@ -351,7 +351,7 @@ int64_t ndb658_range_contains_elem(int64_t rp, int64_t rl, int64_t e, int64_t e_
         /* string-elem maar geen datum-vorm: type-mismatch -> NULL-pad */
         return -1;
     }
-    /* intern-fix11: e_bits==1 = f64-bits herinterpreteren (numeric/float
+    /* internal-ref-fix11: e_bits==1 = f64-bits herinterpreteren (numeric/float
      * elem), e_bits==0 = int-elem direct casten. */
     double ev = (e_bits == 1) ? *(double*)&e : (double)e;
     if (!r.lo_inf) {
@@ -446,7 +446,7 @@ int64_t ndb658_tz_offset_secs(const char* zone) {
     if (strcasecmp(zone, tzname[0]) == 0 || strcasecmp(zone, tzname[1]) == 0) {
         return (int64_t)ltm.tm_gmtoff;
     }
-    /* intern: benoemde zones via TZ-env + tzset + localtime op het
+    /* internal-ref: benoemde zones via TZ-env + tzset + localtime op het
      * concrete tijdstip (correcte DST per datum). */
     {
         char old_tz[128];
@@ -599,7 +599,7 @@ int64_t ndb658_timezone_fn(int64_t sp, int64_t sl, int64_t zp, int64_t zl,
     return ndb658_at_tz_from_tstz(sp, sl, (const char*)(intptr_t)zp);
 }
 
-/* -- aanvullende intern helpers ----------------------------------- */
+/* -- aanvullende internal-ref helpers ----------------------------------- */
 
 /* date_bin(unit, ts, origin): truncate ts op unit-grid geankerd op
  * origin. units: second/minute/hour/day/week + 'N <unit>'-prefixen.
@@ -674,7 +674,7 @@ static int n658_tsvec_has_n(const char* v, size_t vl, const char* term, size_t t
     return 0;
 }
 
-/* -- intern: full-text search (basis) ------------------------------
+/* -- internal-ref: full-text search (basis) ------------------------------
  * to_tsvector: 'hello world' -> "'hello':1 'world':2"
  *   (lexemes met posities; geen stemming/stopwoorden buiten basic
  *   english-stoplijst — piloot-scope: posities + lowercase + 's-suffix)
@@ -731,7 +731,7 @@ int64_t ndb658_to_tsvector(int64_t sp, int64_t sl) {
  * negatie (!) basis. */
 static int n658_tsvec_has(const char* v, const char* term, size_t tl2) {
     const char* p = v;
-    /* intern-fix14: ':*' prefix-marker (zowel binnen quotes van de
+    /* internal-ref-fix14: ':*' prefix-marker (zowel binnen quotes van de
      * gecastte render 'hell:*' als kale term hell:*) — bepaal de
      * prefix-vlag voor het strippen van de marker-bytes. */
     int prefix = (tl2 > 0 && term[tl2-1] == '*');
@@ -753,7 +753,7 @@ static int n658_tsvec_has(const char* v, const char* term, size_t tl2) {
     return 0;
 }
 
-/* intern-fix12: ::tsvector / ::tsquery-cast-validatie. Parseert de
+/* internal-ref-fix12: ::tsvector / ::tsquery-cast-validatie. Parseert de
  * handmatige FTS-tekst ('a cat' / 'cat & dog') in de presentatie-vorm
  * (lexemen gequote + :pos), zelfde output-vorm als to_tsvector().
  * Retourneert heap-pointer; 0 = ongeldig (executor zet cast-error).
@@ -774,7 +774,7 @@ int64_t ndb658_tsvec_validate(int64_t vp, int64_t is_q) {
         while (i < l && ol + 8 < sizeof out) {
             char c = s[i];
             if (c == '&' || c == '|' || c == '!' || c == '(' || c == ')') {
-                /* intern-fix14b: operator zonder dubbele spaties —
+                /* internal-ref-fix14b: operator zonder dubbele spaties —
                  * alleen een separator als de output nog niet leeg of
                  * al gescheiden is (PG-render 'cat' & 'dog'). */
                 if (ol > 0 && out[ol-1] != ' ') out[ol++] = ' ';
@@ -821,7 +821,7 @@ int64_t ndb658_tsvec_validate(int64_t vp, int64_t is_q) {
             out[ol++] = lc;
         }
         out[ol++] = '\'';
-        /* intern-fix16b: ::tsvector-cast zonder positions (orakel:
+        /* internal-ref-fix16b: ::tsvector-cast zonder positions (orakel:
          * 'a cat'::tsvector = 'a' 'cat'; positions komen alleen bij
          * to_tsvector — is_q=2 markeert de cast-vorm). */
         if (is_q != 2) {
@@ -877,7 +877,7 @@ int64_t ndb658_to_tsquery_render(int64_t qp, int64_t ql) {
     (void)ql;
     const char* q = (const char*)(intptr_t)qp;
     if (!q) return 0;
-    /* intern-fix15: PG tsquery_out quote lexemen ('cat' & 'dog');
+    /* internal-ref-fix15: PG tsquery_out quote lexemen ('cat' & 'dog');
      * operatoren & | ! ( ) blijven ongequote. */
     char buf[1024];
     size_t l = strlen(q);
@@ -934,7 +934,7 @@ int64_t ndb658_plainto_tsquery(int64_t qp, int64_t ql) {
         if (!first && o < sizeof buf - 3) buf[o++] = ' ', buf[o++] = '&', buf[o++] = ' ';
         first = 0;
         if (o + tl2 + 2 >= sizeof buf - 1) break;
-        /* intern-fix15: lexeme-quotes (orakel 'cat' & 'dog'). */
+        /* internal-ref-fix15: lexeme-quotes (orakel 'cat' & 'dog'). */
         buf[o++] = '\'';
         for (size_t i = 0; i < tl2; i++) {
             char c = st[i];
@@ -1025,7 +1025,7 @@ int64_t ndb658_ts_rank(int64_t vp, int64_t vl, int64_t qp, int64_t ql) {
     for (char* tok = strtok_r(qbuf, "&|", &save); tok;
          tok = strtok_r(NULL, "&|", &save)) {
         while (*tok==' '||*tok=='('||*tok==')'||*tok=='!') tok++;
-        /* intern-fix16: lexeme-quotes strippen (fix15-render levert
+        /* internal-ref-fix16: lexeme-quotes strippen (fix15-render levert
          * 'hello' met quotes als term aan ts_rank). */
         while (*tok=='\'') tok++;
         size_t tl2 = strlen(tok);
@@ -1038,7 +1038,7 @@ int64_t ndb658_ts_rank(int64_t vp, int64_t vl, int64_t qp, int64_t ql) {
     return bits;
 }
 
-/* intern G-fixes: make_interval-render + date_bin */
+/* internal-ref G-fixes: make_interval-render + date_bin */
 int64_t ndb658_make_interval_render(int64_t d, int64_t h, int64_t m) {
     char buf[64];
     if (d != 0 && (h != 0 || m != 0)) {
@@ -1059,13 +1059,13 @@ int64_t ndb658_date_bin(int64_t u, int64_t s, int64_t o) {
     const char* st   = (const char*)(intptr_t)s;
     const char* or_  = (const char*)(intptr_t)o;
     int64_t secs_t, us_t, secs_o, us_o;
-    /* intern-fix: st/o kunnen raw int-secs zijn (AST_EXPR_INTERVAL-eval
+    /* internal-ref-fix: st/o kunnen raw int-secs zijn (AST_EXPR_INTERVAL-eval
      * levert geen strings) — guard voor deref. */
     if ((intptr_t)st < 0x10000 || (intptr_t)or_ < 0x10000) return 0;
     if (!n658_stamp_to_epoch(st, &secs_t, &us_t)) return 0;
     if (!n658_stamp_to_epoch(or_, &secs_o, &us_o)) return 0;
     int64_t size = 0;
-    /* intern-fix2: PG date_bin-unit = 'N <unit>' (multiplicity) ook:
+    /* internal-ref-fix2: PG date_bin-unit = 'N <unit>' (multiplicity) ook:
      * '15 minutes' -> N=15, base=minute. Parse leading integer + rest. */
     int64_t mult = 1;
     {
@@ -1081,7 +1081,7 @@ int64_t ndb658_date_bin(int64_t u, int64_t s, int64_t o) {
             if (n > 0) mult = (int64_t)n;
         }
     }
-    /* intern-C r2: gerenderd interval-formaat: "HH:MM:SS"
+    /* internal-ref-C r2: gerenderd interval-formaat (internal-ref): "HH:MM:SS"
      * of "N day(s) HH:MM:SS" — zoals ::interval / interval 'x' eval'en.
      * Parse voor de unit-naam-tabel; bij mislukking valt de unit-tabel
      * gewoon door (onbekend formaat -> 0 zoals tevoren). */
@@ -1168,14 +1168,14 @@ int64_t ndb658_date_bin(int64_t u, int64_t s, int64_t o) {
     }
 }
 
-/* intern-fix: string-unit-vorm (letterlijk '15 minutes') — alias met
+/* internal-ref-fix: string-unit-vorm (letterlijk '15 minutes') — alias met
  * zelfde signatuur; de executor routeert interval-unit-expressies via
  * het render-pad naar date_bin en string-units via date_bin2. */
 int64_t ndb658_date_bin2(int64_t u, int64_t s, int64_t o) {
     return ndb658_date_bin(u, s, o);
 }
 
-/* intern H2: GUC-waarden (wire-map emulatie; orakel PG18.1 6sep). */
+/* internal-ref H2: GUC-waarden (wire-map emulatie; orakel PG18.1 6sep). */
 int64_t ndb658_guc_value(int64_t gp, int64_t gl) {
     const char* g = (const char*)(intptr_t)gp;
     size_t l = gl >= 0 ? (size_t)gl : strlen(g);
@@ -1207,12 +1207,12 @@ int64_t ndb658_guc_value(int64_t gp, int64_t gl) {
 }
 
 /* ══════════════════════════════════════════════════════════════════
- * intern — hash/encoding-familie: md5()/encode() C-helpers.
+ * internal-ref — hash/encoding-familie: md5()/encode() C-helpers.
  * MD5 = standalone RFC 1321, zelfde motor op macOS en Linux (de
  * __builtin_crypto_md5 deugt niet voor per-rij gebruik: static buffer
  * → aliasing bij meerdere rijen; Linux-link heeft geen OpenSSL).
  * SHA-256 hergebruikt de platform-motor ndb_sec_sha256 (security-shim,
- * intern een-motor-regel). encode = hex/base64/escape (orakel
+ * internal-ref een-motor-regel). encode = hex/base64/escape (orakel
  * PG18.1 :54330, 14sep: case-insens formaat; escape = raw behalve
  * 0x00->\000, 0x5c->\\, >=0x80->\nnn octaal — volledige 256-byte
  * matrix gemeten). ════════════════════════════════════════════════ */
@@ -1365,9 +1365,9 @@ int64_t ndb722_encode_fmt(int64_t fmt, int64_t b, int64_t blen) {
     o[w] = 0; return (int64_t)(intptr_t)o;
 }
 
-/* intern: sha256 van bytes -> malloc'd canonieke \x-hex-cel (intern
+/* internal-ref: sha256 van bytes -> malloc'd canonieke \x-hex-cel (internal-ref
  * presentatie, 66 chars + NUL). Hergebruikt de platform-motor
- * ndb_sec_sha256 (security-shim; intern een-motor-regel). */
+ * ndb_sec_sha256 (security-shim; internal-ref een-motor-regel). */
 extern int64_t ndb_sec_sha256(int64_t data, int64_t data_len, int64_t out32);
 int64_t ndb722_sha256_hexcell(int64_t b, int64_t blen) {
     unsigned char dig[32];
@@ -1380,7 +1380,7 @@ int64_t ndb722_sha256_hexcell(int64_t b, int64_t blen) {
     return (int64_t)(intptr_t)o;
 }
 
-/* intern: strip tz-suffix van een now()-stamp ("...+02" -> naive). */
+/* internal-ref: strip tz-suffix van een now()-stamp ("...+02" -> naive). */
 int64_t ndb658_strip_tz(int64_t sp) {
     const char* s = (const char*)(intptr_t)sp;
     if (!s) return sp;
@@ -1409,7 +1409,7 @@ int64_t ndb658_strip_tz(int64_t sp) {
     return sp;
 }
 
-/* -- intern: tsquery @> / <@ / && (tsquery-vs-tsquery/text) --
+/* -- internal-ref: tsquery @> / <@ / && (tsquery-vs-tsquery/text) --
  * Orakel PG18.1 :54330 (r5/r7-meting, 18sep):
  *   to_tsquery('cat & dog') @> to_tsquery('cat') -> t  (superset lexemen)
  *   to_tsquery('cat') @> to_tsquery('cat')        -> t
@@ -1474,7 +1474,7 @@ int64_t ndb992_tsq_contained(int64_t lp, int64_t rp) {
     return ndb992_tsq_contains(rp, lp);
 }
 
-/* -- intern: range A <@ B = A volledig binnen B (containment, niet
+/* -- internal-ref: range A <@ B = A volledig binnen B (containment, niet
  * overlap). Bounds parsen uit '[l,u)'/'(l,u]'-vorm; lege bounds =
  * unbounded. Retourneert 1/0, -1 bij parse-fout. */
 static int n992_bound_parse(const char* s, size_t l,

@@ -14,22 +14,22 @@ extern fn ndb_file_read_bytes(handle: int64, buf: int64, len: int64) -> int64
 extern fn ndb_file_sync(handle: int64) -> int64
 extern fn ndb_file_exists(path: int64) -> int64
 extern fn ndb_file_delete(path: int64) -> int64
-extern fn ndb_file_rename(old_path: int64, new_path: int64) -> int64  // intern: atomic checkpoint save
+extern fn ndb_file_rename(old_path: int64, new_path: int64) -> int64  // internal-ref: atomic checkpoint save
 
-// intern: TENSOR runtime (noodledb_tensor.c)
+// internal-ref: TENSOR runtime (noodledb_tensor.c)
 extern fn ndb_tensor_numel(t: int64) -> int64
 extern fn ndb_tensor_ndim(t: int64) -> int64
 extern fn ndb_tensor_to_text(t: int64, buf: *int8, buf_len: int64) -> int64
 extern fn ndb_tensor_parse_literal(text: *int8, text_len: int64) -> int64
 
-// intern ronde 3: c128 stensors in TENSOR-kolommen (noodledb_stensor.c)
+// internal-ref ronde 3: c128 stensors in TENSOR-kolommen (noodledb_stensor.c)
 extern fn ndb_stensor_is_c128(t: int64) -> int64
 extern fn ndb_stensor_numel(t: int64) -> int64
 extern fn ndb_stensor_ndim(t: int64) -> int64
 extern fn ndb_stensor_to_text(t: int64, buf: *int8, buf_len: int64) -> int64
 extern fn ndb_stensor_parse_c128(text: *int8, text_len: int64) -> int64
 
-// intern ronde 3: bevat de tensor-text complexe elementen ("2i"/"3.5j" na
+// internal-ref ronde 3: bevat de tensor-text complexe elementen ("2i"/"3.5j" na
 // cijfer)? Zelfde heuristic als ndb_strdup_if_text — bepaalt c128 vs f64 parse.
 fn ndb_persist_text_is_complex(tbuf: int64, tlen: int64) -> int64 {
     let k: int64 = 0
@@ -60,8 +60,8 @@ extern fn ndb_file_skip_bytes(handle: int64, len: int64) -> int64
 // SqlColumn: name=0, name_len=1, type_id=2, constraints=3, default_value=4,
 //            is_primary_key=5, is_unique=6, is_not_null=7, is_autoincrement=8
 let NDB_SQL_TYPE_TEXT: int64 = 2
-// intern: BLOB-cellen leven in-memory als canonieke "\xHEX"-tekst-cel
-// (intern-canon, NUL-terminiert) — zelfde persist-vorm als TEXT nodig,
+// internal-ref: BLOB-cellen leven in-memory als canonieke "\xHEX"-tekst-cel
+// (internal-ref-canon, NUL-terminiert) — zelfde persist-vorm als TEXT nodig,
 // anders schrijft de save de raw pointer weg (dangling bij herlaad).
 let NDB_SQL_TYPE_BLOB: int64 = 4
 
@@ -75,7 +75,7 @@ fn ndb_tbl_set(table_ptr: int64, idx: int64, val: int64) -> void {
     ndb_arr_set(table_ptr as *int64, idx, val)
 }
 
-// intern: hex-digit waarde (0-15); -1 = geen hex-digit.
+// internal-ref: hex-digit waarde (0-15); -1 = geen hex-digit.
 fn ndb_persist_hexval(c: int64) -> int64 {
     if c >= 48 && c <= 57 { return c - 48 }       // 0-9
     if c >= 97 && c <= 102 { return c - 87 }      // a-f
@@ -83,10 +83,10 @@ fn ndb_persist_hexval(c: int64) -> int64 {
     return 0 - 1
 }
 
-// intern: is cel een canonieke "\x<hex>"-BLOB-cel? (spiegel van
-// ndb839_is_hex in de executor — die is non-pub, dus
+// internal-ref: is cel een canonieke "\x<hex>"-BLOB-cel? (spiegel van
+// ndb839_is_hex in de executor — die is non-pub (internal-ref), dus
 // self-contained kopie hier; canon = backslash + x + 2n lowercase-hex.)
-// intern r2: C-hotpath (ndb1288_is_hexcanon) — NC per-byte scan van de
+// internal-ref r2: C-hotpath (ndb1288_is_hexcanon) — NC per-byte scan van de
 // volledige string was de tweede write-rem (171 MB/s meting 10 okt).
 extern fn ndb1288_is_hexcanon(s: *int8) -> int64
 fn ndb_persist_is_hexcanon(s: int64) -> int64 {
@@ -94,7 +94,7 @@ fn ndb_persist_is_hexcanon(s: int64) -> int64 {
     return ndb1288_is_hexcanon(s as *int8)
 }
 
-// intern: NDB3-marker — raw byte-lengte met marker-bit; negatieve
+// internal-ref: NDB3-marker — raw byte-lengte met marker-bit; negatieve
 // waarde = letterlijke tekst-cel (geen canon), lengte = -v - 1.
 fn ndb_persist_blob_len_marker(raw_len: int64) -> int64 {
     return (raw_len << 1) | 1
@@ -104,13 +104,13 @@ fn ndb_persist_blob_marker_literal(slen: int64) -> int64 {
     return 0 - slen - 1
 }
 
-// intern: canonieke cel -> raw bytes (verse alloc, caller free't).
+// internal-ref: canonieke cel -> raw bytes (verse alloc, caller free't).
 // Retourneert ptr; *out_len krijgt de byte-lengte.
-// intern r2: C-hotpath (ndb1288_hex_decode) — de NC per-byte loop haalde
+// internal-ref r2: C-hotpath (ndb1288_hex_decode) — de NC per-byte loop haalde
 // ~124 MB/s en hield de write-arm op 90 MB/s (meting 10 okt).
 extern fn ndb1288_hex_decode(s: *int8, out_buf: *int8, max_out: int64) -> int64
 
-// intern r3: gefuseerde canon-validate + decode in C — EEN pass i.p.v.
+// internal-ref r3: gefuseerde canon-validate + decode in C — EEN pass i.p.v.
 // de r2/r2b-keten (is_hexcanon + nc_strlen + hex_decode = ~3x volledige
 // scan). Retour >= 0: blen (canon bewezen, out_buf gevuld); -1: geen canon.
 extern fn ndb1288_decode_canon(s: *int8, out_buf: *int8, max_out: int64) -> int64
@@ -129,9 +129,9 @@ fn ndb_persist_hex_to_bytes(s: int64, out_len: int64) -> int64 {
     return dst
 }
 
-// intern: raw bytes -> canonieke "\x<hex>"-cel (verse alloc; spiegel
+// internal-ref: raw bytes -> canonieke "\x<hex>"-cel (verse alloc; spiegel
 // van ndb839_render_hex — lowercase hex, NUL-getermineerd).
-// intern r2: C-hotpath (ndb1288_hex_encode).
+// internal-ref r2: C-hotpath (ndb1288_hex_encode).
 extern fn ndb1288_hex_encode(b: *int8, blen: int64, out_buf: *int8) -> int64
 fn ndb_persist_bytes_to_hex(b: int64, blen: int64) -> int64 {
     let dst: int64 = noodle_alloc(blen * 2 + 3)
@@ -140,12 +140,12 @@ fn ndb_persist_bytes_to_hex(b: int64, blen: int64) -> int64 {
     return dst
 }
 
-// intern BEVINDING 4: save was niet-atomair ("wb" truncteert de oude
+// internal-ref BEVINDING 4: save was niet-atomair ("wb" truncteert de oude
 // .ndv vóórdat de nieuwe compleet is). kill -9 midden in een auto-checkpoint
 // liet een half geschreven .ndb achter terwijl de WAL al getruncteerd was
 // => dataverlies. Nieuwe flow: save naar <path>.tmp, fsync, atomisch rename.
 // De oude ndb_persist_save_nc blijft bestaan als intern schrijf-naar-pad.
-// intern: is deze tabel (raw SqlTable ptr) een derived-table temp?
+// internal-ref: is deze tabel (raw SqlTable ptr) een derived-table temp?
 // Naam = "__ndbtmp" + <serial> (v3; min 8 bytes). Byte-check i.p.v. strcmp —
 // persist draait buiten de executor-module en heeft de struct niet.
 fn ndb_persist_is_tmp220(tbl_raw: int64) -> int64 {
@@ -165,7 +165,7 @@ fn ndb_persist_is_tmp220(tbl_raw: int64) -> int64 {
     return 1
 }
 
-// intern: save_to_nc met optionele checkpoint-trailer. ckpt_epoch < 0 =
+// internal-ref: save_to_nc met optionele checkpoint-trailer. ckpt_epoch < 0 =
 // legacy-gedrag (geen trailer). De trailer landt ná de rij-data en vóór de
 // fsync, zodat data+markering samen durabel worden; rename blijft atomair.
 fn ndb_persist_save_to_nc(db: int64, path: int64) -> int64 {
@@ -177,8 +177,8 @@ fn ndb_persist_save_to_full_nc(db: int64, path: int64, ckpt_epoch: int64, ckpt_o
     if f == 0 { return 0 - 1 }
 
     // Header: "NDB3" + num_tables
-    // (NDB2 = NDB1 + null_mask per rij — intern follow-up;
-    //  NDB3 = NDB2 + binary BLOB-celopslag — intern: BLOB-cellen
+    // (NDB2 = NDB1 + null_mask per rij — internal-ref follow-up;
+    //  NDB3 = NDB2 + binary BLOB-celopslag — internal-ref: BLOB-cellen
     //  persisten als raw bytes i.p.v. \xHEX-tekst: halve byte-stroom,
     //  geen decode bij load. Load leest NDB1/NDB2/NDB3.)
     let magic_buf: int64 = noodle_alloc(8)
@@ -189,7 +189,7 @@ fn ndb_persist_save_to_full_nc(db: int64, path: int64, ckpt_epoch: int64, ckpt_o
     ndb_file_write_bytes(f, magic_buf, 4)
     let tables_ptr: int64 = ndb_arr_get(db as *int64, 0)  // db.tables
     let nt: int64 = ndb_arr_get(db as *int64, 1)           // db.num_tables
-    // intern: derived-table temp-tabellen ("__ndbtmp_220" + digit) NIET
+    // internal-ref: derived-table temp-tabellen ("__ndbtmp_220" + digit) NIET
     // persistenteren — ze zijn exec-scoped kunstwerk, geen user-data.
     let nt_real: int64 = 0
     let tci: int64 = 0
@@ -206,7 +206,7 @@ fn ndb_persist_save_to_full_nc(db: int64, path: int64, ckpt_epoch: int64, ckpt_o
     let ti: int64 = 0
     while ti < nt {
         let tp: int64 = ndb_ptr_add_bytes(tables_ptr, ti * tbl_size)
-        // intern: skip temp-tabellen (count hierboven is al gecorrigeerd)
+        // internal-ref: skip temp-tabellen (count hierboven is al gecorrigeerd)
         if ndb_persist_is_tmp220(tp) == 1 {
             ti = ti + 1
             continue
@@ -237,11 +237,11 @@ fn ndb_persist_save_to_full_nc(db: int64, path: int64, ckpt_epoch: int64, ckpt_o
                 ndb_file_write_bytes(f, cnptr, cnlen)
             }
             ndb_file_write_i64(f, ndb_arr_get(cp as *int64, 2))  // type_id
-            // intern: default_value kan nu een string-ptr zijn
+            // internal-ref: default_value kan nu een string-ptr zijn
             // (CONSTR_DEF_STR=512) — heap-ptrs zijn NIET serialiseerbaar
             // als i64 (dangling na reload). Formaat-behoudende keuze:
             // bit 512 strippen + waarde 0 wegschrijven (string-default
-            // overleeft reload niet — zelfde als pre-intern; uuid/now-bits
+            // overleeft reload niet — zelfde als pre-internal-ref; uuid/now-bits
             // 128/256 zijn pure bits en persisteren wél).
             let noo590_constr: int64 = ndb_arr_get(cp as *int64, 3)
             let noo590_dval: int64 = ndb_arr_get(cp as *int64, 4)
@@ -273,25 +273,25 @@ fn ndb_persist_save_to_full_nc(db: int64, path: int64, ckpt_epoch: int64, ckpt_o
                 // TEXT column: write string data
                 let cp: *int64 = ndb_ptr_add_bytes(cols_ptr, di * col_size)
                 let type_id: int64 = ndb_arr_get(cp as *int64, 2)
-                // intern: timestamptz-kolommen (type 18) bewaren hun
+                // internal-ref: timestamptz-kolommen (type 18) bewaren hun
                 // stamps eveneens als TEXT-pointers — dezelfde string-
                 // persist. Voorheen viel type 18 door naar de raw-i64-
                 // tak: bij herlaad stond het ADRES in de cel (latent
                 // corruptie-pad; gefixt samen met de pres-bits).
-                // intern: array-kolommen (19-23) zijn tekst-cellen
+                // internal-ref: array-kolommen (19-23) zijn tekst-cellen
                 // ({10,20}-render, pointer) — zelfde string-persist als
                 // TEXT/18, anders schrijft de save het ADRES weg en staat
-                // bij herlaad een raw pointer in de cel (intern-klasse).
-                // intern: BLOB (4) gaat in NDB3 naar de BINARY-tak
+                // bij herlaad een raw pointer in de cel (internal-ref-klasse).
+                // internal-ref: BLOB (4) gaat in NDB3 naar de BINARY-tak
                 // hieronder (raw bytes i.p.v. \xHEX-tekst) — de oude
-                // \xHEX-persist van intern blijft leesbaar via de
+                // \xHEX-persist van internal-ref blijft leesbaar via de
                 // NDB2-load-tak (auto-detect op magic).
                 if type_id == NDB_SQL_TYPE_BLOB {
-                    // intern binary BLOB-celopslag: canonieke cel ->
+                    // internal-ref binary BLOB-celopslag: canonieke cel ->
                     // hex-decode -> raw bytes. Niet-canonieke BLOB-cel
                     // (bijv. escape-vorm van vóór canonisatie): legacy-
                     // marker (negatieve len) + letterlijke tekst-bytes.
-                    // intern r3: EEN gefuseerde C-pass (ndb1288_decode_canon)
+                    // internal-ref r3: EEN gefuseerde C-pass (ndb1288_decode_canon)
                     // valideert canon EN decodeert tegelijk — de r2/r2b-vorm
                     // (is_hexcanon + nc_strlen + hex_decode met elk eigen
                     // strlen) scannde de cel ~3x en hield write op 162,5 MB/s.
@@ -329,10 +329,10 @@ fn ndb_persist_save_to_full_nc(db: int64, path: int64, ckpt_epoch: int64, ckpt_o
                             ndb_file_write_bytes(f, val, slen)
                         }
                     } else {
-                    // intern: TENSOR — persist as nested-bracket text, re-parse on load.
+                    // internal-ref: TENSOR — persist as nested-bracket text, re-parse on load.
                     // (VECTOR type 7 remains raw-pointer = not persisted; see follow-up.)
                     if type_id == 8 && val != 0 {
-                        // intern ronde 3: c128 stensor -> eigen cap (2 doubles
+                        // internal-ref ronde 3: c128 stensor -> eigen cap (2 doubles
                         // per element, "re+imi" vorm) en eigen to_text.
                         let is128: int64 = ndb_stensor_is_c128(val)
                         if is128 == 1 {
@@ -374,13 +374,13 @@ fn ndb_persist_save_to_full_nc(db: int64, path: int64, ckpt_epoch: int64, ckpt_o
                 }
                 di = di + 1
             }
-            // intern follow-up (NDB2): null_mask na de kolomwaarden van de rij
+            // internal-ref follow-up (NDB2): null_mask na de kolomwaarden van de rij
             ndb_file_write_i64(f, ndb_arr_get(row_ptr as *int64, 7))  // null_mask
             row_ptr = ndb_arr_get(row_ptr as *int64, 3)  // next
         }
         ti = ti + 1
     }
-    // intern: checkpoint-trailer alléén bij geldige epoche (>= 0)
+    // internal-ref: checkpoint-trailer alléén bij geldige epoche (>= 0)
     if ckpt_epoch >= 0 {
         ndb_persist_write_ckpt_trailer(f, ckpt_epoch, ckpt_offset)
     }
@@ -389,10 +389,10 @@ fn ndb_persist_save_to_full_nc(db: int64, path: int64, ckpt_epoch: int64, ckpt_o
     return 0
 }
 
-// intern follow-up: rij-loop met NULL-mask schrijf (gedeeld door NDB2 save).
+// internal-ref follow-up: rij-loop met NULL-mask schrijf (gedeeld door NDB2 save).
 // Schrijft na de kolomwaarden van één rij het int64 null_mask (index 7).
 
-// intern: atomische save — public entry. Schrijft naar <path>.tmp,
+// internal-ref: atomische save — public entry. Schrijft naar <path>.tmp,
 // fsync, rename naar <path> (atomisch op POSIX). Crash midden in de
 // save laat de OUDE .ndb intact; de .tmp is dan garbage maar wordt
 // bij de volgende save overschreven.
@@ -424,12 +424,12 @@ pub fn ndb_persist_save_nc(db: int64, path: int64) -> int64 {
     return 0
 }
 
-// intern: checkpoint-save met WAL-trailer. De trailer (28 bytes, achteraan
+// internal-ref: checkpoint-save met WAL-trailer. De trailer (28 bytes, achteraan
 // het .ndb-bestand) legt vast tot-en-met welke WAL-offset de gesnapshotte
 // data reikt: magic NDCK(4) + versie(8) + wal_epoch(8) + wal_offset(8).
 // Recovery leest de trailer en replayt alléén records strikt ná die offset
 // (zelfde WAL-epoche) — een crash tussen de durable save en de WAL-truncate
-// (het intern laag-B-venster) dupliceert dan nooit meer rijen.
+// (het internal-ref laag-B-venster) dupliceert dan nooit meer rijen.
 let NDB_CKPT_MAGIC_0: int64 = 78   // N
 let NDB_CKPT_MAGIC_1: int64 = 68   // D
 let NDB_CKPT_MAGIC_2: int64 = 67   // C
@@ -437,7 +437,7 @@ let NDB_CKPT_MAGIC_3: int64 = 75   // K
 let NDB_CKPT_VERSION: int64 = 1
 
 // Trailer-toestand van de laatst GElaadde db (owner-module patroon, vgl.
-// intern): -1 = geen trailer gevonden (legacy-bestand of vers bestand).
+// internal-ref): -1 = geen trailer gevonden (legacy-bestand of vers bestand).
 let g_persist_ckpt_wal_epoch: int64 = 0 - 1
 let g_persist_ckpt_wal_offset: int64 = 0 - 1
 
@@ -472,7 +472,7 @@ fn ndb_persist_write_ckpt_trailer(f: int64, wal_epoch: int64, wal_offset: int64)
     return 0
 }
 
-// intern: atomaire checkpoint-save mét trailer. Zelfde .tmp+fsync+rename
+// internal-ref: atomaire checkpoint-save mét trailer. Zelfde .tmp+fsync+rename
 // contract als ndb_persist_save_nc; wal_epoch < 0 = zonder trailer (legacy).
 pub fn ndb_persist_save_ckpt_nc(db: int64, path: int64, wal_epoch: int64, wal_offset: int64) -> int64 {
     let plen: int64 = nc_strlen(path as *int8)
@@ -500,7 +500,7 @@ pub fn ndb_persist_save_ckpt_nc(db: int64, path: int64, wal_epoch: int64, wal_of
     return 0
 }
 
-// intern nevenbevinding (pre-existing, bewezen op pre-fix dylib 8okt):
+// internal-ref nevenbevinding (pre-existing, bewezen op pre-fix dylib 8okt):
 // de trailer-globals moeten ook gereset worden als een load NIET plaatvindt
 // (bestand bestaat niet / open faalt) — een verse db erft anders de
 // trailer-toestand van de laatst geladen db: de recovery skipt dan tot een
@@ -512,12 +512,12 @@ fn ndb_persist_ckpt_state_reset() -> void {
 }
 
 pub fn ndb_persist_load_nc(path: int64) -> int64 {
-    // intern: reset vóór de eerste early-return (f==0), anders lekt de
+    // internal-ref: reset vóór de eerste early-return (f==0), anders lekt de
     // trailer-toestand van een vorige load door naar de volgende db.
     ndb_persist_ckpt_state_reset()
     let f: int64 = ndb_file_open(path, 1)  // "rb"
     if f == 0 { return 0 }
-    // intern: checkpoint-trailer (NDCK) achteraan? Dan trailer lezen en
+    // internal-ref: checkpoint-trailer (NDCK) achteraan? Dan trailer lezen en
     // de leesgrens op data-einde leggen (size - 28). Zonder trailer (legacy
     // NDB1/NDB2) is data_einde = size en blijven epoch/offset -1.
     let fsize: int64 = ndb_file_seek_end(f)
@@ -552,8 +552,8 @@ pub fn ndb_persist_load_nc(path: int64) -> int64 {
     let m1: int64 = ndb_byte_get(magic_buf, 1)
     let m2: int64 = ndb_byte_get(magic_buf, 2)
     let m3: int64 = ndb_byte_get(magic_buf, 3)
-    // intern follow-up: NDB1 (legacy, mask=0) en NDB2 (met null_mask per rij)
-    // intern: NDB3 = NDB2 + binary BLOB-celopslag (raw bytes, marker-
+    // internal-ref follow-up: NDB1 (legacy, mask=0) en NDB2 (met null_mask per rij)
+    // internal-ref: NDB3 = NDB2 + binary BLOB-celopslag (raw bytes, marker-
     // int64: positief oneven = raw len<<1|1; negatief = letterlijke tekst
     // len = -v-1; 0 = NULL-cel). Load-tak hieronder leest alle drie.
     let is_v2: int64 = 0
@@ -580,14 +580,14 @@ pub fn ndb_persist_load_nc(path: int64) -> int64 {
         ndb_file_close(f)
         return 0
     }
-    // Allocate database (intern: SqlDatabase = 11 int64 = 88 bytes; 72
+    // Allocate database (internal-ref: SqlDatabase = 11 int64 = 88 bytes; 72
     // zou het geheugen blok afkappen en path_len/encrypted afknijpen)
-    // intern FIX: noodle_alloc is malloc (NOT zeroed) — fields 3..10 were
+    // internal-ref FIX: noodle_alloc is malloc (NOT zeroed) — fields 3..10 were
     // left as garbage. Initialize ALL fields explicitly.
-    // intern: SqlDatabase is nu 12 int64 = 96 bytes (magic op index 11).
+    // internal-ref: SqlDatabase is nu 12 int64 = 96 bytes (magic op index 11).
     let db: int64 = noodle_alloc(96)
-    // intern: capaciteit naar aanleiding van de header, niet hardcoded 64.
-    // 174-tabellen productie-schema overflowde de 64-slot allocatie stil
+    // internal-ref: capaciteit naar aanleiding van de header, niet hardcoded 64.
+    // 174-tabellen orchestrator-schema overflowde de 64-slot allocatie stil
     // (heap-corruptie -> SEGV pas bij eerste autosave/persist na load).
     // Runtime-cap is SQL_MAX_TABLES=256; groei-hoofdruimte tot die cap,
     // minimaal 64 (kleine db's betalen geen grote allocatie).
@@ -601,15 +601,15 @@ pub fn ndb_persist_load_nc(path: int64) -> int64 {
     ndb_arr_set(db as *int64, 3, 0)           // db.path (in-memory na load)
     ndb_arr_set(db as *int64, 4, 0)           // db.in_transaction
     ndb_arr_set(db as *int64, 5, 1)           // db.autoincrement_counter
-    // intern: views (SqlView = 4 int64 = 32 bytes)
+    // internal-ref: views (SqlView = 4 int64 = 32 bytes)
     let views: int64 = noodle_alloc(64 * 32)
     ndb_arr_set(db as *int64, 6, views)       // db.views
     ndb_arr_set(db as *int64, 7, 0)           // db.num_views
     ndb_arr_set(db as *int64, 8, 64)          // db.max_views
-    // intern: pad 9..10 (path_len, encrypted)
+    // internal-ref: pad 9..10 (path_len, encrypted)
     ndb_arr_set(db as *int64, 9, 0)           // db.path_len
     ndb_arr_set(db as *int64, 10, 0)          // db.encrypted
-    // intern: magic op index 11 (literal 5191860002 == NDB_MAGIC_DB)
+    // internal-ref: magic op index 11 (literal 5191860002 == NDB_MAGIC_DB)
     ndb_arr_set(db as *int64, 11, 5191860002)
     // Per table
     let ti: int64 = 0
@@ -658,11 +658,11 @@ pub fn ndb_persist_load_nc(path: int64) -> int64 {
             ci = ci + 1
         }
         // rows
-        // intern FIX: SqlRow = 7 int64 = 56 bytes (rowid, data, num_cols,
-        // next, xmin, xmax, prev_version — intern MVCC fields). Old code
+        // internal-ref FIX: SqlRow = 7 int64 = 56 bytes (rowid, data, num_cols,
+        // next, xmin, xmax, prev_version — internal-ref MVCC fields). Old code
         // allocated 32 bytes and left xmin/xmax/prev_version as heap garbage:
         // ndb_mvcc_is_visible chased garbage prev_version pointers.
-        // intern follow-up: +1 veld null_mask (index 7) = 64 bytes.
+        // internal-ref follow-up: +1 veld null_mask (index 7) = 64 bytes.
         let row_size: int64 = 64
         let prev_ptr: int64 = 0
         let ri: int64 = 0
@@ -684,14 +684,14 @@ pub fn ndb_persist_load_nc(path: int64) -> int64 {
                 let val: int64 = ndb_file_read_i64(f)
                 let cp: *int64 = ndb_ptr_add_bytes(cols, di * col_size)
                 let type_id: int64 = ndb_arr_get(cp as *int64, 2)
-                // intern: timestamptz (18) herlaadt als string (spiegel
+                // internal-ref: timestamptz (18) herlaadt als string (spiegel
                 // van de write-tak hierboven).
-                // intern: array-kolommen (19-23) herladen als string
+                // internal-ref: array-kolommen (19-23) herladen als string
                 // (spiegel van de write-tak hierboven).
-                // intern: BLOB (4) herlaadt als \xHEX-tekst-cel (spiegel
-                // van de write-tak; canon intern — geen hex-decode nodig,
+                // internal-ref: BLOB (4) herlaadt als \xHEX-tekst-cel (spiegel
+                // van de write-tak; canon internal-ref — geen hex-decode nodig,
                 // de executor leest de cel exact zoals bij INSERT).
-                // intern: in NDB3 schrijft de save BLOB als raw bytes
+                // internal-ref: in NDB3 schrijft de save BLOB als raw bytes
                 // (marker: >0 oneven = len<<1|1; <0 = letterlijke tekst
                 // len=-v-1; 0 = NULL). Load: raw -> hex-encode -> canon-
                 // cel (spiegel van de NDB3-write-tak). NDB1/NDB2-legacy
@@ -743,14 +743,14 @@ pub fn ndb_persist_load_nc(path: int64) -> int64 {
                             ndb_arr_set(data as *int64, di, val)
                         }
                     } else {
-                    // intern: TENSOR — read back text, re-parse to tensor ptr
+                    // internal-ref: TENSOR — read back text, re-parse to tensor ptr
                     if type_id == 8 {
                         let tlen: int64 = ndb_file_read_i64(f)
                         if tlen > 0 && val != 0 {
                             let tbuf: int64 = noodle_alloc(tlen + 1)
                             ndb_file_read_bytes(f, tbuf, tlen)
                             ndb_byte_set(tbuf, tlen, 0)
-                            // intern ronde 3: complexe text -> c128 parser
+                            // internal-ref ronde 3: complexe text -> c128 parser
                             let is_complex: int64 = ndb_persist_text_is_complex(tbuf, tlen)
                             let tptr: int64 = 0
                             if is_complex == 1 {
@@ -778,7 +778,7 @@ pub fn ndb_persist_load_nc(path: int64) -> int64 {
                 }
                 di = di + 1
             }
-            // intern follow-up: null_mask na de kolomwaarden (alleen NDB2;
+            // internal-ref follow-up: null_mask na de kolomwaarden (alleen NDB2;
             // NDB1-bestanden hebben geen mask — default 0 = geen NULLs)
             if is_v2 == 1 {
                 ndb_arr_set(rp as *int64, 7, ndb_file_read_i64(f))
@@ -800,12 +800,12 @@ pub fn ndb_persist_load_nc(path: int64) -> int64 {
 }
 
 // API wrappers (called from noodledb_sql_api.nc)
-pub fn ndb_persist_api_save(db: int64, path: int64) -> int64 {  // intern: pub — ctypes-callers buiten de corpus (persist_test)
+pub fn ndb_persist_api_save(db: int64, path: int64) -> int64 {  // internal-ref: pub — ctypes-callers buiten de corpus (persist_test)
     return ndb_persist_save_nc(db, path)
 }
 
 pub fn ndb_persist_api_load(path: int64) -> int64 {
-    // intern: reset óók hier — de exists-early-return slaat de reset in
+    // internal-ref: reset óók hier — de exists-early-return slaat de reset in
     // load_nc anders over (zelfde leak-klasse als de f==0-tak).
     ndb_persist_ckpt_state_reset()
     if ndb_file_exists(path) == 0 { return 0 }

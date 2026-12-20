@@ -65,17 +65,21 @@ jobs:
           path: dist/
 
   docs-gates:
-    name: Docs feiten- en dekkings-gates
+    name: Docs gates (feiten + dekking, hard)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Feiten-gate (docs claims vs code)
-        run: python tests/doc_feitencheck.py .
-      - name: Dekkings-gate (code genoemd in docs)
-        run: python tests/doc_dekkingscheck.py .
+
+      - name: Feiten-gate (docs-claims vs code, hard)
+        run: python3 tests/doc_feitencheck.py .
+
+      - name: Dekkings-gate (min 20% bron geciteerd, hard)
+        run: python3 tests/doc_dekkingscheck.py . 20
 
   compile-suite:
     name: Stdlib compile-suite (hard)
@@ -94,7 +98,7 @@ jobs:
           pip install -e .
 
       # Harde gate: manifest-ok-modules MOETEN strict parsen, codegen-en en
-      # cc-groen zijn (tests/stdlib_ci_manifest.txt; grote modules >90s, dus
-      # ruime per-module timeout). Geen continue-on-error.
+      # cc-groen zijn (tests/stdlib_ci_manifest.txt; executor >90s, dus
+      # per-module timeout 300s). Geen continue-on-error.
       - name: Compile-suite (strict parse + codegen + cc)
         run: python3 scripts/compile_suite.py

@@ -58,7 +58,7 @@ double ndb_vec_get(int64_t vec_ptr, int64_t idx) {
 }
 
 // Free a vector
-// intern r7: forward declarations — the legacy untyped wrappers are defined
+// internal-ref r7: forward declarations — the legacy untyped wrappers are defined
 // BEFORE the *2 kernels below (cosine only worked by luck of definition order).
 int64_t ndb_vec_cosine_sim2(int64_t a_ptr, int64_t is_str_a,
                             int64_t b_ptr, int64_t is_str_b);
@@ -77,17 +77,17 @@ void ndb_vec_free(int64_t vec_ptr) {
 // SIMILARITY FUNCTIONS
 // ========================================
 
-// intern: Auto-detect string literal arguments and parse them into vectors.
+// internal-ref: Auto-detect string literal arguments and parse them into vectors.
 // If the pointer looks like a text literal (starts with '[' or '('), parse it.
 // Otherwise treat it as an existing vector pointer.
 // Returns the vector pointer (may be newly allocated — caller should NOT free
 // since we cache the last parsed result for reuse across rows).
-/* intern r7: query-literal cache (full-content keyed). */
+/* internal-ref r7: query-literal cache (full-content keyed). */
 static int64_t s_last_parsed_query = 0;
 static const char* s_last_query_str = NULL;
 static int64_t s_last_query_len = 0;
 
-/* intern r7: Typed string resolution — ONLY called when the caller (executor
+/* internal-ref r7: Typed string resolution — ONLY called when the caller (executor
  * or explicit string context) has established the value IS a string. No
  * heuristic sniffing of unknown pointers (that caused ASAN heap-buffer-overflow
  * when a stored vector's first double byte happened to be '[' and strlen ran
@@ -130,7 +130,7 @@ static int64_t ndb_vec_valid_ptr(int64_t ptr) {
 
 // Cosine similarity: dot(a,b) / (|a| * |b|)
 // Returns double as int64 raw bits (IEEE754)
-// intern: Auto-parses string literal arguments into vectors.
+// internal-ref: Auto-parses string literal arguments into vectors.
 int64_t ndb_vec_cosine_sim2(int64_t a_ptr, int64_t is_str_a,
                             int64_t b_ptr, int64_t is_str_b) {
     if (is_str_a) a_ptr = ndb_vec_resolve_string(a_ptr);
@@ -176,7 +176,7 @@ int64_t ndb_vec_euclidean_dist(int64_t a_ptr, int64_t b_ptr) {
 
 // Dot product
 // Returns double as int64 raw bits
-// intern: Auto-parses string literal arguments into vectors.
+// internal-ref: Auto-parses string literal arguments into vectors.
 int64_t ndb_vec_dot_product2(int64_t a_ptr, int64_t is_str_a,
                             int64_t b_ptr, int64_t is_str_b) {
     if (is_str_a) a_ptr = ndb_vec_resolve_string(a_ptr);
@@ -202,7 +202,7 @@ int64_t ndb_vec_dot_product2(int64_t a_ptr, int64_t is_str_a,
 
 // Euclidean distance (L2)
 // Returns double as int64 raw bits
-// intern: Auto-parses string literal arguments into vectors.
+// internal-ref: Auto-parses string literal arguments into vectors.
 int64_t ndb_vec_euclidean_dist2(int64_t a_ptr, int64_t is_str_a,
                                 int64_t b_ptr, int64_t is_str_b) {
     if (is_str_a) a_ptr = ndb_vec_resolve_string(a_ptr);
@@ -340,7 +340,7 @@ int64_t ndb_vec_magnitude(int64_t vec_ptr) {
 }
 
 // ========================================
-// intern r7: KNN TOP-K FAST PATH (SQL ORDER BY similarity LIMIT k)
+// internal-ref r7: KNN TOP-K FAST PATH (SQL ORDER BY similarity LIMIT k)
 // ========================================
 // SqlRow layout (noodledb_sql.nc): rowid@0, data@8, num_cols@16, next@24,
 // xmin@32, xmax@40, prev_version@48. SqlTable (72B): first_row@40.
@@ -357,7 +357,7 @@ typedef struct {
     int64_t row;
 } KnnEntry;
 
-/* intern r7: qsort comparator — ascending by score (row as tie-break for
+/* internal-ref r7: qsort comparator — ascending by score (row as tie-break for
  * determinism, matching the old insertion sort's stable behaviour on the
  * pre-sorted heap input). */
 static int knn_entry_cmp(const void* a, const void* b) {
@@ -448,7 +448,7 @@ int64_t ndb_knn_topk_c(int64_t table_ptr, int64_t vec_col, int64_t q_ptr,
 
     /* ascending sort of the k entries. Insertion sort for small k (branch-
      * friendly); qsort above threshold — insertion sort on k=5000 was O(k^2)
-     * = 25M ops and dominated the whole scan (intern r7 regression). */
+     * = 25M ops and dominated the whole scan (internal-ref r7 regression). */
     if (hn > 64) {
         /* sort heap-array by score using qsort on a temporary index-free
          * approach: qsort the KnnEntry array directly */

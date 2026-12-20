@@ -24,7 +24,7 @@ use "time.nc"
 
 type TOMLValue = struct {
     type: int64,        // 0=string, 1=int, 2=float, 3=bool, 4=table, 5=array, 6=datetime
- 7=date, 8=time
+    // 7=date, 8=time
     value: *void,        // Pointer to actual value
     gc_obj: *GCObject     // GC tracking
 }
@@ -76,7 +76,7 @@ pub fn toml_parse(content: str): *Dict {
         // Table header
         if string_starts_with(line, "[[") {
             // Extract table name
-            let end_bracket: int64 = string_find_from(line, "]]")
+            let end_bracket: int64 = string_find_from(line, "]]", 0)
             if end_bracket > 2 {
                 current_table = string_substring(line, 2, end_bracket)
                 current_table = string_trim(current_table)
@@ -242,7 +242,7 @@ fn toml_parse_inline_array(content: str): *List {
         } else if in_string && char == string_char {
             in_string = false
             current = string_concat(current, char)
-        } else if inin_string {
+        } else if in_string {
             current = string_concat(current, char)
         } else if char == "," {
             // Add current element
@@ -374,7 +374,7 @@ fn toml_get(config: *Dict, key: str): str {
         return toml_val.value as str
     }
     
-    return to toml_serialize_value(toml_val)
+    return toml_serialize_value(toml_val)
 }
 
 // Get string with default
@@ -513,7 +513,7 @@ fn toml_serialize_value(val: *TOMLValue): str {
         return if val.value as bool { "true" } else { "false" }
     }
     if val.type == 5 {
-        return to toml_serialize_array(val.value as *List)
+        return toml_serialize_array(val.value as *List)
     }
     
     return val.value as str
@@ -576,7 +576,7 @@ pub fn float_to_string(value: float): str {
 // ========================================
 
 fn file_read(path: str): str {
-    return __builtin_file_read(path)
+    return __builtin_file_read_all(path)
 }
 
 fn string_find_from(s: str, substr: str, start: int64): int64 {

@@ -1,21 +1,21 @@
-// noodledb_packed_store.nc - intern packed rij-store (laag 2, 20sep)
+// noodledb_packed_store.nc - internal-ref packed rij-store (laag 2, 20sep)
 // PACKED storage engine voor NoodleDB: WITH (storage=packed).
 //
-// Doel (parent intern): < 61176 KB RSS @1M rijen. Row-store = 174-185 MB
+// Doel (parent internal-ref): < 61176 KB RSS @1M rijen. Row-store = 174-185 MB
 // (64B SqlRow + 24B data-arr per rij); packed = ~20 B/rij incl. PK-index.
 //
-// Vorm (laag-1 prototype bewezen, testwerk/noo310/noo1029_packed_proto.c,
+// Vorm (laag-1 prototype bewezen, run-scratch/noo310/noo1029_packed_proto.c,
 // commit 3eed6dc7c): per int-kolom zigzag-varint stream; per TEXT-kolom
 // segmenten (64 KiB) met front-coding (restart 64) + LZ4 blokcompressie
-// (intern tier-2 codec, NC-native); u16 row-offsets binnen segment;
-// dense PK-index via de bestaande intern machinery van de tabel.
+// (internal-ref tier-2 codec, NC-native); u16 row-offsets binnen segment;
+// dense PK-index via de bestaande internal-ref machinery van de tabel.
 //
 // Randvoorwaarden uit het ticket:
 //  1. Stride-risico LAYER-1: geen enkele bestaande lezer geraakt.
 //     Packed werkt via materialize-on-demand: SELECT materialiseert de
 //     packed rijen als echte SqlRow's VOR de walk, de executor zelf
 //     blijft onaangetast. INSERT-appends bumpen next_rowid als altijd.
-//  2. intern: next_rowid = authentieke highwater, nooit hergebruik.
+//  2. internal-ref: next_rowid = authentieke highwater, nooit hergebruik.
 //  3. MVCC/persistence/rollback: kill-switch - zodra een van de
 //     beschermde paden actief is (mvcc-snapshot, triggers, wal,
 //     persist, cdc) wordt er GEEN packed-vorm gebruikt; de INSERT-path
@@ -25,7 +25,7 @@
 //  5. PERF-GATE PASS verplicht voor done.
 //
 // Cross-module let-constanten evalueren naar 0 in andere modules
-// (intern-les) - inline literals (mode 2) op call-sites buiten deze
+// (internal-ref-les) - inline literals (mode 2) op call-sites buiten deze
 // module.
 
 // Runtime primitives (ndb_fast_stubs.c)
@@ -34,7 +34,7 @@ extern fn noodle_free(p: int64)
 extern fn ndb_byte_get(s: int64, idx: int64) -> int64
 extern fn ndb_byte_set(s: int64, idx: int64, val: int64) -> void
 
-// LZ4 codec (noodledb_compression_t2.nc, intern)
+// LZ4 codec (noodledb_compression_t2.nc, internal-ref)
 extern fn ndbc2_lz4_compress(src: int64, n: int64, out: int64) -> int64
 extern fn ndbc2_lz4_decompress(src: int64, src_len: int64, out: int64, out_cap: int64) -> int64
 extern fn ndbc2_lz4_bound(n: int64) -> int64
@@ -107,7 +107,7 @@ type PackedStore = struct {
     mat_gen: int64,         // rowid-grens van de materialisatie
     pk_hi: int64,           // hoogste geziene PK-waarde (monotone gate)
     rowid_lo: int64,        // rowid van packed rij 0 (drain: rowid = lo + r)
-    rowid_hi: int64         // authentieke high-water (intern: nooit hergebruik)
+    rowid_hi: int64         // authentieke high-water (internal-ref: nooit hergebruik)
 }
 
 // n int64-slots gealloceerd EN gezeroed (guard-corruptie-les 20sep:
@@ -123,7 +123,7 @@ fn ndbps_zalloc(n: int64) -> int64 {
     return buf
 }
 // ---- registry: tabelnaam -> PackedStore (max 128) ----
-// Naam als eigenaar (intern-les): string_dup_len-kopie, los van arena's.
+// Naam als eigenaar (internal-ref-les): string_dup_len-kopie, los van arena's.
 // Arrays GEZEROED: ndbps_find leest entries < g_ps_n alleen, maar zeroen
 // is goedkoop en beschermt tegen off-by-one.
 let g_ps_stores: int64 = 0
@@ -353,7 +353,7 @@ fn ndbps_stage_flush(ps: *PackedStore, slot: int64) -> int64 {
         noodle_free(comp)
         return 0 - 1
     }
-    // intern: shrink-to-fit — de bound-buffer (65,6 KB per segment) werd
+    // internal-ref: shrink-to-fit — de bound-buffer (65,6 KB per segment) werd
     // VASTGEHOUDEN; alleen de werkelijke clen-byte kopie blijft over. Scheelt
     // (bound - clen) per segment: ~30 MB @1M bij 64 KB-segmenten.
     let exact: int64 = noodle_alloc(clen + 1)
@@ -521,7 +521,7 @@ fn ndbps_int_append(ps: *PackedStore, slot: int64, v: int64) -> int64 {
     return 0
 }
 
-// int-waarde lezen op rij-index r. intern: lineaire scan per lookup maakte
+// int-waarde lezen op rij-index r. internal-ref: lineaire scan per lookup maakte
 // de drain O(n²) (@1M > 20 min). Cache per SLOT: (buf, row) → leespositie
 // in de varint-stream; opeenvolgende drain-lookups (r, r+1, ...) per slot
 // hervatten vanaf de vorige positie i.p.v. terug naar 0. Drain itereert
@@ -571,7 +571,7 @@ fn ndbps_int_read(ps: *PackedStore, slot: int64, r: int64) -> int64 {
 // rowid 0-based intern: rij n krijgt row-index n (rowid = n+1 bij start 1).
 fn ndbps_row_append(ps: *PackedStore, table: *SqlTable, values: *int64, null_mask: int64, rowid: int64) -> int64 {
     // monotone PK-gate VÓÓR alle appends: identieke/dalende PK = afwijzen
-    // (rowid=0-signalering volgt engine-conventie intern). pk_hi = 0
+    // (rowid=0-signalering volgt engine-conventie internal-ref). pk_hi = 0
     // betekent nog-leeg (rij 0 met PK 0 kan niet bestaan: rowid's >= 1).
     let pkci: int64 = ps.pk_col
     if pkci >= 0 {
@@ -685,7 +685,7 @@ fn ndbps_null_bit_get(ps: *PackedStore, col: int64, r: int64) -> int64 {
 }
 
 // ---- row-offset directory: u16-packed per (row, text-slot) ----
-// intern: int64-slot kostte 8 B/rij (6 MB extra @1M); u16-packing via
+// internal-ref: int64-slot kostte 8 B/rij (6 MB extra @1M); u16-packing via
 // byte-accessors brengt dat terug naar 2 B/rij (prototype-vorm).
 // Offset-waarden < 65535 gegarandeerd door de flush-drempel NDBPS_SEG_RAW.
 fn ndbps_u16_set(buf: int64, idx: int64, v: int64) -> void {
@@ -891,7 +891,7 @@ fn ndbps_drain(ps: *PackedStore, table: *SqlTable) -> int64 {
         let ok: int64 = ndbps_drain_row_inner(ps, table, r, row)
         if ok != 0 { return 0 - 1 }
         ndb_row_set_next(row, null_ptr() as *SqlRow)
-        // intern: index-keys moeten ROW-OWNED kopie zijn — drain gebruikt
+        // internal-ref: index-keys moeten ROW-OWNED kopie zijn — drain gebruikt
         // per-rij alloc'd data, dus hier is ndb_row_get_data(row) correct.
         ndb_index_on_insert_nc(table as int64, ndb_row_get_data(row), ps.n_cols, row as int64)
         if prev == null_ptr() as *SqlRow {
@@ -948,7 +948,7 @@ fn ndbps_drain_free(ps: *PackedStore) -> void {
     if ps.row_off != null_ptr() { noodle_free(ps.row_off) }
 }
 // ---- publieke API: kill-switch + hooks ----
-// Cross-module let = 0 (intern-les): mode-2 check staat in de EXECUTOR.
+// Cross-module let = 0 (internal-ref-les): mode-2 check staat in de EXECUTOR.
 extern fn ndb_colmode_packed(name: *int8, name_len: int64) -> int64
 extern fn ndb_packed_env_ok() -> int64
 
@@ -997,7 +997,7 @@ fn ndbps_registry_count() -> int64 {
     if g_ps_stores == 0 { return 0 }
     return g_ps_n
 }
-// intern debug: totaal aantal bytes in alle buffers van store[0]-vorm.
+// internal-ref debug: totaal aantal bytes in alle buffers van store[0]-vorm.
 // Per store: int-streams + staging + segmenten + row_off + nulls.
 // Retourneert bytes; -1 = geen store. (Diagnostiek voor de RSS-decompositie.)
 fn ndbps_debug_bytes() -> int64 {
@@ -1050,7 +1050,7 @@ pub fn ndbps_try_insert(table: *SqlTable, values: *int64, num_values: int64, nul
     let ps: *PackedStore = ndbps_ensure_store(table)
     if ps == null_ptr() as *PackedStore { return 0 }
     if ps.drained != 0 { return 0 }
-    // rowid = next_rowid (authentieke highwater, intern)
+    // rowid = next_rowid (authentieke highwater, internal-ref)
     let rowid: int64 = ndb_table_next_rowid(table)
     if num_values < ps.n_cols { return 0 }
     let r: int64 = ndbps_row_append(ps, table, values, null_mask, rowid)
@@ -1087,7 +1087,7 @@ pub fn ndbps_drain_all(db: *SqlDatabase) -> int64 {
         if nm != null_ptr() {
             let t: *SqlTable = ndb_find_table(db, nm, nl)
             if t != null_ptr() as *SqlTable {
-                // intern fix: drain_if_needed retourneert 1 = gedrained,
+                // internal-ref fix: drain_if_needed retourneert 1 = gedrained,
                 // 0 = niets te doen, -1 = fout. Alleen -1 is een fail.
                 if ndbps_drain_if_needed(t) == 0 - 1 { fails = fails + 1 }
             }
@@ -1109,7 +1109,7 @@ pub fn ndbps_is_insert_sql(sql: *int8, sql_len: int64) -> int64 {
 }
 
 // ══════════════════════════════════════════════════════════════════
-// intern: SELECT-LEESPAD PACKED — RENDER ON DEMAND (intern stap 5)
+// internal-ref: SELECT-LEESPAD PACKED — RENDER ON DEMAND (internal-ref stap 5)
 //
 // Doel: count/min/max, punt-lookup en WHERE-scans op packed tabellen
 // ZONDER ndbps_drain (geen 1M SqlRow-materialisatie, geen ~200 MB
@@ -1117,10 +1117,10 @@ pub fn ndbps_is_insert_sql(sql: *int8, sql_len: int64) -> int64 {
 // opslaglaag (view-laag), niet in elke evaluator.
 //
 // Vorm: scan-cursor leest int-streams sequentieel (per-slot varint-cache
-// uit intern) en text via segment-walk met render-cache. Alles hier is
+// uit internal-ref) en text via segment-walk met render-cache. Alles hier is
 // ALLEEN-LEZEND op de store; het INSERT-pad (bump + packed append) is
 // ongewijzigd. Volledige drain blijft de fallback voor paden die
-// row-links nodig hebben (JOIN/MVCC/GC) — kill-switch-structuur intern.
+// row-links nodig hebben (JOIN/MVCC/GC) — kill-switch-structuur internal-ref.
 //
 // Stage-flush vóór lezen: de laatste text-rows (< 64 KiB per slot) leven
 // nog in staging; ndbps_stage_flush promoveert ze naar segmenten zodat
@@ -1182,7 +1182,7 @@ pub fn ndbps_is_null(ps: *PackedStore, ci: int64, r: int64) -> int64 {
     return ndbps_null_bit_get(ps, ci, r)
 }
 
-// ---- resultaat-kanaal globals ----
+// ---- resultaat-kanaal globals (internal-ref) ----
 let g_ndbps1034_min: int64 = 0
 let g_ndbps1034_max: int64 = 0
 let g_ndbps1034_sum: int64 = 0
@@ -1336,11 +1336,11 @@ pub fn ndbps_any_undrained() -> int64 {
 }
 
 // ══════════════════════════════════════════════════════════════════
-// intern: render-string registry (statement-lifetime)
+// internal-ref: render-string registry (statement-lifetime)
 //
 // ndbps_cell_at maakt heap-kopieën van text-cellen voor ResultSets. De
 // ResultSet leeft bij de caller tot de volgende statement-grens (zelfde
-// garantie als de intern temps: de api-layer bevrijdt cursor.result
+// garantie als de internal-ref temps: de api-layer bevrijdt cursor.result
 // vóór de volgende execute, dus render/fetch is klaar). Deze registry
 // houdt alle kopieën bij; ndbps1034_stmt_reset() bevrijdt ze —
 // aangeroepen vanaf ndb_execute-statement-grens (naast ndb220_boundary).
@@ -1385,7 +1385,7 @@ pub fn ndbps1034_stmt_reset() -> void {
     g_ndbps1034_strs_n = 0
 }
 
-// intern: SELECT-prefix detectie (raw SQL, pre-parse; spiegel van
+// internal-ref: SELECT-prefix detectie (raw SQL, pre-parse; spiegel van
 // ndbps_is_insert_sql). Fout-positief = alleen een uitgestelde drain.
 pub fn ndbps_is_select_sql(sql: *int8, sql_len: int64) -> int64 {
     if sql == null_ptr() { return 0 }

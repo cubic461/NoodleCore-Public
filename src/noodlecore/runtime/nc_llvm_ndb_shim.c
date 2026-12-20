@@ -1,5 +1,5 @@
 /*
- * nc_llvm_ndb_shim.c — intern link-stap 3: pariteitssymbolen die het
+ * nc_llvm_ndb_shim.c — internal-ref link-stap 3: pariteitssymbolen die het
  * C-pad via static-inline emits oplost (nc_to_c.py BENCH-FIX laag) maar
  * het LLVM-pad als gewone extern-call emit en dus nooit definieert.
  *
@@ -14,7 +14,7 @@
  *     (unsigned char)s[i], zelfde semantiek als nc_char_at in
  *     nc_runtime_min.c:2152)
  *
- * sizeof is NIET hierin: de LLVM-generator lost dat sinds intern
+ * sizeof is NIET hierin: de LLVM-generator lost dat sinds internal-ref
  * op met een compile-time-constante intercept (gen_call) — pariteit
  * met het C-pad (nc_to_c.py sizeof-intercept).
  *
@@ -153,7 +153,7 @@ int64_t __builtin_string_char_code(int64_t s, int64_t i) {
     return (int64_t)(unsigned char)p[i];
 }
 
-/* == Kleine runtime-primitieves (intern stap-2 vervolg) =================
+/* == Kleine runtime-primitieves (internal-ref stap-2 vervolg) =================
  * Dezelfde 9 symbolen die de inc-IR als extern declareert en die in de
  * dylib-build uit nc_runtime_min.c komen. Hier opgenomen omdat min.c niet
  * heel meelinkbaar is in de exe-route: het deelt noodle_alloc/noodle_free/
@@ -209,7 +209,7 @@ int64_t nc_int_to_float(int64_t v) {
     return out;
 }
 
-/* nc_sleep_ms(ms): slaap, cap 3s per iteratie (min.c:2364, intern). */
+/* nc_sleep_ms(ms): slaap, cap 3s per iteratie (min.c:2364, internal-ref). */
 void nc_sleep_ms(int64_t ms) {
     if (ms > 0) {
         useconds_t us = (ms > 3000000) ? 3000000 : (useconds_t)(ms * 1000);

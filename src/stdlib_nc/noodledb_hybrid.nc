@@ -1,12 +1,12 @@
 // Copyright (c) 2025-2026 NoodleCore / Michael van Erp
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-// noodledb_hybrid.nc -- intern: hybride opslag (prototype intern).
+// noodledb_hybrid.nc -- internal-ref: hybride opslag (prototype internal-ref).
 //
 // Grote bestanden (>= drempel, default 1 MB) als plain files op de drager;
 // catalogus in NDB; kleine bestanden + systeemtoestand blijven volledig NDB.
 // Leespad voor grote bestanden = direct pread op de plain file (ext4/page-
-// cache-snelheid), NIET de words-tabel (meetrapport intern: 3,5-18,4 MB/s
+// cache-snelheid), NIET de words-tabel (meetrapport internal-ref: 3,5-18,4 MB/s
 // vs 708-1300 MB/s raw; geen crossing >= 1 MB).
 //
 // Publieke API (C-callable vanuit de dylib; cur = live NdbCursor):
@@ -18,7 +18,7 @@
 //   hybrid_read_range(cur, path, off, len, out_len) -> *int8
 //   hybrid_read_release()                   -> void   (lees-cache vrijgeven)
 //
-// READ-CONTRACT (intern perf-fix): hybrid_readall/hybrid_read_range
+// READ-CONTRACT (internal-ref perf-fix): hybrid_readall/hybrid_read_range
 // retourneren een buffer in MODULE-EIGENDOM — geldig t/m de volgende
 // hybrid_read*-call of hybrid_read_release(). De caller freet NIET
 // (noodle_free op de retour-pointer = invalid free).
@@ -35,7 +35,7 @@
 //   hybrid_threshold()                      -> int64
 //   hybrid_bench_now()                      -> int64  (C-klok ns)
 //
-// Ontwerp-regels: geen fn-in-fn, geen append/push (dodenlijst
+// Ontwerp-regels: geen fn-in-fn (internal-ref), geen append/push (dodenlijst
 // 19-20sep), helpers top-level, if-haakjes verplicht, lengte altijd als
 // parameter meegeven. Alles .nc (NDB-REGEL): file-IO via de bewezen
 // ndb_file_* runtime-externs, timing via ndb741_now_ns.
@@ -81,8 +81,8 @@ let HYB_ROUTE_PLAIN: int64 = 1    // route: plain file + catalogus
 let HYB_ST_PENDING: int64 = 1     // entry-status: plain geschreven, hash loopt
 let HYB_ST_COMPLETE: int64 = 2    // entry-status: hash gereed
 
-let hyb_g_threshold: int64 = 1048576   // 1 MB (intern: geen crossing >= 1 MB)
-let HYB_CHUNK: int64 = 131072          // 128 KB IO-chunk (intern-methode)
+let hyb_g_threshold: int64 = 1048576   // 1 MB (internal-ref: geen crossing >= 1 MB)
+let HYB_CHUNK: int64 = 131072          // 128 KB IO-chunk (internal-ref-methode)
 
 // Interne lees-cache (perf-fix 9okt): first-touch page-faults op een verse
 // buffer per call kosten meer dan de fread zelf (gemeten: 8MB koud 3272us
@@ -242,7 +242,7 @@ fn hyb_q_status(path: *int8) -> *int8 {
     let q: *int8 = hyb_quote(path)
     let pre: *int8 = "SELECT status FROM hybrid_files WHERE path = "
     let sql: *int8 = hyb_concat(pre, q)
-    noodle_free(q as int64)
+    noodle_free(q)
     return sql
 }
 
@@ -250,21 +250,21 @@ fn hyb_q_size(path: *int8) -> *int8 {
     let q: *int8 = hyb_quote(path)
     let pre: *int8 = "SELECT size FROM hybrid_files WHERE path = "
     let sql: *int8 = hyb_concat(pre, q)
-    noodle_free(q as int64)
+    noodle_free(q)
     return sql
 }
 
 pub fn hybrid_entry_status(cur: *NdbCursor, path: *int8) -> int64 {
     let sql: *int8 = hyb_q_status(path)
     let v: int64 = hyb_scalar_i64(cur, sql, 0)
-    noodle_free(sql as int64)
+    noodle_free(sql)
     return v
 }
 
 pub fn hybrid_entry_size(cur: *NdbCursor, path: *int8) -> int64 {
     let sql: *int8 = hyb_q_size(path)
     let v: int64 = hyb_scalar_i64(cur, sql, 0 - 1)
-    noodle_free(sql as int64)
+    noodle_free(sql)
     return v
 }
 
@@ -285,9 +285,9 @@ fn hyb_cat_extref(cur: *NdbCursor, path: *int8) -> *int8 {
     let q: *int8 = hyb_quote(path)
     let pre: *int8 = "SELECT extref FROM hybrid_files WHERE path = "
     let sql: *int8 = hyb_concat(pre, q)
-    noodle_free(q as int64)
+    noodle_free(q)
     let c2: *NdbCursor = ndb_api_execute_simple(cur, sql, nc_strlen(sql))
-    noodle_free(sql as int64)
+    noodle_free(sql)
     if c2 == null_ptr() { return null_ptr() }
     let nr: int64 = 0
     let ncc: int64 = 0
@@ -316,7 +316,7 @@ fn hyb_cat_insert(cur: *NdbCursor, path: *int8, size: int64, hash: *int8,
     params[4] = extref as int64
     params[5] = policy
     let res: *NdbCursor = ndb_api_execute(cur, sql, nc_strlen(sql), params, 6)
-    noodle_free(params as int64)
+    noodle_free(params)
     if res == null_ptr() { return 0 - 1 }
     return 1
 }
@@ -375,7 +375,7 @@ pub fn hybrid_put(cur: *NdbCursor, path: *int8, buf: int64, len: int64,
     ndb_file_sync(h)
     ndb_file_close(h)
     // 2. pending-entry (extref = plain pad; status=1).
-    // intern les: hash als param 0 (NULL), NIET '' — save schrijft een
+    // internal-ref les: hash als param 0 (NULL), NIET '' — save schrijft een
     // lege TEXT-cel als stale pointer weg en de loader herstelt die dode
     // pointer in de cel; de eerste UPDATE/free daarop abort (bewezen repro:
     // child put+save+kill9 -> parent finalize abort; NULL rondtript clean).
@@ -390,33 +390,33 @@ pub fn hybrid_finalize(cur: *NdbCursor, path: *int8) -> int64 {
     if extref == null_ptr() { return 0 - 2 }
     let h: int64 = ndb_file_open(extref as int64, 1)  // rb
     if h < 0 {
-        noodle_free(extref as int64)
+        noodle_free(extref)
         return 0 - 3
     }
     ndb_file_seek(h, 0)
     let size: int64 = hyb_fsize(h)
     if size < 0 {
         ndb_file_close(h)
-        noodle_free(extref as int64)
+        noodle_free(extref)
         return 0 - 4
     }
     ndb_file_seek(h, 0)  // hyb_fsize laat de pointer op EOF — terug naar start
     // one-shot SHA-256 over de volledige inhoud (prototype-scope; de
     // streaming-variant is een follow-up zodra er een incremental primitive
-    // is — intern-geheugenretentie zit op range-SELECT, niet op plain IO)
+    // is — internal-ref-geheugenretentie zit op range-SELECT, niet op plain IO)
     let data: *int8 = noodle_alloc(size + 1)
     let got: int64 = hyb_read_full(h, data as int64, size)
     ndb_file_close(h)
     if got != size {
-        noodle_free(data as int64)
-        noodle_free(extref as int64)
+        noodle_free(data)
+        noodle_free(extref)
         return 0 - 5
     }
     let raw: *int8 = noodle_alloc(32)
     ndb_sec_sha256(data as int64, size, raw as int64)
-    noodle_free(data as int64)
+    noodle_free(data)
     let hex: *int8 = hyb_hex_from_bytes(raw as int64)
-    noodle_free(raw as int64)
+    noodle_free(raw)
     // UPDATE in twee stappen (één-kolom SET = bewezen executor-pad):
     //   UPDATE hybrid_files SET hash = '<hex>' WHERE path = '<p>'
     //   UPDATE hybrid_files SET status = 2 WHERE path = '<p>'
@@ -428,17 +428,17 @@ pub fn hybrid_finalize(cur: *NdbCursor, path: *int8) -> int64 {
     let s1: *int8 = hyb_concat(m1, p2)
     let u1: *int8 = hyb_concat(s1, qpath)
     let r1: *NdbCursor = ndb_api_execute_simple(cur, u1, nc_strlen(u1))
-    noodle_free(m1 as int64)
-    noodle_free(s1 as int64)
-    noodle_free(u1 as int64)
-    noodle_free(qhex as int64)
+    noodle_free(m1)
+    noodle_free(s1)
+    noodle_free(u1)
+    noodle_free(qhex)
     let p3: *int8 = "UPDATE hybrid_files SET status = 2 WHERE path = "
     let u2: *int8 = hyb_concat(p3, qpath)
     let r2: *NdbCursor = ndb_api_execute_simple(cur, u2, nc_strlen(u2))
-    noodle_free(u2 as int64)
-    noodle_free(qpath as int64)
-    noodle_free(hex as int64)
-    noodle_free(extref as int64)
+    noodle_free(u2)
+    noodle_free(qpath)
+    noodle_free(hex)
+    noodle_free(extref)
     if r1 == null_ptr() { return 0 - 6 }
     if r2 == null_ptr() { return 0 - 7 }
     return 1
@@ -473,13 +473,13 @@ pub fn hybrid_read_range(cur: *NdbCursor, path: *int8, off: int64, len: int64,
     if extref == null_ptr() { return null_ptr() }
     let h: int64 = ndb_file_open(extref as int64, 1)  // rb
     if h < 0 {
-        noodle_free(extref as int64)
+        noodle_free(extref)
         return null_ptr()
     }
     let size: int64 = hyb_fsize(h)
     if size < 0 {
         ndb_file_close(h)
-        noodle_free(extref as int64)
+        noodle_free(extref)
         return null_ptr()
     }
     let o: int64 = off
@@ -489,11 +489,11 @@ pub fn hybrid_read_range(cur: *NdbCursor, path: *int8, off: int64, len: int64,
     if o + n > size { n = size - o }
     if n <= 0 {
         ndb_file_close(h)
-        noodle_free(extref as int64)
+        noodle_free(extref)
         out_len[0] = 0
         return null_ptr()
     }
-    // Perf-pad (intern, gemeten 9okt): fread rechtstreeks in de module-
+    // Perf-pad (internal-ref, gemeten 9okt): fread rechtstreeks in de module-
     // eigen lees-buffer. First-touch page-faults op een verse alloc per call
     // kostten meer dan de fread zelf (8MB: koud 3272us vs warm 990us).
     // Cache te klein -> groei naar n (geen verdubbeling: bestanden groeien
@@ -508,12 +508,12 @@ pub fn hybrid_read_range(cur: *NdbCursor, path: *int8, off: int64, len: int64,
     }
     if hyb_g_rbuf == 0 {
         ndb_file_close(h)
-        noodle_free(extref as int64)
+        noodle_free(extref)
         return null_ptr()
     }
     let got: int64 = hyb_pread_range(h, hyb_g_rbuf, o, n)
     ndb_file_close(h)
-    noodle_free(extref as int64)
+    noodle_free(extref)
     if got != n {
         out_len[0] = 0 - 1
         return null_ptr()
@@ -527,7 +527,7 @@ pub fn hybrid_read_range(cur: *NdbCursor, path: *int8, off: int64, len: int64,
 // ========================================
 // Heelt alle pending-entries (hash + complete). kill -9-case: de pending-
 // entry stond al in de catalogus, de plain file is de waarheid -> finalize.
-// intern scope-notitie: orphan-ADOPTIE (plain file zónder entry) vergt
+// internal-ref scope-notitie: orphan-ADOPTIE (plain file zónder entry) vergt
 // een readdir-primitive die de ndb_file_*-set niet heeft; dat is bewust
 // een follow-up, het AC noemt "of herstelt de pending-entry".
 pub fn hybrid_scan_heal(cur: *NdbCursor, datadir: *int8, dirlen: int64) -> int64 {
@@ -563,6 +563,6 @@ pub fn hybrid_scan_heal(cur: *NdbCursor, datadir: *int8, dirlen: int64) -> int64
         noodle_free(paths[k])
         k = k + 1
     }
-    noodle_free(paths as int64)
+    noodle_free(paths)
     return healed
 }

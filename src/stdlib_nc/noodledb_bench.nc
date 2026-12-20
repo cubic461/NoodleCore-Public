@@ -24,6 +24,12 @@ extern fn ndb_bench_print_int(tag: *int8, val: int64) -> void
 // ========================================
 // BENCHMARK: INSERT single x1000
 // ========================================
+let SQL_TYPE_FLOAT8: int64 = 3
+
+let SQL_TYPE_VARCHAR: int64 = 2
+
+let SQL_TYPE_CHAR: int64 = 2
+
 fn bench_insert_single(cur: *NdbCursor) -> int64 {
     let t0: int64 = ndb_bench_now()
 
@@ -157,31 +163,31 @@ fn _noodle_main() -> int64 {
     ndb_api_execute_simple(cur, "CREATE TABLE t2 (id INTEGER PRIMARY KEY, v INTEGER)", 49)
 
     // === INSERT single x1000 ===
-    let ms_insert: int64 = bench_insert_single(cur, cur)
+    let ms_insert: int64 = bench_insert_single(cur)
     ndb_bench_print("INSERT single x1000", ms_insert)
 
     // === INSERT prepared batch x10000 ===
-    let ms_prep: int64 = bench_insert_prepared(cur, cur)
+    let ms_prep: int64 = bench_insert_prepared(cur)
     ndb_bench_print("INSERT prep batch x10K", ms_prep)
 
     // === SELECT * full scan ===
-    let ms_scan: int64 = bench_select_star(cur, cur)
+    let ms_scan: int64 = bench_select_star(cur)
     ndb_bench_print("SELECT * 10K rows", ms_scan)
 
     // === PK lookup cached (same query x1000) ===
-    let ms_pk_cached: int64 = bench_pk_lookup_cached(cur, cur)
+    let ms_pk_cached: int64 = bench_pk_lookup_cached(cur)
     ndb_bench_print("PK lookup cached x1000", ms_pk_cached)
 
     // === PK lookup unique (1000 diff queries) ===
-    let ms_pk_unique: int64 = bench_pk_lookup_unique(cur, cur)
+    let ms_pk_unique: int64 = bench_pk_lookup_unique(cur)
     ndb_bench_print("PK lookup unique x1000", ms_pk_unique)
 
     // === COUNT(*) ===
-    let ms_count: int64 = bench_count(cur, cur)
+    let ms_count: int64 = bench_count(cur)
     ndb_bench_print("COUNT(*)", ms_count)
 
     // === GROUP BY ===
-    let ms_groupby: int64 = bench_groupby(cur, cur)
+    let ms_groupby: int64 = bench_groupby(cur)
     ndb_bench_print("GROUP BY", ms_groupby)
 
     return 0

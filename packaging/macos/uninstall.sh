@@ -1,5 +1,5 @@
 #!/bin/sh
-# NoodleCore macOS uninstall.
+# NoodleCore macOS uninstall (internal-ref).
 # Verwijdert framework, launchers, examples en pkg-records.
 # Gebruik: sudo sh packaging/macos/uninstall.sh
 

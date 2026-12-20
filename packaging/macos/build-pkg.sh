@@ -1,5 +1,5 @@
 #!/bin/sh
-# Bouwt het NoodleCore macOS .pkg.
+# Bouwt het NoodleCore macOS .pkg (internal-ref).
 # Gebruik:  build-pkg.sh <payload-dir> <versie> <output-dir> [repo-root]
 #   payload-dir: map met 'lib' (uit build-payload.sh)
 #
@@ -11,7 +11,7 @@
 #   /usr/local/share/noodlecore/examples                          (postinstall)
 # Uninstall: sudo sh packaging/macos/uninstall.sh
 #
-# NOTARIZATION (vereist Apple Developer ID + NC_SIGNING_IDENTITY): als NC_SIGNING_IDENTITY
+# NOTARIZATION (vereist Developer ID; optionele signing-stap): als NC_SIGNING_IDENTITY
 # gezet is, signeert dit script het pkg. Zonder identity bouwt hij het unsigned
 # pkg — lokaal testbaar; download-installs vereisen later signing+notary.
 
@@ -60,7 +60,7 @@ chmod 755 "$VERDIR/launchers/noodle" "$VERDIR/launchers/noodlec"
 # 3. postinstall: launchers + examples naar systeempaden
 cat >"$WORK/scripts/postinstall" <<'EOF'
 #!/bin/sh
-# NoodleCore pkg postinstall
+# NoodleCore pkg postinstall (internal-ref)
 set -u
 FR="/Library/Frameworks/NoodleCore.framework"
 mkdir -p /usr/local/bin /usr/local/share/noodlecore/examples

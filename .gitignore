@@ -40,3 +40,4 @@ src/noodlecore/ai/nbc_*
 src/noodlecore/simd/auto_vectorizer.py
 src/noodlecore/template_engine.py
 metal_inference/
+.venv-prefix/

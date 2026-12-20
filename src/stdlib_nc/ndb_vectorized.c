@@ -1,6 +1,6 @@
 /*
  * ndb_vectorized.c -- NDB Vectorized Execution Engine (SIMD batch processing)
- * intern: Replaces row-by-row WHERE evaluation with batch SIMD filtering.
+ * internal-ref: Replaces row-by-row WHERE evaluation with batch SIMD filtering.
  *
  * Architecture:
  *   1. Gather: Walk row linked list once, extract column values into contiguous array

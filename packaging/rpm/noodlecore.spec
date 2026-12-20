@@ -1,4 +1,4 @@
-# NoodleCore RPM spec.
+# NoodleCore RPM spec (internal-ref).
 # Bouwt vanaf een payload-tarball (pure python, gebouwd met pip install --target).
 # Bron-tarball layout:  noodlecore-payload-<versie>/lib/...  (noodlecore/, noodle_lang/, ...)
 #
@@ -10,7 +10,7 @@
 Name:           noodlecore
 Version:        1.1.0
 Release:        1%{?dist}
-Summary:        NoodleCore toolchain - easy as Python, faster than C. Installs in under a minute — 278 modules included
+Summary:        NoodleCore toolchain - easy as Python, fast as C
 License:        PolyForm Noncommercial License 1.0.0
 URL:            https://noodlecore.io
 Source0:        noodlecore-payload-%{version}.tar.gz
@@ -80,4 +80,4 @@ echo "NoodleCore geinstalleerd. Zelftest: noodle --version && noodle run /usr/sh
 
 %changelog
 * Sat Nov 21 2026 Michael van Erp <michael@noodle-lang.org> - 1.1.0-1
-- Eerste pakket: payload-based, python3 >= 3.11, gcc als Recommends.
+- Eerste pakket (internal-ref): payload-based, python3 >= 3.11, gcc als Recommends.

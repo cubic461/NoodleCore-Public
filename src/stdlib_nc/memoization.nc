@@ -772,7 +772,7 @@ fn memo_cache_int64_reset_stats(cache: *MemoCacheInt64): void {
 }
 
 // Set TTL for cache
-fn memo_cache_int64_set_ttl(cache: *MemoCacheInt64, ttl_ms: int64): void {
+fn memo_cache_int64_set_ttl_only(cache: *MemoCacheInt64, ttl_ms: int64): void {
     if cache != null {
         cache.ttl_ms = ttl_ms
     }

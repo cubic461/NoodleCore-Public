@@ -4,10 +4,12 @@
 // trace.nc - Debugging and tracing module for Noodle stdlib
 // Provides tracing, profiling, and debugging utilities
 
-module stdlib.trace;
+module trace;
 
+extern fn fmt(template: string, ...): string
+use "file.nc"
 /// Trace level
-public enum Level {
+pub enum Level {
     None = 0,
     Error = 1,
     Warn = 2,
@@ -59,7 +61,7 @@ static mut config: Config = Config {
     colorize: true
 };
 
-static mut buffer: []Event = [];
+static mut buffer: list<Event> = [];
 static mut buffer_size: i32 = 10000;
 static mut buffer_index: i32 = 0;
 static mut buffer_enabled: bool = false;
@@ -70,7 +72,7 @@ pub fn init(cfg: Config) -> void {
     config = cfg;
     
     if cfg.enable_file && cfg.file_path != "" {
-        file_handle = fs::open_write(cfg.file_path);
+        file_handle = open(cfg.file_path, "w");
     }
 }
 
@@ -97,12 +99,12 @@ pub fn set_file(enabled: bool, path: string = "") -> void {
     }
     
     if file_handle >= 0 {
-        fs::close(file_handle);
+        __builtin_file_close(file_handle);
         file_handle = -1;
     }
     
     if enabled && config.file_path != "" {
-        file_handle = fs::open_write(config.file_path);
+        file_handle = open(config.file_path, "w");
     }
 }
 
@@ -126,14 +128,14 @@ pub fn log(level: Level, source: string, message: string) -> void {
     
     // Create event
     let event = Event {
-        timestamp: sys::time_ns(),
+        timestamp: __builtin_time_ns(),
         level: level,
         source: source,
         message: message,
         file: caller.file,
         line: caller.line,
         function: caller.function,
-        thread_id: sys::thread_id()
+        thread_id: __builtin_thread_id()
     };
     
     // Add to buffer
@@ -154,23 +156,23 @@ pub fn log(level: Level, source: string, message: string) -> void {
         if config.colorize {
             print_colored(level, output);
         } else {
-            io::println(output);
+            println(output);
         }
     }
     
     // File output
     if config.enable_file && file_handle >= 0 {
-        fs::write_line(file_handle, output);
+        write(file_handle, output);
     }
 }
 
 /// Format event for output
 fn format_event(event: Event) -> string {
-    let mut parts: []string = [];
+    let mut parts: list<string> = [];
     
     // Timestamp
     if config.include_timestamp {
-        let time_str = time::format_ns(event.timestamp, config.timestamp_format);
+        let time_str = event.timestamp.to_string();
         parts.push(time_str);
     }
     
@@ -179,7 +181,7 @@ fn format_event(event: Event) -> string {
     
     // Thread ID
     if config.include_thread {
-        parts.push("[" + string::from_i64(event.thread_id) + "]");
+        parts.push("[" + event.thread_id.to_string() + "]");
     }
     
     // Source
@@ -192,36 +194,40 @@ fn format_event(event: Event) -> string {
     
     // Location
     if config.include_location && event.file != "" {
-        parts.push("(" + event.file + ":" + string::from_i32(event.line) + ")");
+        parts.push("(" + event.file + ":" + event.line.to_string() + ")");
     }
     
-    return string::join(parts, " ");
+    return parts.join(" ");
 }
 
 /// Get level string
 fn level_string(level: Level) -> string {
-    match level {
-        Level::Error => return "ERROR";
-        Level::Warn => return "WARN";
-        Level::Info => return "INFO";
-        Level::Debug => return "DEBUG";
-        Level::Trace => return "TRACE";
-        _ => return "???";
-    }
+    if level == Level::Error { return "ERROR" }
+    else if level == Level::Warn { return "WARN" }
+    else if level == Level::Info { return "INFO" }
+    else if level == Level::Debug { return "DEBUG" }
+    else if level == Level::Trace { return "TRACE" }
+    else { return "???" }
 }
 
 /// Print colored output
 fn print_colored(level: Level, message: string) -> void {
-    let color = match level {
-        Level::Error => "\x1b[31m",  // Red
-        Level::Warn => "\x1b[33m",   // Yellow
-        Level::Info => "\x1b[32m",   // Green
-        Level::Debug => "\x1b[36m",  // Cyan
-        Level::Trace => "\x1b[90m",  // Gray
-        _ => "\x1b[0m"
-    };
+    let color = "";
+    if level == Level::Error {
+        color = "\x1b[31m";  // Red
+    } else if level == Level::Warn {
+        color = "\x1b[33m";   // Yellow
+    } else if level == Level::Info {
+        color = "\x1b[32m";   // Green
+    } else if level == Level::Debug {
+        color = "\x1b[36m";  // Cyan
+    } else if level == Level::Trace {
+        color = "\x1b[90m";  // Gray
+    } else {
+        color = "\x1b[0m";
+    }
     let reset = "\x1b[0m";
-    io::println(color + message + reset);
+    println(color + message + reset);
 }
 
 /// Convenience functions for each level
@@ -266,7 +272,7 @@ pub fn trace_src(source: string, message: string) -> void {
 }
 
 /// Get buffered events
-pub fn get_events() -> []Event {
+pub fn get_events() -> list<Event> {
     return buffer;
 }
 
@@ -277,17 +283,17 @@ pub fn clear_buffer() -> void {
 }
 
 /// Flush file output
-pub fn flush() -> void {
+pub fn flush_trace() -> void {
     if file_handle >= 0 {
-        fs::flush(file_handle);
+        __builtin_file_flush(file_handle);
     }
 }
 
 /// Shutdown tracing
 pub fn shutdown() -> void {
-    flush();
+    flush_trace();
     if file_handle >= 0 {
-        fs::close(file_handle);
+        __builtin_file_close(file_handle);
         file_handle = -1;
     }
 }
@@ -310,14 +316,14 @@ pub fn profile_start(name: string) -> void {
     if entry == null {
         profile_data[name] = ProfileEntry {
             name: name,
-            start_time: sys::time_ns(),
+            start_time: __builtin_time_ns(),
             total_time: 0,
             call_count: 0,
-            min_time: i64::MAX,
+            min_time: 9223372036854775807,
             max_time: 0
         };
     } else {
-        entry.start_time = sys::time_ns();
+        entry.start_time = __builtin_time_ns();
     }
 }
 
@@ -328,7 +334,7 @@ pub fn profile_end(name: string) -> void {
         return;
     }
     
-    let elapsed = sys::time_ns() - entry.start_time;
+    let elapsed = __builtin_time_ns() - entry.start_time;
     entry.total_time += elapsed;
     entry.call_count += 1;
     
@@ -358,9 +364,13 @@ pub fn profile_clear() -> void {
 /// Print profile summary
 pub fn profile_summary() -> void {
     info("=== Profile Summary ===");
-    for (name, entry) in profile_data {
+    for name in profile_data.keys() {
+        let entry = profile_data[name];
+        if entry == null {
+            continue;
+        }
         let avg = entry.total_time / entry.call_count;
-        info(__format(
+        info(fmt(
             "{}: calls={}, total={}ms, avg={}ns, min={}ns, max={}ns",
             name,
             entry.call_count,
@@ -373,16 +383,17 @@ pub fn profile_summary() -> void {
 }
 
 /// Stack trace support
-pub fn stack_trace() -> []string {
+pub fn stack_trace() -> list<string> {
     return __builtin_stack_trace();
 }
 
 /// Print stack trace
 pub fn print_stack_trace() -> void {
     let trace = stack_trace();
-    io::println("Stack trace:");
-    for (i, frame) in trace.iter().enumerate() {
-        io::println(__format("  #{}: {}", i, frame));
+    println("Stack trace:");
+    for i in range(0, trace.len()) {
+        let frame = trace[i];
+        println(fmt("  #{}: {}", i, frame));
     }
 }
 
@@ -416,10 +427,10 @@ pub fn time<T>(name: string, func: fn() -> T) -> T {
 
 /// Time execution and log
 pub fn time_log<T>(name: string, func: fn() -> T) -> T {
-    let start = sys::time_ns();
+    let start = __builtin_time_ns();
     let result = func();
-    let elapsed = sys::time_ns() - start;
-    info(__format("{}: {}ms", name, elapsed / 1000000));
+    let elapsed = __builtin_time_ns() - start;
+    info(fmt("{}: {}ms", name, elapsed / 1000000));
     return result;
 }
 
@@ -442,19 +453,19 @@ impl ScopeGuard {
 /// Memory tracing (debug allocations)
 pub fn trace_alloc(ptr: ptr<u8>, size: i64) -> void {
     if config.level >= Level::Trace {
-        trace(__format("ALLOC: {} bytes at {}", size, __nc_int_to_string(ptr)));
+        trace(fmt("ALLOC: {} bytes at {}", size, __nc_int_to_string(ptr)));
     }
 }
 
 pub fn trace_free(ptr: ptr<u8>) -> void {
     if config.level >= Level::Trace {
-        trace(__format("FREE: {}", __nc_int_to_string(ptr)));
+        trace(fmt("FREE: {}", __nc_int_to_string(ptr)));
     }
 }
 
 /// Variable inspection
 pub fn inspect<T>(name: string, value: T) -> T {
-    debug(__format("INSPECT {} = {:?}", name, value));
+    debug(fmt("INSPECT {} = {:?}", name, value));
     return value;
 }
 
@@ -463,7 +474,7 @@ pub fn assert_msg(condition: bool, message: string) -> void {
     if !condition {
         error("ASSERTION FAILED: " + message);
         print_stack_trace();
-        sys::abort();
+        __builtin_abort();
     }
 }
 

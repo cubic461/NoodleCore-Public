@@ -533,6 +533,9 @@ class GEPInst(NIRInstruction):
     source_type: NIRType = field(default_factory=lambda: PrimitiveTypeNode(PrimitiveType.I64))
     indices: list[NIROperand] = field(default_factory=list)
     no_load: bool = False  # If True, skip auto-load (pointer arithmetic — result is address, not value)
+    # internal-ref (F5): container-subscript GEP (arr[i] op [len][cap][data]-
+    # layout) - kandidaat voor bounds-check-emissie achter NC_BOUNDS=1.
+    bounds_check: bool = False
     
     def __str__(self):
         idx_str = ", ".join(str(i) for i in self.indices)
@@ -1165,8 +1168,8 @@ class Function:
     return_type: Optional[NIRType] = None
     blocks: list[BasicBlock] = field(default_factory=list)
     is_string_return: bool = False  # True if function returns str (i64 pointer to C string)
-    is_pub: bool = False  # pub visibility
-    is_crate: bool = False  # pub(crate) - publiek binnen crate, verborgen voor gebruikerscode
+    is_pub: bool = False  # internal-ref: pub visibility (fase 1)
+    is_crate: bool = False  # internal-ref: pub(crate) — publiek binnen crate, verborgen voor gebruikerscode
 
     def __str__(self):
         params = ", ".join(str(p) for p in self.parameters)
@@ -1285,11 +1288,16 @@ class NIRModule:
     extern_functions: list[dict] = field(default_factory=list)  # [{name, params, return_type}]
     global_constants: dict[str, int] = field(default_factory=dict)  # {name: value} - immutable
     global_variables: dict[str, tuple[str, any]] = field(default_factory=dict)  # {name: (type, initial_value)} - mutable
+    float_globals: dict[str, str] = field(default_factory=dict)  # internal-ref: {name: 'f64'} - top-level float lets
+    float_array_params: dict[str, set] = field(default_factory=dict)  # internal-ref: {func_name: {param names met [float]/[f64]/[f32] elementtype}}
     trait_defs: list[TraitDef] = field(default_factory=list)
     trait_impls: list[TraitImplInfo] = field(default_factory=list)
-    float_globals: dict[str, str] = field(default_factory=dict)  # {name: 'f64'} - top-level float lets
-    float_array_params: dict[str, set] = field(default_factory=dict)  # {func_name: {param names met float-elementtype}}
-    crate_exports: set[str] = field(default_factory=set)  # pub(crate) fn-namen (separate compilation visibility)
+    # internal-ref: fn-namen met pub(crate)-scope. Publiek binnen de crate
+    # (stdlib/module-tree: alle use/include-modules + main), verborgen voor
+    # gebruikerscode: in separate-compilation (dylib/obj) krijgt het symbool
+    # hidden visibility; in de use-route is een call uit main (niet-crate)
+    # een compile-fout. Beheerd door de converter (registreer) + cli (fill).
+    crate_exports: set[str] = field(default_factory=set)
 
     def __str__(self):
         parts = []

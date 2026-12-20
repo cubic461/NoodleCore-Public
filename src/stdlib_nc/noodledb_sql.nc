@@ -10,7 +10,7 @@ use "types.nc"
 use "string.nc"
 use "collections.nc"
 
-// intern: MVCC externs
+// internal-ref: MVCC externs
 extern fn ndb_mvcc_mark_inserted(row: int64, txn_id: int64) -> void
 extern fn ndb_mvcc_is_visible(row: int64, snapshot_id: int64) -> int64
 
@@ -24,8 +24,8 @@ let SQL_TYPE_REAL:    int64 = 3
 let SQL_TYPE_BLOB:    int64 = 4
 let SQL_TYPE_NULL:    int64 = 5
 let SQL_TYPE_BOOLEAN: int64 = 6
-let SQL_TYPE_VECTOR:  int64 = 7  // intern: VECTOR[n] for embeddings
-let SQL_TYPE_TENSOR:  int64 = 8  // intern: TENSOR(d1,...,dN) multi-dim for AI workloads
+let SQL_TYPE_VECTOR:  int64 = 7  // internal-ref: VECTOR[n] for embeddings
+let SQL_TYPE_TENSOR:  int64 = 8  // internal-ref: TENSOR(d1,...,dN) multi-dim for AI workloads
 
 let SQL_MAX_COLUMNS: int64 = 64
 let SQL_MAX_TABLES:  int64 = 256
@@ -50,7 +50,7 @@ type SqlColumn = struct {
     type_id: int64,        // SQL_TYPE_*
     constraints: int64,    // bitmask CONSTR_*
     default_value: int64,  // for CONSTR_HAS_DEFAULT
-    // intern: repurposed for CHECK + FK metadata (was: is_primary_key etc.)
+    // internal-ref: repurposed for CHECK + FK metadata (was: is_primary_key etc.)
     check_op: int64,            // offset 40: CHECK operator (0=none)
     check_val: int64,           // offset 48: CHECK comparison value
     fk_ref_table: *int8,        // offset 56: FK referenced table (null=none)
@@ -65,9 +65,9 @@ type SqlRow = struct {
     data: *int64,          // column values
     num_cols: int64,
     next: *SqlRow,         // linked list for table scan
-    xmin: int64,           // intern: MVCC txn_id that created this version
-    xmax: int64,           // intern: MVCC txn_id that deleted this version (0=alive)
-    prev_version: *SqlRow, // intern: pointer to older version of same logical row
+    xmin: int64,           // internal-ref: MVCC txn_id that created this version
+    xmax: int64,           // internal-ref: MVCC txn_id that deleted this version (0=alive)
+    prev_version: *SqlRow, // internal-ref: pointer to older version of same logical row
     // NULL-bitmap (index 7, offset 56 — LAST, raw indices 0..6 van
     // persist/delete/MVCC blijven stabiel). Bit c gezet = kolom c is NULL.
     // SQL_MAX_COLUMNS=64 -> exact 1 int64. Een cel is NULL als bit gezet is;
@@ -98,23 +98,23 @@ type SqlDatabase = struct {
     path: *int8,           // file path (empty = in-memory)
     in_transaction: int64,
     autoincrement_counter: int64,
-    // intern: Views
+    // internal-ref: Views
     views: *SqlView,       // array of view definitions
     num_views: int64,
     max_views: int64,
-    // intern: achteraan toegevoegd — velden 0..8 en byte-layout identiek
+    // internal-ref: achteraan toegevoegd — velden 0..8 en byte-layout identiek
     // aan de 9-veld definitie in de executor. persist schrijft indices
     // 0..8 hard; nieuwe velden MOETEN na index 8.
-    path_len: int64,       // intern: lengte van path (fase 2)
-    encrypted: int64,      // intern: opslag is NDB2-versleuteld
-    // intern: handle-magic — achteraan (index 11, byte 88). persist
+    path_len: int64,       // internal-ref: lengte van path (fase 2)
+    encrypted: int64,      // internal-ref: opslag is NDB2-versleuteld
+    // internal-ref: handle-magic — achteraan (index 11, byte 88). persist
     // schrijft/leest indices 0..10; on-disk format ongewijzigd. Wordt
     // gebruikt door ndb_cursor_valid() zodat een als-cursor gebruikte
     // *NdbConnection veilig kan worden afgewezen (in-bounds lees).
     magic: int64,
 }
 
-// intern: View definition — stores SQL text, re-parsed on query
+// internal-ref: View definition — stores SQL text, re-parsed on query
 type SqlView = struct {
     name: *int8,
     name_len: int64,
@@ -143,7 +143,7 @@ pub fn ndb_sql_open(path: *int8, path_len: int64): *SqlDatabase {
     db.max_tables = SQL_MAX_TABLES
     db.tables = noodle_alloc(SQL_MAX_TABLES * sizeof(SqlTable))
     db.num_tables = 0
-    // intern: SqlDatabase is nu 11 int64 (88 bytes) — pad 4..10 expliciet
+    // internal-ref: SqlDatabase is nu 11 int64 (88 bytes) — pad 4..10 expliciet
     // init omdat noodle_alloc lblk-freelist blokken hergebruikt die
     // non-zero kunnen zijn.
     db.in_transaction = 0
@@ -152,13 +152,13 @@ pub fn ndb_sql_open(path: *int8, path_len: int64): *SqlDatabase {
     db.max_views = 64
     db.path_len = 0
     db.encrypted = 0
-    // intern: handle-magic op index 11 (literal 5191860002 ==
+    // internal-ref: handle-magic op index 11 (literal 5191860002 ==
     // NDB_MAGIC_DB in noodledb_sql_api.nc — letterlijk gehouden i.v.m.
     // module-scoped lets). Explicit init: lblk-hergebruik kan non-zero
     // bevatten en een valse magic zou elke cursor-validatie breken.
     db.magic = 5191860002
 
-    // intern: Initialize views
+    // internal-ref: Initialize views
     db.max_views = 64
     db.views = noodle_alloc(64 * sizeof(SqlView))
     db.num_views = 0
@@ -176,19 +176,19 @@ pub fn ndb_sql_open(path: *int8, path_len: int64): *SqlDatabase {
     return db
 }
 
-// intern: cross-module veilige accessors voor path/path_len/encrypted.
+// internal-ref: cross-module veilige accessors voor path/path_len/encrypted.
 // sql_api definieert SqlDatabase zelf NIET — veld-toegang buiten de
 // definiërende module schrijft naar verkeerde byte-offsets. Alle
 // mutatie/read van deze velden gebeurt via deze owner-module helpers.
 pub fn ndb_sql_set_path(db: *SqlDatabase, path: *int8, path_len: int64) -> void {
-    // intern: KOPIEER i.p.v. lenen. De oude `db.path = path` bewaarde de
+    // internal-ref: KOPIEER i.p.v. lenen. De oude `db.path = path` bewaarde de
     // caller-pointer; bij ctypes-callers is dat een temporary
     // (ndb_api_connect_file(DB.encode(), len)) die NA de return wordt
     // vrijgegeven. De WAL-checkpoint bij close schreef dan een volledige
     // NDB2-snapshot naar een bestandsnaam uit freed geheugen: garbage-twins
-    // in cwd (9,6 GB/dag gemeten, intern/intern). Nu: eigen kopie.
+    // in cwd (9,6 GB/dag gemeten, internal-ref/internal-ref). Nu: eigen kopie.
     if db.path != null_ptr() {
-        noodle_free(db.path as int64)
+        noodle_free(db.path)
     }
     if path_len > 0 {
         db.path = string_dup_len(path, path_len)
@@ -223,10 +223,10 @@ pub fn ndb_sql_close(db: *SqlDatabase): void {
         i = i + 1
     }
 
-    // intern: db.path is een eigen kopie (string_dup_len via sql_open of
+    // internal-ref: db.path is een eigen kopie (string_dup_len via sql_open of
     // ndb_sql_set_path) -- bevrijden vóór de struct zelf.
     if db.path != null_ptr() {
-        noodle_free(db.path as int64)
+        noodle_free(db.path)
     }
     noodle_free(db.tables)
     noodle_free(db)
@@ -336,7 +336,7 @@ fn ndb_set_column(col: *SqlColumn, name: *int8, name_len: int64,
     col.type_id = type_id
     col.constraints = constraints
     col.default_value = 0
-    // intern: Initialize CHECK + FK fields (was: is_primary_key etc.)
+    // internal-ref: Initialize CHECK + FK fields (was: is_primary_key etc.)
     col.check_op = 0
     col.check_val = 0
     col.fk_ref_table = null_ptr()
@@ -352,9 +352,9 @@ pub fn ndb_table_add_column(table: *SqlTable, col_index: int64,
 }
 
 // Drop table
-// intern: row.data bevrijden INCLUSIEF TEXT-heap-cellen (cols_ptr meegeven)
+// internal-ref: row.data bevrijden INCLUSIEF TEXT-heap-cellen (cols_ptr meegeven)
 extern fn ndb_free_text_cells(cols_ptr: int64, n: int64, data_ptr: int64) -> void
-// intern: pointer-heuristiek — beschermt tegen free() van int-defaults
+// internal-ref: pointer-heuristiek — beschermt tegen free() van int-defaults
 extern fn ndb_ptr_is_heapish(p: int64) -> int64
 pub fn ndb_drop_table(db: *SqlDatabase, name: *int8, name_len: int64): int64 {
     let table: *SqlTable = ndb_find_table(db, name, name_len)
@@ -370,7 +370,7 @@ pub fn ndb_drop_table(db: *SqlDatabase, name: *int8, name_len: int64): int64 {
         row = next
     }
 
-    // intern: table-eigen heap bevrijden vóór de shift:
+    // internal-ref: table-eigen heap bevrijden vóór de shift:
     // 1) column-name dups (ndb_set_column string_dup_len)
     // 2) columns-array (noodle_alloc)
     // 3) table.name dup (ndb_set_table_name string_dup_len)
@@ -379,11 +379,11 @@ pub fn ndb_drop_table(db: *SqlDatabase, name: *int8, name_len: int64): int64 {
         let colp: *SqlColumn = ndb_get_column_at(table.columns, ci3)
         extern fn ndb_maybe_free(v: int64, kept_a: int64, kept_b: int64) -> void
         ndb_maybe_free(colp.name as int64, 0, 0)
-        // intern CHECK-waarden zijn ints; FK-ref-table is een pointer in
+        // internal-ref CHECK-waarden zijn ints; FK-ref-table is een pointer in
         // de AST-arena (stmt-scope), niet table-eigendom — niet free'en.
         ci3 = ci3 + 1
     }
-    noodle_free(table.columns as int64)
+    noodle_free(table.columns)
     extern fn ndb_maybe_free(v: int64, kept_a: int64, kept_b: int64) -> void
     ndb_maybe_free(table.name as int64, 0, 0)
 
@@ -392,7 +392,7 @@ pub fn ndb_drop_table(db: *SqlDatabase, name: *int8, name_len: int64): int64 {
     while idx < db.num_tables - 1 {
         if ndb_ptr_add_bytes(db.tables, idx * 72) == table {
             // Found it — shift
-            // intern r9 BUGFIX: volle 72-byte struct copy per slot. De oude
+            // internal-ref r9 BUGFIX: volle 72-byte struct copy per slot. De oude
             // `db.tables[j] = db.tables[j + 1]` codegen kopieerde maar EEN
             // int64 met mismatched stride (read op (j+1)*72, write op j*8):
             // alleen het name-veld landde op byte j*8, de rest van de target
@@ -417,8 +417,8 @@ pub fn ndb_drop_table(db: *SqlDatabase, name: *int8, name_len: int64): int64 {
         idx = idx + 1
     }
 
-    // intern: shift is klaar — rekey alle pointer-gekeyde registries naar
-    // de nieuwe (lagere) adressen vóór return (g_indexes, intern groepen,
+    // internal-ref: shift is klaar — rekey alle pointer-gekeyde registries naar
+    // de nieuwe (lagere) adressen vóór return (g_indexes, internal-ref groepen,
     // autoix-tracking). Zonder rekey erft een tabel die later op hetzelfde
     // slot CREATE'd wordt een stale index met freed row-pointers.
     // idx = index van het gedropte slot bij break (laatste tabel: idx =
@@ -463,9 +463,9 @@ pub fn ndb_row_set_data_at_raw(arr: *int64, idx: int64, val: int64) {
 }
 
 // ========================================
-// NULL-bitmap accessors (intern follow-up)
+// NULL-bitmap accessors (internal-ref follow-up)
 // Bit c in null_mask gezet = kolom c is NULL.
-// intern v3-les: shifts met int64-variabele (letterlijke 1 is 32-bits
+// internal-ref v3-les: shifts met int64-variabele (letterlijke 1 is 32-bits
 // int in codegen -> 1 << k is UB voor k >= 32; hier is k < 64 dus altijd
 // veilig, maar we houden de discipline aan).
 // ========================================
@@ -507,9 +507,9 @@ pub fn ndb_table_next_rowid(table: *SqlTable) -> int64 { return table.next_rowid
 
 // Insert a row into a table
 // values: array of int64 column values (text = pointer to char*)
-// null_mask: bit c gezet = kolom c is NULL (intern follow-up)
+// null_mask: bit c gezet = kolom c is NULL (internal-ref follow-up)
 pub fn ndb_insert_row(table: *SqlTable, values: *int64, num_values: int64, null_mask: int64): int64 {
-    // intern: packed rij-store afvang. Alle insert-paden (NC executor-pad,
+    // internal-ref: packed rij-store afvang. Alle insert-paden (NC executor-pad,
     // C-fastpath via extern-call, multi-row VALUES-lus) komen door deze fn.
     // >=1 = packed-verwerkt (rowid); 0 = niet verwerkt (row-store fallback
     // hieronder); -2 = dup-PK geweigerd; -1 = fout.
@@ -517,7 +517,7 @@ pub fn ndb_insert_row(table: *SqlTable, values: *int64, num_values: int64, null_
     let ps_r: int64 = ndbps_try_insert(table, values, num_values, null_mask)
     if ps_r == 0 - 2 { return 0 }
     if ps_r == 0 - 1 { return 0 }
-    // intern: v2 adaptive engine afvang (mode 3). Zelfde contract als
+    // internal-ref: v2 adaptive engine afvang (mode 3). Zelfde contract als
     // packed: >=1 = v2-rowid; 0 = niet verwerkt (row-store fallback);
     // -2 = dup-PK geweigerd; -1 = fout.
     extern fn ndbv2_try_insert(table: *SqlTable, values: *int64, num_values: int64, null_mask: int64) -> int64
@@ -542,7 +542,7 @@ pub fn ndb_insert_row(table: *SqlTable, values: *int64, num_values: int64, null_
     }
 
     // Copy values — use ndb_ptr_add_bytes to avoid codegen array-index bug
-    // intern: strdup TEXT values so they survive after caller frees the buffer
+    // internal-ref: strdup TEXT values so they survive after caller frees the buffer
     extern fn ndb_strdup_if_text(table: int64, col_idx: int64, val: int64) -> int64
     let i: int64 = 0
     while i < n_cols {
@@ -569,20 +569,20 @@ pub fn ndb_insert_row(table: *SqlTable, values: *int64, num_values: int64, null_
     ndb_table_set_num_rows(table, ndb_table_num_rows(table) + 1)
     ndb_table_set_next_rowid(table, rowid + 1)
 
-    // intern FIX: index-keys moeten de ROW-OWNED kopie zijn, niet de
+    // internal-ref FIX: index-keys moeten de ROW-OWNED kopie zijn, niet de
     // caller-temps. Het oude pad gaf `values` (strdup-temps uit de
     // executor) door; de B-tree index sloeg die temp-pointers op als
-    // keys. intern bevrijdt de temps na de insert -> dangling index-key.
+    // keys. internal-ref bevrijdt de temps na de insert -> dangling index-key.
     // Wanneer de allocator het adres hergebruikt voor de volgende INSERT-
     // temp matcht ndb_index_find_nc de raw pointer -> vals "PK violated"
     // -> rij stilletjes geweigerd (rowid=0, geen error). Bewezen met
     // noo208_diag/lldb: 3 unieke TEXT-PK inserts -> count=1..2.
     // De rij-data bevat per kolom de eigen ndb_strdup_if_text-kopie
-    // die pas bij row-delete wordt bevrijd (index-on-delete
+    // (internal-ref) die pas bij row-delete wordt bevrijd (index-on-delete
     // draait dan eerst) — keys blijven dus geldig zolang de entry leeft.
     ndb_index_on_insert_nc(table as int64, ndb_row_get_data(row), num_values, row as int64)
 
-    // intern: HNSW-vectorindex incrementeel bijhouden (per INSERT).
+    // internal-ref: HNSW-vectorindex incrementeel bijhouden (per INSERT).
     // Row-owned vec-ptr staat pas ná het kopiëren hierboven garant.
     extern fn ndb579_on_insert(table_ptr: int64, row_ptr: int64) -> void
     ndb579_on_insert(table as int64, row as int64)
@@ -603,7 +603,7 @@ pub fn ndb_get_row_by_rowid(table: *SqlTable, rowid: int64): *SqlRow {
 }
 
 // Delete row by rowid
-// intern FIX (codegen bug): int64-handle patroon i.p.v. *SqlRow locals.
+// internal-ref FIX (codegen bug): int64-handle patroon i.p.v. *SqlRow locals.
 // De oude versie gebruikte `prev = row` (pointer naar pointer toewijzing),
 // wat codegen compileerde tot een WRITE door de pointer heen
 // (*(int64_t*)t_347 = ld_379 met t_347=NULL -> SEGV). Ook teruggebracht
@@ -637,7 +637,7 @@ pub fn ndb_delete_row(table: *SqlTable, rowid: int64): int64 {
                 ndb_del_tbl_set(tbl, 6, prev)
             }
             // Free data + row
-            // intern: TEXT-heap-cellen van de rij meevrijgeven
+            // internal-ref: TEXT-heap-cellen van de rij meevrijgeven
             let cols_p: int64 = ndb_arr_get(tbl, 2)   // table.columns
             let ncols_d: int64 = ndb_arr_get(tbl, 3)  // table.num_columns
             let data_p: int64 = ndb_arr_get(row as *int64, 1)
@@ -662,15 +662,15 @@ fn ndb_table_free(table: *SqlTable): void {
     while row != null_ptr() {
         let next: *SqlRow = row.next
         if row.data != null_ptr() {
-            // intern: TEXT-heap-cellen meevrijgeven vóór row.data zelf
+            // internal-ref: TEXT-heap-cellen meevrijgeven vóór row.data zelf
             ndb_free_text_cells(table.columns as int64, table.num_columns, row.data as int64)
-            noodle_free(row.data as int64)
+            noodle_free(row.data)
         }
-        noodle_free(row as int64)
+        noodle_free(row)
         row = next
     }
     if table.columns != null_ptr() {
-        // intern: kolom-naam-strings + TEXT-defaults bevrijden vóór de
+        // internal-ref: kolom-naam-strings + TEXT-defaults bevrijden vóór de
         // columns-array zelf (ndb_set_column dup't beide; bewezen 20KB/4064
         // obj lek in de 25K-fuzz).
         let ci: int64 = 0
@@ -685,10 +685,10 @@ fn ndb_table_free(table: *SqlTable): void {
             }
             ci = ci + 1
         }
-        noodle_free(table.columns as int64)
+        noodle_free(table.columns)
     }
-    // intern: table.name dup (ndb_set_table_name string_dup_len) bevrijden
+    // internal-ref: table.name dup (ndb_set_table_name string_dup_len) bevrijden
     if table.name != null_ptr() {
-        noodle_free(table.name as int64)
+        noodle_free(table.name)
     }
 }

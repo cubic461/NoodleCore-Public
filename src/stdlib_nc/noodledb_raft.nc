@@ -1,4 +1,4 @@
-// noodledb_raft.nc - intern FASE 3: Raft consensus (leader election + log replication)
+// noodledb_raft.nc - internal-ref FASE 3: Raft consensus (leader election + log replication)
 // In-process gesimuleerde Raft-cluster (deterministisch, transport-swappable).
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
@@ -466,7 +466,7 @@ pub fn ndb_raft_append(cmd_id: int64) -> int64 {
 // een gecrashte of gepartitioneerde ex-leader heeft stale role=2 in de
 // array maar is onbereikbaar — de cluster moet hem negeren (anders
 // targeten client-appends een dood node terwijl er al een nieuwe
-// leader gekozen is: intern T3 bug).
+// leader gekozen is: internal-ref T3 bug).
 pub fn ndb_raft_leader() -> int64 {
     let i: int64 = 0
     let found: int64 = 0 - 1

@@ -1,4 +1,4 @@
-// ndb_security.c — intern: Security runtime (C shim voor NC-native security module)
+// ndb_security.c — internal-ref: Security runtime (C shim voor NC-native security module)
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
 // Alles is NC-native (noodledb_security.nc); dit bestand bevat ALLEEN de
@@ -42,7 +42,7 @@ int ndb_sec_pbkdf2_sha256(int64_t pw, int64_t pw_len,
 
 // ── SHA-256 ───────────────────────────────────────────────────────────
 // Hash van data (len bytes) naar out32 (32 bytes). Return 0 = OK.
-// intern: int -> int64_t (unificatie met Linux-shim; NC-module
+// internal-ref: int -> int64_t (unificatie met Linux-shim; NC-module
 // noodledb_security.nc declareert al -> int64 — impliceert ABI-mismatch
 // op macOS bij hoge-bits-garbage).
 int64_t ndb_sec_sha256(int64_t data, int64_t data_len, int64_t out32) {
@@ -99,7 +99,7 @@ int ndb_sec_random_bytes(int64_t buf, int64_t n) {
     return (rc == kCCSuccess) ? 0 : -2;
 }
 
-// ── intern fase 2: wipe-on-destroy ───────────────────────────────────
+// ── internal-ref fase 2: wipe-on-destroy ───────────────────────────────────
 // Veilig Wissen van key-materiaal en plaintext-images vóór free. memset
 // kan door de compiler weggeoptimaliseerd worden; volatile store-wloop
 // niet. Wordt aangeroepen door de NC-code vóór elke noodle_free() op

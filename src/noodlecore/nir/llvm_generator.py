@@ -113,7 +113,7 @@ class LLVMTypeMapper:
             # Handle pointer types
             if nir_type.startswith("*"):
                 base = nir_type[1:]
-                # intern: *void heeft geen pointee — void* is illegaal in
+                # internal-ref: *void heeft geen pointee — void* is illegaal in
                 # getypeerde LLVM IR (geen geheugen-object). NC-ABI: byte-
                 # pointer (i8*), zelfde als str/char*. Voor struct-pointers
                 # (via PointerType-objecten) blijft map_type('%Name') %Name*.
@@ -135,11 +135,11 @@ class LLVMTypeMapper:
             return f"%{nir_type.name}*"
 
         if isinstance(nir_type, PointerType):
-            # intern: *void pointee — void* is illegaal; i8* (NC byte-ABI).
+            # internal-ref: *void pointee — void* is illegaal; i8* (NC byte-ABI).
             if isinstance(nir_type.pointee_type, PrimitiveTypeNode) \
                     and getattr(nir_type.pointee_type, 'primitive', None) == PrimitiveType.VOID:
                 return "i8*"
-            # intern: PointerType(pointee=StructType) is EEN pointer naar
+            # internal-ref: PointerType(pointee=StructType) is EEN pointer naar
             # de struct (%Name*), geen dubbele. map_type(StructType) geeft
             # van zichzelf al "%Name*" (structs gaan by-pointer), dus de
             # generieke tak hieronder zou "%Name**" maken — kollaps hier.
@@ -247,7 +247,7 @@ class LLVMNameMangler:
         # Sanitize: replace invalid chars
         sanitized = "".join(c if c.isalnum() or c == "_" else "_" for c in base)
 
-        # intern r4: 'entry' is gereserveerd als block-label van de
+        # internal-ref r4: 'entry' is gereserveerd als block-label van de
         # function prologue. Een local %entry collideert daarmee
         # (block-address value) -> "multiple definition of local value
         # named 'entry'". Hernoem naar entry_var.
@@ -273,7 +273,7 @@ class LLVMNameMangler:
 
 
 def sanitize_llvm_fn_name(name: str) -> str:
-    """intern (trace-klasse): LLVM-namen mogen alleen [A-Za-z0-9$._].
+    """internal-ref (trace-klasse): LLVM-namen mogen alleen [A-Za-z0-9$._].
     Generieke NC-fn-namen zoals ``inspect<T>`` zijn illegaal in een
     ``define``/``@ref`` ("expected '(' in function argument list").
     Manglen naar een veilige naam; aanroep-kant gebruikt dezelfde
@@ -320,6 +320,42 @@ class LLVMFunction:
 class LLVMIRGenerator:
     """Main LLVM IR generator from NIR"""
 
+    # internal-ref/internal-ref: nc_math_* — bit-georiënteerde double-wiskunde.
+    # Runtime-ABI: args EN return zijn i64 RAW DOUBLE BITS (zie
+    # _nc_math_pow_impl in nc_runtime_min.c: memcpy(&out,&r,8)).
+    _NC_MATH_LLVM = ('nc_math_pow', 'nc_math_sqrt', 'nc_math_sin',
+                     'nc_math_cos', 'nc_math_tan', 'nc_math_log',
+                     'nc_math_log10', 'nc_math_exp', 'nc_math_floor',
+                     'nc_math_ceil', 'nc_math_round', 'nc_math_abs',
+                     'nc_math_asin', 'nc_math_acos', 'nc_math_atan',
+                     'nc_math_atan2', 'nc_math_min', 'nc_math_max')
+
+    # internal-ref: runtime-callees die RAW DOUBLE BITS in een i64 retourneren
+    # (int_to_float-familie: nc_runtime_min.c:2271 memcpy(&out,&d,8);
+    # nc_math_*: bitcast in de inline-impl hieronder). Het call-dest is een
+    # ECHT double-register (bitcast direct na de call, zoals het bewezen
+    # internal-ref cross-backend pad) — anders doet de internal-ref store-coercie
+    # sitofp op de BITS: 7.0-bits 0x401C... -> 4.6e18 (P14: fptosi-overloop
+    # -> i64-min; P22: 4.63674e+18 i.p.v. 100).
+    _RAW_F64_BITS_RET = frozenset(
+        {'int_to_float', 'nc_int_to_float', '__builtin_int_to_float',
+         # internal-ref: to_float retourneert raw double-bits (internal-ref
+         # inline-IR: sitofp + bitcast naar i64). Zonder deze registratie
+         # deed de fmul/fadd-coercie sitofp op de BITS (4.6e18 i.p.v. de
+         # waarde) — build_2dlut schreef INT64_MIN-rommel in de lut
+         # (turboquant mixed exit 219, repro t12.nc).
+         'to_float'}
+    ) | frozenset(_NC_MATH_LLVM)
+
+    # internal-ref: runtime-callees waarvan de PARAMS i64 raw-double-bits zijn
+    # (dus double-args bitcasten, niet fptosi/sitofp). int_to_float zelf
+    # hoort hier NIET bij: die neemt een int-WAARDE (i64 7) en geeft bits
+    # terug. __builtin_float_to_int/nc_float_to_int: bits in, waarde uit.
+    _RAW_F64_BITS_ARGS = frozenset(
+        {'nc_float_to_int', '__builtin_float_to_int', '__nc_format_f64',
+         'nc_float_to_string'}
+    ) | frozenset(_NC_MATH_LLVM)
+
     def __init__(self):
         self.type_mapper = LLVMTypeMapper()
         self.name_mangler = LLVMNameMangler()
@@ -331,16 +367,16 @@ class LLVMIRGenerator:
         self.mangled_names: dict[str, str] = {}  # Track already-mangled names for consistency
         self.function_return_types: dict[str, str] = {}  # Track function return types for calls
         self.function_signatures: dict[str, dict] = {}  # Track full function signatures {name: {params: [], return: str}}
-        self._module_global_names: set[str] = set()  # intern: module-globals (@name)
-        self._emitted_function_defs: dict = {}  # intern r7: dup-fn first-wins
-        self._slot_content_types: dict = {}  # intern r7d: slot-content na store
+        self._module_global_names: set[str] = set()  # internal-ref: module-globals (@name)
+        self._emitted_function_defs: dict = {}  # internal-ref r7: dup-fn first-wins
+        self._slot_content_types: dict = {}  # internal-ref r7d: slot-content na store
 
     @staticmethod
     def _value_type(ptr_type: str) -> str:
         """Strip trailing * from a pointer type to get the value type.
         e.g. '%Point*' -> '%Point', 'i64*' -> 'i64'.
         Used for load/return/call where we need the value, not the pointer."""
-        # intern: i8* mag NIET naar i8 gestript worden (ret i8 0 = byte).
+        # internal-ref: i8* mag NIET naar i8 gestript worden (ret i8 0 = byte).
         # Alleen struct-by-pointer-returns (%S*) hebben value-semantiek nodig.
         if ptr_type.startswith('%') and ptr_type.endswith('*') and not ptr_type.endswith('**'):
             return ptr_type[:-1]
@@ -354,7 +390,7 @@ class LLVMIRGenerator:
             module: NIR module to compile.
             inline_profiles: Optional dict from inlining_pass.analyze_inlining().
                              If provided, emits alwaysinline/noinline attributes.
-            cross_backend_funcs: mapping {func_name: n_params} van
+            cross_backend_funcs (internal-ref): mapping {func_name: n_params} van
                 functies uit dezelfde module die de C-backend compileert.
                 De C-transpiler declareert die als int64_t f(int64_t, ...) —
                 dus float (double) argumenten moeten als i64 raw bits worden
@@ -363,9 +399,9 @@ class LLVMIRGenerator:
                 purpose register (bewijs: hal_mm mixed gaf som=0 i.p.v.
                 524288). Idem voor return: i64 raw bits.
         """
-        # intern: cross-backend ABI-info vasthouden voor gen_call
+        # internal-ref: cross-backend ABI-info vasthouden voor gen_call
         self._cross_backend_funcs = dict(cross_backend_funcs or {})
-        # intern mixed-mode: return-type info van cross-backend callees.
+        # internal-ref mixed-mode: return-type info van cross-backend callees.
         # cross_backend_funcs waarden zijn {n_params} of {(n_params, ret)}.
         # Voor float-returns (double/float/half): de C-callee declareert
         # alles als int64_t, dus het resultaat komt als i64 RAW BITS
@@ -375,10 +411,10 @@ class LLVMIRGenerator:
         for _n, _v in self._cross_backend_funcs.items():
             if isinstance(_v, tuple) and len(_v) == 2:
                 self._cross_backend_rets[_n] = _v[1]
-        # intern r17: functie-lijst voor _max_gep_field_index (struct-def
+        # internal-ref r17: functie-lijst voor _max_gep_field_index (struct-def
         # padding bij naam-conflicten) — moet vóór de struct-defs staan.
         self._scan_functions = module.functions
-        # intern: struct-lijst voor het sizeof-intercept in gen_call
+        # internal-ref: struct-lijst voor het sizeof-intercept in gen_call
         # (compile-time size in plaats van undefined @sizeof call).
         self._module_structs = list(getattr(module, 'structs', None) or [])
         self._sizeof_struct_cache: dict = {}
@@ -402,7 +438,7 @@ class LLVMIRGenerator:
                 struct_def = self.generate_struct_definition(struct)
                 output_parts.append(struct_def)
             output_parts.append("")
-        # intern r10: field-0-type registry — extractvalue {T} %v, 0 levert
+        # internal-ref r10: field-0-type registry — extractvalue {T} %v, 0 levert
         # het DECLARED type van veld 0 (i1 bij Mutex, double bij simd-vecs),
         # niet altijd i64. Coercie na extractie (zext/fptosi) heeft dit nodig.
         self._struct_field0_types: dict = {}
@@ -432,7 +468,7 @@ class LLVMIRGenerator:
             return h, [f"{h} = zext {f0} {val} to i64"]
         self._field0_to_i64 = _field0_to_i64
         
-        # intern: module-globals. global_variables: echte LLVM globals
+        # internal-ref: module-globals. global_variables: echte LLVM globals
         # (i64 slots); global_constants: compile-time ints — de body load't
         # ze als MemoryRef, dus we emit-ten ook die als initialized globals
         # zodat elke load i64, i64* @NAME kan doen. (C-backend gebruikt
@@ -443,7 +479,7 @@ class LLVMIRGenerator:
         gconsts = getattr(module, 'global_constants', None) or {}
         if gvars or gconsts:
             output_parts.append("; Global Variables")
-            # intern r5: LLVM identifiers mogen alleen [A-Za-z0-9._-] —
+            # internal-ref r5: LLVM identifiers mogen alleen [A-Za-z0-9._-] —
             # enum-varianten als "(" of ")" krijgen een mangled naam.
             # Alle referenties (loads/stores/GEPs) mappen via dezelfde
             # _module_global_mangle-tabel.
@@ -456,7 +492,19 @@ class LLVMIRGenerator:
                     return self._module_global_mangle[n]
                 return n
             self._module_global_names = set(gvars.keys()) | set(gconsts.keys())
+            # internal-ref gap 2c: non-pub module-globals krijgen internal
+            # linkage. Include-expansie + de multi-module-route (user-module
+            # trekt runtime-definities mee voor extern-resolutie) dupliceert
+            # globale namen (@SWEEP, @ASSIGNMENT, @OLD_TO_YOUNG, ...) over
+            # aparte .ll-bestanden — clang-link: "duplicate symbol". NC-
+            # semantiek (internal-ref): alleen pub/crate_exports bezit het externe
+            # symbool; alles overige krijgt internal (per-module kopie —
+            # waarden identiek, zelfde bron).
+            _pub_globals = getattr(module, 'crate_exports', None) or set()
+            def _glink(n):
+                return '' if n in _pub_globals else 'internal '
             for gname, gval in gvars.items():
+                glink = _glink(gname)
                 gname = _mg(gname)
                 # (type_str, value, type_node) — str-globals zijn i64-handles
                 ty = gval[0] if isinstance(gval, tuple) else 'i64'
@@ -478,11 +526,11 @@ class LLVMIRGenerator:
             output_parts.extend(global_defs)
             output_parts.append("")
 
-        # intern r4: namen van NC-bron extern-fns — runtime-decl- en
+        # internal-ref r4: namen van NC-bron extern-fns — runtime-decl- en
         # fallback-decl-paden moeten deze skippen (dubbele declare =
         # "invalid redefinition of function").
         self._module_extern_names: set[str] = set()
-        # intern (klasse D): lokaal gedefinieerde fn-namen — een NC-fn kan
+        # internal-ref (klasse D): lokaal gedefinieerde fn-namen — een NC-fn kan
         # elders in hetzelfde bestand NOG een `extern fn <zelfde-naam>`
         # dragen (noodledb_sql_executor: fn ndb_str_concat_nc + extern fn
         # ndb_str_concat_nc in ndb653_row_frag). De extern-declare (all-i64)
@@ -498,8 +546,8 @@ class LLVMIRGenerator:
         # Generate external function declarations from NIRModule.extern_functions
         if hasattr(module, 'extern_functions') and module.extern_functions:
             output_parts.append("; External Function Declarations")
-            # intern r15: include-expansie (gui.nc + fw_support.nc in
-            # app_gui.nc) dupliceert extern-declares — LLVM staat
+            # internal-ref r15: include-expansie (genest gui/fw gebruik) dupliceert
+            # extern-declares — LLVM staat
             # maar één declare per naam toe. Dedup op naam, eerste wint.
             _seen_extern: set[str] = set()
             for extern in module.extern_functions:
@@ -507,7 +555,7 @@ class LLVMIRGenerator:
                 if name in _seen_extern:
                     continue
                 if name in _local_fn_names:
-                    # intern: eigen define — geen declare (wint altijd).
+                    # internal-ref: eigen define — geen declare (wint altijd).
                     continue
                 _seen_extern.add(name)
                 self._module_extern_names.add(name)
@@ -519,10 +567,90 @@ class LLVMIRGenerator:
                 output_parts.append(decl)
             output_parts.append("")
 
+        # internal-ref: SIGNATURE PRE-PASS. function_signatures werd pas bij
+        # definitie-emissie gevuld (generate_function), dus elke call VÓÓR
+        # de callee-definitie in de module (forward call, bijv.
+        # ndb_warmup_churn -> ndb_api_fetchall_batch in noodledb_sql_api.nc)
+        # resolv'de zonder signature naar het generieke i64-pad: de &var
+        # out-param werd als geladen WAARDE (0) i.p.v. adres doorgegeven en
+        # de callee store'te naar adres 0 -> SEGV (bewezen: crash
+        # ndb_api_fetchall_batch +275, 20okt). Pre-pass vult signatures voor
+        # ALLE functies vóór emissie; generate_function overschrijft ze
+        # idempotent met dezelfde waarden (zelfde regels).
+        for _fn in module.functions:
+            try:
+                _params = getattr(_fn, "parameters", None) \
+                    or getattr(_fn, "params", []) or []
+                _ptypes = []
+                for _p in _params:
+                    _pty = getattr(_p, "type", None)
+                    if _pty is None and isinstance(_p, tuple) \
+                            and len(_p) == 2:
+                        _pty = _p[1]
+                    if _pty is None:
+                        _llvm_ty = "i64"
+                    else:
+                        _llvm_ty = self.type_mapper.map_type(_pty)
+                    _ptypes.append(_llvm_ty)
+                if getattr(_fn, "return_type", None):
+                    _mapped = self.type_mapper.map_type(_fn.return_type)
+                    if isinstance(_fn.return_type, PointerType):
+                        _ret = _mapped
+                    else:
+                        _ret = self._value_type(_mapped)
+                else:
+                    _has_ret = False
+                    for _blk in _fn.blocks:
+                        for _inst in _blk.instructions:
+                            if isinstance(_inst, ReturnInst) \
+                                    and _inst.value:
+                                _has_ret = True
+                                break
+                        if _has_ret:
+                            break
+                    _ret = "i64" if _has_ret else "void"
+                self.function_signatures[_fn.name] = {
+                    "params": _ptypes, "return": _ret}
+                self.function_return_types[_fn.name] = _ret
+            except Exception:
+                # Pre-pass is een verbetering, nooit een blokkade: bij
+                # onverwachte vormen valt de emissie terug op oud gedrag.
+                continue
+
         # Generate each function
         for func in module.functions:
             self.name_mangler.reset()
             func_ir = self.generate_function(func)
+            # internal-ref: NC-fn met libc-kwalificerende naam. memory.nc
+            # definieert een eigen free() (speelgoed-allocator: leest een
+            # MemoryBlock-header op ptr-16 en next/prev uit GEBRUIKERS-
+            # data op offset 0/8). Onder de kale naam @free verdringt de
+            # define op link-tijd de libc-free voor de HELE exe: alle
+            # C-code (ndb_fast_stubs pools, malloc/calloc-fallbacks,
+            # __builtin_* helpers) krijgt dan de speelgoed-semantiek —
+            # tn[0]=12345 -> free leest next=0x3039 -> write [next+0x78]
+            # -> SEGV op 0x30b1 (bewezen rep5a crash-report + disassembly,
+            # 19okt). Zelfde klasse als C-backend RENAME_MAP
+            # ('free': 'noodle_free'): hernoem hier naar <name>.ncmem met
+            # interne linkage zodat NC-callers (set/tensor-free helpers)
+            # de speelgoed-semantiek behouden (alloc+16-header ↔ free-16)
+            # en libc-free weer vrijkomt voor C. NB: alleen bij echte
+            # lokale defines; extern-declares van libc-fns (malloc e.d.
+            # uit C-helpers) moeten NIET aangeraakt worden.
+            if func.name in ('free', 'malloc', 'calloc', 'realloc'):
+                _ncm = f"{func.name}.ncmem"
+                import re as _re1410
+                func_ir = _re1410.sub(
+                    r'@' + _re1410.escape(func.name) + r'(?![\w.])',
+                    f'@{_ncm}', func_ir)
+                # internal linkage: define-regel begint altijd met "define "
+                func_ir = func_ir.replace(
+                    f'define ', f'define internal ', 1)
+                if not hasattr(self, '_ncmem_collisions'):
+                    self._ncmem_collisions = set()
+                self._ncmem_collisions.add(func.name)
+                output_parts.append(
+                    f"; internal-ref: libc-name collision {func.name} -> {_ncm} (internal)")
             # Apply inlining attribute if profiles are provided
             if inline_profiles and func.name in inline_profiles:
                 from noodlecore.nir.inlining_pass import get_inline_attribute
@@ -537,7 +665,7 @@ class LLVMIRGenerator:
                         func_ir,
                         count=1
                     )
-            # intern fase 2 (17 aug): mixed-mode C->LLVM float ABI. De
+            # internal-ref fase 2 (17 aug): mixed-mode C->LLVM float ABI. De
             # C-transpiler declareert ALLE cross-backend calls als
             # int64_t f(int64_t, ...) — NC ABI: floats als i64 raw bits.
             # Een LLVM-functie met float-return/params MISMATCHT die
@@ -567,7 +695,7 @@ class LLVMIRGenerator:
                                 f'@{func.name}.ncf', output_parts[k])
                     output_parts.append(wrapper)
                     output_parts.append("")
-            # intern r7: dubbele functie-definities (forall-loops genereren
+            # internal-ref r7: dubbele functie-definities (forall-loops genereren
             # per instantie een gelijknamige fn; match/closure helpers).
             # LLVM: meerdere `define` van @naam = "invalid redefinition".
             # Strategie: first-wins — de eerste definitie blijft @naam,
@@ -576,7 +704,7 @@ class LLVMIRGenerator:
             # NB: (?![\w.]) i.p.v. \b — anders matcht @new ook binnen
             # @new.dup1 en stapelen suffixen (new.dup11.dup10...).
             _fn_key = func.name
-            # intern r8: hulp — herschrijf @fn-referenties in eerdere
+            # internal-ref r8: hulp — herschrijf @fn-referenties in eerdere
             # output ALLEEN op call-regels. Define/declare-regels en global-
             # defs (@x = global/constant) mogen NOOIT mee-gerenamed worden:
             # dat maakte twee keer @new.dup1 (define van het 1e exemplaar
@@ -596,7 +724,7 @@ class LLVMIRGenerator:
                             continue  # global/constant definitie
                         lines[li] = _rel.sub(_pat, _repl, lines[li])
                     parts[k] = '\n'.join(lines)
-            # intern r7b: module-global vs functie-collision (@value global
+            # internal-ref r7b: module-global vs functie-collision (@value global
             # + @value fn): rename fn -> <name>.fn en rewrite call-sites.
             if _fn_key in self._module_global_names:
                 _new_name = f"{_fn_key}.fn"
@@ -607,7 +735,7 @@ class LLVMIRGenerator:
                                     r'@' + _re4.escape(_fn_key) + r'(?![\w.])',
                                     f'@{_new_name}')
                 self._emitted_function_defs[_fn_key + '#globalcollide'] = _new_name
-                output_parts.append(f"; intern r7b: fn/global name collision {_fn_key} -> {_new_name}")
+                output_parts.append(f"; internal-ref r7b: fn/global name collision {_fn_key} -> {_new_name}")
             elif _fn_key in self._emitted_function_defs:
                 _n = self._emitted_function_defs.get(_fn_key + '#count', 0) + 1
                 self._emitted_function_defs[_fn_key + '#count'] = _n
@@ -620,7 +748,7 @@ class LLVMIRGenerator:
                 _rewrite_calls_only(output_parts,
                                     r'@' + _re3.escape(_fn_key) + r'(?![\w.])',
                                     f'@{_new_name}')
-                output_parts.append(f"; intern r7: duplicate function renamed {_fn_key} -> {_new_name}")
+                output_parts.append(f"; internal-ref r7: duplicate function renamed {_fn_key} -> {_new_name}")
             else:
                 self._emitted_function_defs[_fn_key] = True
             output_parts.append(func_ir)
@@ -631,12 +759,12 @@ class LLVMIRGenerator:
             output_parts.append("; String Constants")
             for string, global_name in self.string_constants.items():
                 escaped = self.escape_string(string)
-                # intern: byte-lengte = originele string + NUL. De escaped
+                # internal-ref: byte-lengte = originele string + NUL. De escaped
                 # tekst (\0A e.d.) is per-char ge-escaped en 2-4x langer —
                 # len(escaped)+1 gaf "[4 x i8] c\"\0A\00\"" (mismatch -> clang
                 # "constant expression type mismatch").
-                # intern: UTF-8 — tel BYTES (len(s.encode('utf-8'))),
-                # geen codepoints: check = 3 bytes, geen 1.
+                # internal-ref: UTF-8 — tel BYTES (len(s.encode('utf-8'))),
+                # geen codepoints: 'check' = 5 bytes, geen 1.
                 n_bytes = len(string.encode("utf-8")) + 1
                 output_parts.append(
                     f'{global_name} = private constant [{n_bytes} x i8] c"{escaped}\\00"'
@@ -647,7 +775,7 @@ class LLVMIRGenerator:
         # These are functions that LLVM IR calls but are defined in nc_runtime_min.c
         nc_runtime_decls = {
             "alloc": ("i64", ["i64"]),
-            "noodle_alloc": ("i64", ["i64"]),  # intern: bytes + zero-init
+            "noodle_alloc": ("i64", ["i64"]),  # internal-ref: bytes + zero-init
             "free": ("void", ["i64"]),
             "free_mem": ("void", ["i64"]),
             "get": ("i64", ["i64", "i64"]),
@@ -661,7 +789,7 @@ class LLVMIRGenerator:
             "getf64": ("double", ["i64", "i64"]),
             "setf64": ("void", ["i64", "i64", "double"]),
             "vec_dot": ("i64", ["i64", "i64", "i64"]),
-            # intern: float-conversie runtime — nc_runtime_min.c definieert
+            # internal-ref: float-conversie runtime — nc_runtime_min.c definieert
             # nc_int_to_float/nc_float_to_int (C-backend rename-map gebruikt
             # die namen); hier alias-defines emitten onder de NIR-naam.
             "int_to_float": ("i64", ["i64"]),
@@ -670,7 +798,7 @@ class LLVMIRGenerator:
             "nc_float_to_int": ("i64", ["i64"]),
             "nc_print_int": ("void", ["i64"]),
             "nc_print_str": ("void", ["i64"]),
-            "print_float": ("void", ["double"]),  # intern: libnoodle_rt.so print_float(double)
+            "print_float": ("void", ["double"]),  # internal-ref: libnoodle_rt.so print_float(double)
             "print": ("void", ["i64"]),
             "print_str": ("void", ["i64"]),
             "print_int": ("void", ["i64"]),
@@ -688,10 +816,10 @@ class LLVMIRGenerator:
             "substring": ("i64", ["i64", "i64", "i64"]),
             "__nc_string_index_of": ("i64", ["i64", "i64"]),
             "index_of": ("i64", ["i64", "i64"]),
-            "__nc_format_f64": ("i64", ["i64", "i64"]),  # intern: nc_str(f64) redirect
-            "__nc_datetimeserial": ("i64", ["i64", "i64", "i64", "i64", "i64", "i64"]),  # intern
-            "__nc_format_date": ("i64", ["i64", "i64"]),  # intern: datum-notatie
-            # intern: Err-object emulatie (gedefinieerd in
+            "__nc_format_f64": ("i64", ["i64", "i64"]),  # internal-ref: nc_str(f64) redirect
+            "__nc_datetimeserial": ("i64", ["i64", "i64", "i64", "i64", "i64", "i64"]),  # internal-ref
+            "__nc_format_date": ("i64", ["i64", "i64"]),  # internal-ref: date-format runtime-helper
+            # internal-ref: legacy Err-object emulatie (gedefinieerd in
             # nc_runtime_min.c — state + getters/setters/clear/raise)
             "__nc_err_number": ("i64", []),
             "__nc_err_number_set": ("void", ["i64"]),
@@ -727,35 +855,44 @@ class LLVMIRGenerator:
         for part in output_parts:
             # Find call instructions: %x = call TYPE @name(...) or call TYPE @name(...)
             import re
-            # intern: sanitized namen bevatten '.' (crc-suffix)
+            # internal-ref: sanitized namen bevatten '.' (crc-suffix)
             for m in re.finditer(r'call\s+\S+\s+@([\w.$-]+)', part):
                 called_funcs.add(m.group(1))
         # Add declarations for any called runtime functions not defined in the module
         defined_funcs = {f.name for f in module.functions} if hasattr(module, 'functions') else set()
-        # intern: de define-emissie sanitizes fn-namen (inspect<T>) —
+        # internal-ref: de define-emissie sanitizes fn-namen (inspect<T>) —
         # de call-scan hieronder ziet de sanitized naam. Vergelijk daarom
         # met de sanitized gedefinieerde namen ( injectief via crc-suffix).
         defined_funcs |= {sanitize_llvm_fn_name(n) for n in defined_funcs}
-        # intern (executor-klasse): ook de GE-EMITTE define-namen —
-        # dup-hernoeming (intern r7: fn.dup1) en global-collide-renames
+        # internal-ref (executor-klasse): ook de GE-EMITTE define-namen —
+        # dup-hernoeming (internal-ref r7: fn.dup1) en global-collide-renames
         # (fn.fn) bestaan niet in module.functions; de fallback declare-
         # scan zag de call en declareerde @fn.dup1 opnieuw boven de
         # bestaande define -> "invalid redefinition of function".
         for part in output_parts:
             import re as _re5
-            for m in _re5.finditer(r'define\s+[^@]*@([\w.$-]+)', part):
+            # internal-ref: veranker op regelstart (^, M-flag) — de oude regex
+            # 'define\s+[^@]*@(\w+)' matchte ook midden in een regel:
+            # "store i64 %t, i64* %rc_define\n ... call @print_str" bevat
+            # de tekst 'define' (variabele rc_define) + alles-zonder-@
+            # tot de eerstvolgende @ — de scan zag print_str/print_int
+            # dan als lokaal gedefinieerd, de declare-emissie sloeg over
+            # en de link faalde op 'use of undefined value @print_int'
+            # (bewezen: nookvm_m1_demo builds iMac+Dell, 15nov).
+            for m in _re5.finditer(r'^define\s+[^@]*@([\w.$-]+)', part,
+                                   _re5.M):
                 defined_funcs.add(m.group(1))
         runtime_added: list[str] = []
         for fname, (ret_type, param_types) in nc_runtime_decls.items():
             if fname in self._module_extern_names:
-                continue  # intern r4: al gedeclareerd via extern fn in NC-bron
+                continue  # internal-ref r4: al gedeclareerd via extern fn in NC-bron
             if fname in called_funcs and fname not in defined_funcs:
                 param_str = ", ".join(param_types)
                 decl = f"declare {ret_type} @{fname}({param_str})"
                 self.declared_functions.add(decl)
                 runtime_added.append(fname)
 
-        # intern: generieke fallback — elke gecalde @functie die noch
+        # internal-ref: generieke fallback — elke gecalde @functie die noch
         # gedefinieerd noch gedeclareerd is krijgt een declare gebaseerd
         # op het call-site signature (ret + param types staan immers in
         # de call-instructie). Vooral __builtin_* shims uit nc_to_nir.
@@ -772,7 +909,7 @@ class LLVMIRGenerator:
                 ret_t, fname, params_s = m.group(1), m.group(2), m.group(3)
                 if (fname in defined_funcs or fname in declared_names
                         or fname in self._module_extern_names):
-                    continue  # intern r4
+                    continue  # internal-ref r4
                 ptypes = []
                 for p in params_s.split(','):
                     p = p.strip()
@@ -783,13 +920,13 @@ class LLVMIRGenerator:
                 self.declared_functions.add(decl)
                 declared_names.add(fname)
 
-        # intern: print_float bestaat niet in de mee-gelinkte runtime files
+        # internal-ref: print_float bestaat niet in de mee-gelinkte runtime files
         # (nc_runtime_inline.ll/strings.c). Definieer hem hier met printf %g,
         # zelfde patroon als de C-backend (__nc_print_float_impl).
         if "print_float" in called_funcs and "print_float" not in defined_funcs:
             self.declared_functions.discard("declare void @print_float(double)")
             impl = (
-                "; intern: print_float implementatie (printf %g, zoals C-backend)\n"
+                "; internal-ref: print_float implementatie (printf %g, zoals C-backend)\n"
                 "declare i32 @printf(i8*, ...)\n"
                 "@.nc_pf = private constant [4 x i8] c\"%g\\0A\\00\"\n"
                 "define void @print_float(double %v) {\n"
@@ -801,7 +938,7 @@ class LLVMIRGenerator:
             output_parts.append(impl)
             runtime_added.append("print_float(impl)")
 
-        # intern: nc_math_* — bit-georiënteerde double-wiskunde; niet in
+        # internal-ref: nc_math_* — bit-georiënteerde double-wiskunde; niet in
         # de .ll/strings.c runtimes (wel nc_runtime_min.c). Definieer pow
         # inline zodat de LLVM-backend geen nc_runtime_min.c hoeft te linken
         # (die print_str e.a. dupliceert). Semantiek identiek aan
@@ -852,7 +989,7 @@ class LLVMIRGenerator:
                 }[_libm]
                 _call = _call.replace("{LIB}", _llintrinsic)
                 impl = (
-                    f"; intern: {_mf} implementatie (libm via LLVM intrinsic, zoals _nc_math_pow_impl)\n"
+                    f"; internal-ref: {_mf} implementatie (libm via LLVM intrinsic, zoals _nc_math_pow_impl)\n"
                     f"define i64 @{_mf}({_args}) {{\n"
                     + _conv
                     + _call
@@ -863,14 +1000,14 @@ class LLVMIRGenerator:
                 output_parts.append(impl)
                 runtime_added.append(f"{_mf}(impl)")
 
-        # intern: __nc_format_f64 — nc_str(float) redirect. Niet in de
+        # internal-ref: __nc_format_f64 — nc_str(float) redirect. Niet in de
         # .ll/strings.c runtimes; definieer inline (zelfde semantiek als
         # nc_runtime_min.c: %g via leeg fmt, leading-zero-strip zoals
         # __nc_print_float_impl). i64-bits in → i64 char*-ptr uit.
         if "__nc_format_f64" in called_funcs and "__nc_format_f64" not in defined_funcs:
             self.declared_functions.discard("declare i64 @__nc_format_f64(i64, i64)")
             impl = (
-                "; intern: __nc_format_f64 implementatie (printf %g, zoals nc_runtime_min.c)\n"
+                "; internal-ref: __nc_format_f64 implementatie (printf %g, zoals nc_runtime_min.c)\n"
                 "declare i32 @sprintf(i8*, i8*, ...)\n"
                 "declare i8* @malloc(i64)\n"
                 "@.nc_fmt_f64 = private constant [3 x i8] c\"%g\\00\"\n"
@@ -886,7 +1023,7 @@ class LLVMIRGenerator:
             output_parts.append(impl)
             runtime_added.append("__nc_format_f64(impl)")
 
-        # intern: float-conversie runtime ALIASES. NIR callt @int_to_float /
+        # internal-ref: float-conversie runtime ALIASES. NIR callt @int_to_float /
         # @float_to_int; nc_runtime_min.c definieert nc_int_to_float(i64) en
         # nc_float_to_int(i64 raw-bits). Definieer dunne wrappers onder de
         # NIR-naam (zelfde ABI: i64 in, i64 raw-bits uit) zodat linken lukt.
@@ -913,7 +1050,34 @@ class LLVMIRGenerator:
                 "declare i64 @float_to_int(double)")
             runtime_added.append("float_to_int(alias)")
 
-        # intern (P11/P17): runtime-functies die de C-backend als static
+        # internal-ref: to_float()/to_int() aliasen op dezelfde runtime. De
+        # C-backend intercepteert deze namen naar _nc_to_float/_nc_to_int
+        # (static inline), maar het LLVM-backend liet 'declare @to_float'
+        # unresolved → 'Undefined symbols _to_float' bij de LLVM-fallback
+        # van native-build. Zelfvoorzienende IR (sitofp/bitcast/fptosi),
+        # want de LLVM-fallback linkt nc_runtime_inline.ll waar
+        # nc_int_to_float/nc_float_to_int NIET in bestaan (internal-ref-aliases
+        # hadden datzelfde gat voor int_to_float).
+        if "to_float" in called_funcs and "to_float" not in defined_funcs:
+            self.declared_functions.discard("declare i64 @to_float(i64)")
+            output_parts.append(
+                "define i64 @to_float(i64 %v) {\n"
+                "  %d = sitofp i64 %v to double\n"
+                "  %r = bitcast double %d to i64\n"
+                "  ret i64 %r\n"
+                "}")
+            runtime_added.append("to_float(inline-ir)")
+        if "to_int" in called_funcs and "to_int" not in defined_funcs:
+            self.declared_functions.discard("declare i64 @to_int(i64)")
+            output_parts.append(
+                "define i64 @to_int(i64 %v) {\n"
+                "  %d = bitcast i64 %v to double\n"
+                "  %r = fptosi double %d to i64\n"
+                "  ret i64 %r\n"
+                "}")
+            runtime_added.append("to_int(inline-ir)")
+
+        # internal-ref (P11/P17): runtime-functies die de C-backend als static
         # inline in de gegenereerde header vouwt (nc_runtime_builtins.h /
         # nc_to_c len()-inline), bestaan NIET in de .ll+.strings runtime.
         # Definieer ze hier in-module met internal linkage (geen link-
@@ -922,7 +1086,7 @@ class LLVMIRGenerator:
         #   len(addr)      — NC-array hdr[0] bij heap-ptr, anders strlen
         #   nc_strlen(s)   — s ? strlen(s) : 0
         #   __builtin_array_create_str(n, fill) — [len,cap,data+2]-layout
-        #     (intern canoniek, identiek aan nc_runtime_builtins.h)
+        #     (internal-ref canoniek, identiek aan nc_runtime_builtins.h)
         _noo132_shims = []
         _shim_ok = lambda f: (f in called_funcs and f not in defined_funcs
                               and f not in self._module_extern_names)
@@ -1022,7 +1186,7 @@ class LLVMIRGenerator:
             self.declared_functions = {
                 d for d in self.declared_functions
                 if d.split('@')[1].split('(')[0] not in _shim_names}
-            output_parts.append("; intern P11/P17 runtime shims\n" +
+            output_parts.append("; internal-ref P11/P17 runtime shims\n" +
                                 "\n".join(_noo132_shims))
 
         # Add external declarations
@@ -1032,7 +1196,7 @@ class LLVMIRGenerator:
                 output_parts.append(decl)
             output_parts.append("")
 
-        # intern r4: late globals — boxed string-constanten voor onbekende
+        # internal-ref r4: late globals — boxed string-constanten voor onbekende
         # namespace/type-namen (Array, os, native) die tijdens functie-
         # generatie zijn verzameld. .ll vereist globals vóór gebruik, maar
         # onze collectie is pas na de functies compleet: splice ze vlak na
@@ -1051,6 +1215,23 @@ class LLVMIRGenerator:
             for j, g in enumerate(late):
                 output_parts.insert(insert_at + j, g)
 
+        # internal-ref: finale libc-collisie-pass. De in-loop rename hierboven
+        # verwerkt de define; call-sites in LATER ge-emitte functies (na de
+        # collidende define in output_parts) ontsnapten daaraan (bewezen:
+        # 'use of undefined value @free' op .ll:4479, calls op 4441+ vs
+        # define op 2409). Hernoem hier ALLE overgebleven refs in de
+        # definitieve tekst — call-sites én eventuele declares die naar de
+        # NC-fn wezen (geen libc-declares: die komen uit C-helpers onder
+        # andere namen binnen).
+        _ncmem = getattr(self, '_ncmem_collisions', None)
+        if _ncmem:
+            import re as _re1410f
+            _final = "\n".join(output_parts)
+            for _cn in sorted(_ncmem):
+                _final = _re1410f.sub(
+                    r'@' + _re1410f.escape(_cn) + r'(?![\w.])',
+                    f'@{_cn}.ncmem', _final)
+            return _final
         return "\n".join(output_parts)
     
     def _map_extern_type(self, type_str: str) -> str:
@@ -1073,7 +1254,7 @@ class LLVMIRGenerator:
         return 'i64'
 
     def _flatten_struct_field_types(self, struct: StructType) -> list[str]:
-        """intern: flatten veld-types exact zoals flattened_field_index telt.
+        """internal-ref: flatten veld-types exact zoals flattened_field_index telt.
 
         By-value geneste StructType-velden nemen N i64-slots in (N =
         flattened_field_count), pointer-velden 1 slot. De .ll struct-def
@@ -1089,7 +1270,7 @@ class LLVMIRGenerator:
         return out
 
     def _max_gep_field_index(self, struct_name: str):
-        """intern r17: maximale flattened field-index uit alle GEPInsts
+        """internal-ref r17: maximale flattened field-index uit alle GEPInsts
         die deze struct-naam als source_type hebben. None = geen GEPs."""
         if not hasattr(self, '_gep_max_cache'):
             self._gep_max_cache = {}
@@ -1113,10 +1294,10 @@ class LLVMIRGenerator:
     def generate_struct_definition(self, struct: StructType) -> str:
         """Generate LLVM struct type definition"""
         # Collect field types (no comments in LLVM struct syntax)
-        # intern: flatten by-value geneste velden (consistent met
+        # internal-ref: flatten by-value geneste velden (consistent met
         # flattened_field_index) — zie _flatten_struct_field_types.
         field_types = self._flatten_struct_field_types(struct)
-        # intern r17 (bug 3, nc_to_nir.ll): bij een struct-naam-conflict
+        # internal-ref r17 (bug 3, nc_to_nir.ll): bij een struct-naam-conflict
         # (StructRegistry.conflicts: NIRInstruction 23-vs-9 defs) komen
         # GEP-veldindices uit de ANDERE def (flatten 30) dan de emitted
         # def (registry-first-wins 23). LLVM faalt dan 'invalid
@@ -1135,7 +1316,7 @@ class LLVMIRGenerator:
         return f"%{struct.name} = type {{\n{fields_str}\n}}"
 
     def _float_abi_wrapper(self, func_ir: str, func) -> Optional[str]:
-        """intern fase 2: i64-entry-wrapper voor float-ABI in mixed builds.
+        """internal-ref fase 2: i64-entry-wrapper voor float-ABI in mixed builds.
 
         Retourneert de wrapper-IR (of None als geen wrapper nodig is:
         int64-signatuur past al bij de C-declare int64_t f(int64_t,...)).
@@ -1197,7 +1378,7 @@ class LLVMIRGenerator:
                 call_args.append(f"{ty} {pname}")
         sig = ", ".join(abi_params)
         inner = f"{name}.ncf"
-        if need_ret:
+        if ret_ty in float_types:
             body.append(f"  %nc_r = call {ret_ty} @{inner}({', '.join(call_args)})")
             if ret_ty == "double":
                 body.append("  %nc_rb = bitcast double %nc_r to i64")
@@ -1211,10 +1392,20 @@ class LLVMIRGenerator:
                 body.append("  %nc_rb = bitcast double %nc_ext to i64")
             body.append("  ret i64 %nc_rb")
             w.append(f"define i64 @{name}({sig}) {{")
-        else:
+        elif ret_ty == 'void':
             body.append(f"  call void @{inner}({', '.join(call_args)})")
             body.append("  ret i64 0")
             w.append(f"define i64 @{name}({sig}) {{")
+        else:
+            # internal-ref: i64-return met float-params (bv. search_asymmetric:
+            # best_idx als int, min_val/max_val als double). De oude code
+            # behandelde ALLE niet-float returns als void: `call void
+            # @inner(...)` + `ret i64 0` — de echte returnwaarde werd
+            # STIL weggegooid (turboquant mixed: asym1/asym2 gaven altijd 0,
+            # exit 212). Spreek de return gewoon door.
+            body.append(f"  %nc_r = call {ret_ty} @{inner}({', '.join(call_args)})")
+            body.append(f"  ret {ret_ty} %nc_r")
+            w.append(f"define {ret_ty} @{name}({sig}) {{")
         w.extend(body)
         w.append("}")
         return "\n".join(w)
@@ -1222,19 +1413,22 @@ class LLVMIRGenerator:
     def generate_function(self, func) -> str:
         """Generate LLVM IR for a single function"""
         # Reset type tracking for this function
-        # intern r10: allocated_vars is per-fn — een ghost-reg of alloca
+        # internal-ref r10: allocated_vars is per-fn — een ghost-reg of alloca
         # uit een eerdere functie (bijv. %Array ghost in full_repr) mag in
         # een latere functie (abbrev_repr) niet als gedefinieerd tellen,
         # anders load't hij %Array i.p.v. de nc_box string-constante
         # (zelfde semantiek als C-backend SELFHOST-048). Fixt de
         # 'use of undefined value %Array'-klasse (reprlib, pprint, operator).
         self.allocated_vars = set()
+        # internal-ref: per-fn reset — gespilde params van een eerdere functie
+        # mogen de ghost-scan van deze functie niet beïnvloeden.
+        self._spilled_param_slots = set()
         self.var_types = {}
         self.mangled_names = {}  # Reset mangled name tracking
-        # intern: reset GEP-tracking (per-function scoping)
+        # internal-ref: reset GEP-tracking (per-function scoping)
         self.gep_result_regs = set()
         self.gep_loaded_value_regs = set()
-        # intern r15: array_buffer_vars/ptr_slot_vars waren MODULE-breed.
+        # internal-ref r15: array_buffer_vars/ptr_slot_vars waren MODULE-breed.
         # Naam-collisie over functies: een param `v` (i64) in vec8f_get
         # werd als GEP-base-pointer gebruikt omdat een ANDERE functie een
         # lokale `v` als array-buffer alloc'te (getelementptr i64, i64* %v
@@ -1242,11 +1436,11 @@ class LLVMIRGenerator:
         # als allocated_vars r10.
         self.array_buffer_vars = set()
         self.ptr_slot_vars = set()
-        # intern r4: alle namen die in deze functie als dest gedefinieerd
+        # internal-ref r4: alle namen die in deze functie als dest gedefinieerd
         # worden — gebruikt door _is_defined_register om echte locals te
         # onderscheiden van namespace/type-namen (Array, os, native).
         self._current_fn_defined_regs = set()
-        self._boxed_names = {}  # intern r4: box-temps zijn fn-scoped
+        self._boxed_names = {}  # internal-ref r4: box-temps zijn fn-scoped
         for _blk in func.blocks:
             for _inst in _blk.instructions:
                 _d = getattr(_inst, 'dest', None)
@@ -1258,7 +1452,7 @@ class LLVMIRGenerator:
         # 2. float_vars: which local variables receive float values (for alloca double)
         self.float_arrays = set()
         self.float_vars = set()
-        # intern (P15): lightweight type-propagatie over SSA-regs. Weet wat
+        # internal-ref (P15): lightweight type-propagatie over SSA-regs. Weet wat
         # elk value-register is (double of i64) zodat `let z = x + y` (store
         # naar z met Register-value t_3) als double herkend wordt zodra t_3
         # uit float-arith komt. get_operand_type dekt alleen literals/meee; regs
@@ -1276,7 +1470,7 @@ class LLVMIRGenerator:
                 return None
         for block in func.blocks:
             for inst in block.instructions:
-                # intern (P15): alloc-type seeding (f64/f32-slots) + load
+                # internal-ref (P15): alloc-type seeding (f64/f32-slots) + load
                 # dest erft slot-type + arith float-wins propagatie.
                 _cls = type(inst).__name__
                 if _cls == 'AllocInst' and getattr(inst, 'dest', None) is not None:
@@ -1305,7 +1499,7 @@ class LLVMIRGenerator:
                                 self.float_arrays.add(ptr_arg.name)
                 # Detect float stores: store [%var], float_value
                 if hasattr(inst, 'value') and inst.value is not None:
-                    # intern (P15): waarde-register via _tmap (float-arith
+                    # internal-ref (P15): waarde-register via _tmap (float-arith
                     # propagatie) i.p.v. alléén literal-types.
                     _vn = getattr(inst.value, 'name', None)
                     val_type = _tmap.get(_vn) if _vn is not None else None
@@ -1326,7 +1520,7 @@ class LLVMIRGenerator:
         if func.return_type:
             mapped = self.type_mapper.map_type(func.return_type)
             # Struct returns: use value type, not pointer (avoid dangling pointer to stack)
-            # intern r8: ALLEEN bij echte by-value StructType-returns strippen.
+            # internal-ref r8: ALLEEN bij echte by-value StructType-returns strippen.
             # PointerType-returns (-> *T, bijv. *FFILibrary) zijn handles die
             # als %T* terugkeren; strippen geeft by-value %T en dan faalt
             # `icmp %T %x, 0` (integer constant must have integer type) op
@@ -1360,7 +1554,7 @@ class LLVMIRGenerator:
         if not hasattr(self, 'parameter_names'):
             self.parameter_names = set()
         self.parameter_names.clear()
-        # intern r8: per-functie state resetten. _slot_content_types en
+        # internal-ref r8: per-functie state resetten. _slot_content_types en
         # var_types lekten tussen functies door (module-emissie loopt in
         # één generator-instantie): een `store i8 ... i8* %v` in functie A
         # vergiftigde de load-typing van de %FFIValue-alloca `v` in
@@ -1370,7 +1564,7 @@ class LLVMIRGenerator:
         self._slot_content_types.clear()
         self.var_types.clear()
 
-        # intern: (raw_name, llvm_type, hdr_name) per parameter — voor shadow-allocas
+        # internal-ref: (raw_name, llvm_type, hdr_name) per parameter — voor shadow-allocas
         param_info: list[tuple[str, str, str]] = []
 
         # Process parameters - handle both ast.Function (parameters) and parser.Function (params)
@@ -1414,7 +1608,7 @@ class LLVMIRGenerator:
             param_names.append(param_name)
             param_types_list.append(llvm_type)
 
-        # intern: parameters die in de body opnieuw worden toegewezen
+        # internal-ref: parameters die in de body opnieuw worden toegewezen
         # (StoreInst met address = param) zijn geen SSA-waarden maar
         # geheugen-slots. LLVM: header-param houdt zijn naam (SSA incoming);
         # body-referenties resolv'en naar een shadow-alloca. De prologue
@@ -1442,14 +1636,42 @@ class LLVMIRGenerator:
                     f"  store {llvm_type} {hdr_name}, {llvm_type}* {orig}")
                 # param is nu een geheugen-slot: verwijder uit direct-value set
                 self.parameter_names.discard(raw_name)
+                # internal-ref: registreer als slot in allocated_vars — anders
+                # behandelt de LoadInst P13 copy-through het als waarde-reg
+                # en telt hij het ALLOCA-ADRES op (add i64 %ptr.2, 0) i.p.v.
+                # de geslotede inhoud te laden. Spiegel van ghost-reg
+                # registratie hieronder.
+                if not hasattr(self, 'allocated_vars'):
+                    self.allocated_vars = set()
+                self.allocated_vars.add(raw_name)
+                # internal-ref fix2a (self_compile_test): een POINTER-param
+                # (head: *Node) krijgt een shadow-alloca %head.2 = alloca
+                # %Node* — het slot BEVAT een pointer. Zonder registratie
+                # in ptr_slot_vars deed gen_load _value_type('%Node*')
+                # -> 'load %Node, %Node* %head.2' en daarna
+                # 'icmp ne %Node %load, 0' ("integer constant must have
+                # integer type"). r11 ptr-slot-load pad laadt nu de POINTER.
+                if llvm_type.endswith('*'):
+                    if not hasattr(self, 'ptr_slot_vars'):
+                        self.ptr_slot_vars = set()
+                    self.ptr_slot_vars.add(raw_name)
                 # type-tracking zoals een gewone alloca'de local (value-type)
                 self.var_types[raw_name] = llvm_type
                 self.var_types[orig.lstrip('%')] = llvm_type
+                # internal-ref: registreer als afgehandeld slot — de internal-ref
+                # ghost-scan die hieronder draait mag deze naam NIET nogmaals
+                # een alloca+store 0 geven: de ghost-pop maakt een tweede
+                # vers (nul)-slot de actieve mangle-mapping, waardoor elke
+                # load na de spill de inkomende param-waarde leest als 0
+                # (memory_test(ptr): load v; store 42 -> ret 0 i.p.v. ptr).
+                if not hasattr(self, '_spilled_param_slots'):
+                    self._spilled_param_slots = set()
+                self._spilled_param_slots.add(raw_name)
             self._param_prologue = "\n".join(prologue_lines)
         else:
             self._param_prologue = None
 
-        # intern: ghost-register fallback (spiegel van C-backend
+        # internal-ref: ghost-register fallback (spiegel van C-backend
         # "undeclared reg" => int64_t x = 0;). NIR dropt `let i = from`
         # (param-alias) en cross-fn let-bindingen; het register blijft dan
         # over als bare naam in ICmp/Arith (waarde) én StoreInst-address
@@ -1457,6 +1679,11 @@ class LLVMIRGenerator:
         # value %i". Geef elk ghost-reg een entry-alloca met init 0,
         # registreer in allocated_vars zodat waarde-gebruik load't.
         defined_regs = set(self.parameter_names)
+        # internal-ref: reeds gespilde mutable params zijn GEEN ghost-regs — ze
+        # hebben al een shadow-alloca met de inkomende waarde uit de
+        # mutable-param-pass hierboven. Zonder deze skip krijgt zo'n param
+        # een tweede alloca+store 0 die de actieve mangle-mapping wordt.
+        _spilled = getattr(self, '_spilled_param_slots', set())
         for block in func.blocks:
             for inst in block.instructions:
                 for attr in ("dest",):
@@ -1466,7 +1693,7 @@ class LLVMIRGenerator:
         ghost_regs: list[str] = []
         for block in func.blocks:
             for inst in block.instructions:
-                # intern r9: scan ALLE dataclass-velden (spiegel van C-backend
+                # internal-ref r9: scan ALLE dataclass-velden (spiegel van C-backend
                 # 'undeclared reg'-scan) — de oude hardcoded lijst
                 # (operand1/operand2/value/address) miste CallInst.arguments
                 # (lijst), waardoor curry.nc `create(func, arity)` met func
@@ -1482,22 +1709,24 @@ class LLVMIRGenerator:
                         # waarde-gebruiken
                         if isinstance(item, Register) \
                                 and item.name not in defined_regs \
+                                and item.name not in _spilled \
                                 and item.name not in self._module_global_names:
                             ghost_regs.append(item.name)
                         # slot-gebruiken (store/load-targets)
                         if isinstance(item, MemoryRef) \
                                 and isinstance(item.address, Register) \
                                 and item.address.name not in defined_regs \
+                                and item.address.name not in _spilled \
                                 and item.address.name not in self._module_global_names:
                             ghost_regs.append(item.address.name)
         if ghost_regs:
             ghost_unique = sorted(set(ghost_regs))
             if not hasattr(self, 'allocated_vars'):
                 self.allocated_vars = set()
-            ghost_lines = [f"; intern ghost-reg fallback (undefined reg): "
+            ghost_lines = [f"; internal-ref ghost-reg fallback (undefined reg): "
                            f"{', '.join(ghost_unique)}"]
             for gname in ghost_unique:
-                # intern r4: mangler-cache pop zoals in gen_alloc — tweede
+                # internal-ref r4: mangler-cache pop zoals in gen_alloc — tweede
                 # ghost met dezelfde naam (for-loop var in 2e loop) moet een
                 # verse %naam krijgen i.p.v. hergebruik (multiple definition).
                 self.name_mangler.name_mapping.pop(gname, None)
@@ -1562,7 +1791,7 @@ class LLVMIRGenerator:
         """Generate LLVM IR for a basic block"""
         lines = [f"{block.label}:"]
 
-        # intern: shadow-alloca prologue voor mutable parameters — alleen
+        # internal-ref: shadow-alloca prologue voor mutable parameters — alleen
         # in het entry-block, vóór alle andere instructies.
         _prologue = getattr(self, '_param_prologue', None)
         if is_entry and _prologue:
@@ -1587,7 +1816,7 @@ class LLVMIRGenerator:
         # LLVM requires every block to have a terminator.
         # If block is empty, NIR fall-through semantics mean: jump to the next
         # block in the function's block list.
-        # intern r4: ook non-empty blocks kunnen zonder terminator achter-
+        # internal-ref r4: ook non-empty blocks kunnen zonder terminator achter-
         # blijven (NIR-converter laat trailing statements in for_in_exit
         # landen zonder branch — zip.ll for_in_exit525). Fall-through naar
         # het volgende block in functie-volgorde, zelfde NIR-semantiek.
@@ -1733,7 +1962,7 @@ class LLVMIRGenerator:
         elif isinstance(inst, SIMDScatterInst):
             return self.gen_simd_scatter(inst, llvm_func)
 
-        # intern r4: ?? operator (NullCoalescingInst) — spiegel van C-backend
+        # internal-ref r4: ?? operator (NullCoalescingInst) — spiegel van C-backend
         # ternary: (nullable != 0) ? nullable : default. Eerste poging: beide
         # operanden als value; select op i1 cond.
         if inst_type == 'NullCoalescingInst':
@@ -1778,7 +2007,7 @@ class LLVMIRGenerator:
         op1_type = self.get_operand_type(inst.operand1)
         op2_type = self.get_operand_type(inst.operand2)
         is_float = op1_type in ("half", "float", "double") or op2_type in ("half", "float", "double")
-        # intern: f-opcodes (fadd/fsub/fmul/fdiv) zijn PER DEFINITIE float,
+        # internal-ref: f-opcodes (fadd/fsub/fmul/fdiv) zijn PER DEFINITIE float,
         # ook als beide operands als i64 getypeerd zijn. Float-arrays slaan
         # raw double bits op in i64 slots; get_operand_type ziet dan i64 voor
         # beide GEP-loads -> zonder deze regel wordt 'fmul i64' geemit dat
@@ -1788,7 +2017,7 @@ class LLVMIRGenerator:
             is_float = True
         # Respect original float type: F32=float, F64=double
         if is_float:
-            # intern fase 2 (17 aug): WIDEST-WINS i.p.v. narrowest-wins.
+            # internal-ref fase 2 (17 aug): WIDEST-WINS i.p.v. narrowest-wins.
             # C 'usual arithmetic conversions' promoveren naar het BREEDSTE
             # type; de C-backend (referentie-output) doet dit impliciet en
             # geeft daarom correcte antwoorden op f32-array + f64-scalar
@@ -1803,7 +2032,7 @@ class LLVMIRGenerator:
                 op_type = "double"
         else:
             op_type = op1_type
-            # intern r14: INTEGER WIDEST-WINS (C usual arithmetic
+            # internal-ref r14: INTEGER WIDEST-WINS (C usual arithmetic
             # conversions). NC semantiek (C-backend referentie) rekent alle
             # integer-mix in int64: `buf + i` met buf:i8-array-load en
             # i:i64 werd als `add i8 %load(i8), %load(i64)` geemit =
@@ -1826,7 +2055,7 @@ class LLVMIRGenerator:
         op1 = self.operand_to_string(inst.operand1)
         op2 = self.operand_to_string(inst.operand2)
 
-        # intern r17: struct-operand coercie moet OOK vuren als op_type
+        # internal-ref r17: struct-operand coercie moet OOK vuren als op_type
         # al 'i64' is — een struct-VALUE operand (call-result
         # `call %BigInt @gcd`) in integer-arith blijft anders als ruwe
         # %BigInt in de sdiv staan (bigint.ll: sdiv i64 %load, %t_struct).
@@ -1837,10 +2066,10 @@ class LLVMIRGenerator:
                 and not _vt.startswith('%.')
 
         _need_s = False
-        # intern r17b: hergebruik op1/op2 — operand_to_string() heeft
+        # internal-ref r17b: hergebruik op1/op2 — operand_to_string() heeft
         # side-effects (pending t_NNN loads); een tweede call emit die
         # dubbel -> 'multiple definition of local value named t_NNN'
-        # (gui/app_gui/description/sw_support).
+        # (geneste include-gui-set).
         _op1s, _op2s = op1, op2
         for _ov in (_op1s, _op2s):
             _m = re.fullmatch(r'%([\w.$-]+)', (_ov or '').strip())
@@ -1859,7 +2088,7 @@ class LLVMIRGenerator:
                 h = f"%nc_sv{self.temp_counter}"
                 self.temp_counter += 1
                 _pre_s.append(f"{h} = extractvalue {t} {val}, 0")
-                # intern r10: field-0 kan i1/double/ptr zijn — coerce naar i64
+                # internal-ref r10: field-0 kan i1/double/ptr zijn — coerce naar i64
                 _v2, _extra = self._field0_to_i64(h, vtyp)
                 if _extra:
                     _pre_s.extend(_extra)
@@ -1884,13 +2113,13 @@ class LLVMIRGenerator:
                     self.pending_instructions = []
                 self.pending_instructions = ["  " + ln for ln in _pre_s]
 
-        # intern: CSE/constant-folding producereren opcode="mov" (copy).
+        # internal-ref: CSE/constant-folding producereren opcode="mov" (copy).
         # LLVM heeft geen mov — rendert als value-copy (add 0 / fadd 0.0).
         if inst.opcode == "mov":
             vtype = self.var_types.get(inst.dest.name, "i64")
             if vtype in ("half", "float", "double"):
                 return f"{dest} = fadd {vtype} {op1}, 0.0"
-            # intern: pointer-operand (ptr-slot load die vóór de DCE-fix
+            # internal-ref: pointer-operand (ptr-slot load die vóór de DCE-fix
             # weg-geoptimaliseerd werd en als spook-nul materialiseerde)
             # moet eerst ptrtoint — anders 'add i64 %load(i8*)' type-error
             # (alloc_bench: %load_334 = add i64 %load_331).
@@ -1901,7 +2130,7 @@ class LLVMIRGenerator:
                 self.var_types[inst.dest.name] = "i64"
                 return (f"{_pi} = ptrtoint {_op1t} {op1} to i64\n  "
                         f"{dest} = add i64 {_pi}, 0")
-            # intern: smalle integer-operanden (i1/i8/i16/i32) verdienen
+            # internal-ref: smalle integer-operanden (i1/i8/i16/i32) verdienen
             # zext/sext vóór de add-0-copy — anders 'defined with type i1
             # but expected i64' (interpreter i1, unicodedata i8). Breedte-
             # conversie is waardegelijk: add 0 verandert niets.
@@ -1917,7 +2146,7 @@ class LLVMIRGenerator:
         # Type coercion: if operation is float but an operand is integer,
         # insert sitofp (int→float) cast to avoid LLVM type mismatch.
         if is_float and inst.opcode in ('add', 'sub', 'mul', 'div', 'fadd', 'fsub', 'fmul', 'fdiv'):
-            # intern: f-opcodes (fmul/fadd uit NIR float semantiek) zijn ALTIJD
+            # internal-ref: f-opcodes (fmul/fadd uit NIR float semantiek) zijn ALTIJD
             # float. Als een operand i64 is:
             # - GEP-geladen array-waarde (gep_loaded_value_regs): de i64 bevat
             #   RAW DOUBLE BITS (double in 8-byte slot) -> bitcast i64->double.
@@ -1931,7 +2160,7 @@ class LLVMIRGenerator:
                 if op_t in ("double", "float", "half"):
                     return op_str
                 _bare = op_str.lstrip('%')
-                # intern (P15): i64-slot met RAW DOUBLE BITS (store deed
+                # internal-ref (P15): i64-slot met RAW DOUBLE BITS (store deed
                 # bitcast double->i64) -> bitcast terug, NIET sitofp
                 # (sitofp leest de integer waarde van de bits = -9.2e18).
                 if f_opcode and (_bare in gep_loaded or _bare in raw_dbl):
@@ -1946,7 +2175,7 @@ class LLVMIRGenerator:
                     f"{cast} = sitofp {op_t} {op_str} to {op_type}")
                 return cast
 
-            # intern fase 2 (17 aug): float->float breedte-aanpassing.
+            # internal-ref fase 2 (17 aug): float->float breedte-aanpassing.
             # WIDEST-WINS op_type kan breder (of smaller) zijn dan een
             # operand: fpext float->double, fptrunc double->float.
             # Voorbeeld sumf32: op_type=double, GEP-load=float ->
@@ -1991,7 +2220,7 @@ class LLVMIRGenerator:
             "div": "fdiv" if is_float else "sdiv",
             "and": "and",  # Boolean AND (works on i1)
             "or": "or",    # Boolean OR (works on i1)
-            # intern: NIR bitwise opcodes — LLVM gebruikt and/or/xor.
+            # internal-ref: NIR bitwise opcodes — LLVM gebruikt and/or/xor.
             # (nc_to_nir zegt: band/bor/bxor om ze van logisch && || te
             # onderscheiden; de generator moet ze hier terugvertalen.)
             "band": "and",
@@ -2031,10 +2260,10 @@ class LLVMIRGenerator:
         # Build result: first emit ALL pending instructions, then type coercion prelude, then main instruction
         all_pending = pending + new_pending + getattr(self, 'pending_instructions', [])
         result = '\n'.join(all_pending) + '\n' if all_pending else ''
-        # intern r5: integer breedte-menging (C integer promotions). NC
+        # internal-ref r5: integer breedte-menging (C integer promotions). NC
         # char-arrays laden als i8; arith met i64 moet de smalle operand
         # sext-en naar de op_type (backup_db_utils: sub i8 c,48 -> add i64).
-        # intern r15: band/bor/bxor UIT de exclusie — bitwise ops volgen
+        # internal-ref r15: band/bor/bxor UIT de exclusie — bitwise ops volgen
         # dezelfde C-promotie (escape_llvm_string: and i64 %load_i8, 15
         # — 'defined with type i8 but expected i64'). and/or (logisch)
         # en mov blijven buiten de gewone weg.
@@ -2050,7 +2279,7 @@ class LLVMIRGenerator:
                 self.temp_counter += 1
                 result += f"{c2} = sext {op2_type} {op2} to {op_type}\n  "
                 op2 = c2
-        # intern r7: pointer + integer arith. NC string-ptrs (@.str) komen
+        # internal-ref r7: pointer + integer arith. NC string-ptrs (@.str) komen
         # als i8* door NIR; `add i8* @.str.1, 2` is illegaal. C-backend
         # semantiek: int64_t rekenkunde — ptrtoint eerst, dan integer-add.
         # (Niet GEP: het resultaat wordt downstream als I64-index gebruikt,
@@ -2059,7 +2288,7 @@ class LLVMIRGenerator:
                 and isinstance(op_type, str) and op_type.endswith('*')):
             p2i = f"%nc_pa{self.temp_counter}"
             self.temp_counter += 1
-            # intern r11: var_types-update (r8-mul deed dit al): het resultaat
+            # internal-ref r11: var_types-update (r8-mul deed dit al): het resultaat
             # is een I64-handle; zonder deze regel bleef 'i8*' staan en deed
             # de consumer-store `ptrtoint i8* %t(add-result)` op een i64.
             self.var_types[inst.dest.name] = "i64"
@@ -2074,7 +2303,7 @@ class LLVMIRGenerator:
             return (f"{result}"
                     f"{p2i} = ptrtoint {op_type} {op1} to i64\n  "
                     f"{dest} = sub i64 {p2i}, {op2}")
-        # intern r8: pointer * integer (string-repeat: "ab" * n, pprint.ll)
+        # internal-ref r8: pointer * integer (string-repeat: "ab" * n, pprint.ll)
         # — mul op een pointer is illegaal; C-semantiek: int64 product.
         if (not is_float and inst.opcode == "mul"
                 and isinstance(op_type, str) and op_type.endswith('*')):
@@ -2084,7 +2313,7 @@ class LLVMIRGenerator:
             return (f"{result}"
                     f"{p2i} = ptrtoint {op_type} {op1} to i64\n  "
                     f"{dest} = mul i64 {p2i}, {op2}")
-        # intern r10: string-global (@.str.N, i8*) als operand van I64-arith —
+        # internal-ref r10: string-global (@.str.N, i8*) als operand van I64-arith —
         # `add i64 @.str.4, 2` is illegaal ("global variable reference must
         # have pointer type"). C-backend semantiek: (int64_t)@str + 2.
         if not is_float and not (isinstance(op_type, str) and op_type.endswith('*')):
@@ -2116,7 +2345,7 @@ class LLVMIRGenerator:
         if isinstance(inst.address, MemoryRef) and isinstance(inst.address.address, Register):
             # Direct register reference - mangle it
             addr_reg = inst.address.address.name
-            # intern: module-globals heten @name in LLVM, niet %name
+            # internal-ref: module-globals heten @name in LLVM, niet %name
             if addr_reg in self._module_global_names:
                 addr = f"@{self._mglobal(addr_reg)}"
                 load_type = "i64"
@@ -2129,10 +2358,10 @@ class LLVMIRGenerator:
                 # Parameters are values, not pointers - just copy the value
                 # REGEL-072: Use parameter's actual type, not dest type
                 load_type = self.var_types.get(addr_reg, self.get_operand_type(inst.dest))
-                # intern fix: registreer het copy-type zodat downstream stores
+                # internal-ref fix: registreer het copy-type zodat downstream stores
                 # (bijv. a[i] = v met v: f64 param) weten dat dit double is.
                 self.var_types[inst.dest.name] = load_type
-                # intern: pointer-parameters kunnen niet met integer `add`
+                # internal-ref: pointer-parameters kunnen niet met integer `add`
                 # gekopieerd worden (LLVM: "integer constant must have
                 # integer type"). Legal: getelementptr met index 0.
                 if load_type.endswith('*') and not load_type.startswith('%'):
@@ -2150,7 +2379,7 @@ class LLVMIRGenerator:
             # Fallback to normal operand conversion
             addr = self.operand_to_string(inst.address.address)
 
-        # intern (P13-klasse, Bug #48-spiegel): LoadInst met address =
+        # internal-ref (P13-klasse, Bug #48-spiegel): LoadInst met address =
         # waarde-register (NIET alloca'd, NIET param, geen global): de
         # C-backend behandelt dit als copy-through (`int64_t d = ptr_1;`).
         # Semantiek: NIR's `*p` op een i64-reg is een plain copy — LLVM
@@ -2181,9 +2410,9 @@ class LLVMIRGenerator:
         # REGEL-070: Use var_types from alloca to determine load type
         if isinstance(inst.address, MemoryRef) and isinstance(inst.address.address, Register):
             addr_reg = inst.address.address.name
-            # intern r11: pointer-SLOT load (alloca i8*): het slot BEVAT
+            # internal-ref r11: pointer-SLOT load (alloca i8*): het slot BEVAT
             # een pointer — laad de pointer zelf (load i8*, i8**) i.p.v.
-            # een scalar. (description-scan: after_l = strstr-hit + off;
+            # een scalar. (set_description: after_l = strstr-hit + off;
             # latere GEP-bases en strlen-calls verwachten i8*.)
             if addr_reg in getattr(self, 'ptr_slot_vars', set()):
                 _pt = self.var_types.get(addr_reg, 'i8*')
@@ -2191,7 +2420,7 @@ class LLVMIRGenerator:
                 _a = self.name_mangler.mangle(addr_reg)
                 return (f"{dest} = load {_pt}, {_pt}* {_a}"
                         f"  ; ptr-slot load (r11)")
-            # intern r7d: als er een store met gecoerceerd slot-content-
+            # internal-ref r7d: als er een store met gecoerceerd slot-content-
             # type is geweest, is DAT het echte load-type (i64 handle in
             # een %S-alloca). Voorkomt "load %ASTNode" op een slot waar
             # "store i64 %t" is gedaan (parser.ll/nc_to_nir.ll klasse).
@@ -2210,10 +2439,10 @@ class LLVMIRGenerator:
                 # e.g. var_types['p'] = '%Point*' means p is an alloca of %Point
                 # load should be: load %Point, %Point* %p (not load %Point*, %Point** %p)
                 load_type = self._value_type(raw_type)
-                # intern: GEP-resultaat op non-struct array (i8*/i64*/f64*):
+                # internal-ref: GEP-resultaat op non-struct array (i8*/i64*/f64*):
                 # het GEP-adres WIJST naar elementen, dus de load haalt het
                 # ELEMENT (i8/i64/f64), niet weer een pointer. _value_type
-                # stript bewust geen primitieve pointers (intern i8*-ret);
+                # stript bewust geen primitieve pointers (internal-ref i8*-ret);
                 # hier (load van GEP-element-adres) is één ster strippen wél
                 # correct: load i8, i8* %gep i.p.v. load i8*, i8** %gep.
                 if load_type.endswith('*') and not load_type.startswith('%') \
@@ -2236,7 +2465,7 @@ class LLVMIRGenerator:
         # so call sites can pass the pointer instead of the loaded value
         if isinstance(inst.address, MemoryRef) and isinstance(inst.address.address, Register):
             src_reg = inst.address.address.name
-            # intern (P15): slot bevat RAW DOUBLE BITS (store deed
+            # internal-ref (P15): slot bevat RAW DOUBLE BITS (store deed
             # bitcast double->i64 wegens i64-alloca). Load de i64 bits en
             # bitcast meteen naar double, en typeer dest als double —
             # downstream f*-opcodes/functie-calls zien dan een echte double
@@ -2257,7 +2486,7 @@ class LLVMIRGenerator:
                 if not hasattr(self, 'load_origin'):
                     self.load_origin = {}
                 self.load_origin[inst.dest.name] = src_reg
-            # intern: markeer loads uit GEP-resultaten (array-element loads).
+            # internal-ref: markeer loads uit GEP-resultaten (array-element loads).
             # Deze registers houden RAW BITS: bij f*-opcode gebruik zijn dit
             # double-bits in een i64 slot -> bitcast, niet sitofp.
             if src_reg in getattr(self, 'gep_result_regs', set()):
@@ -2268,11 +2497,11 @@ class LLVMIRGenerator:
         return f"{dest} = load {load_type}, {load_type}* {addr}"
 
     def _mglobal(self, name):
-        """intern r5: module-global naam -> geldig LLVM identifier
+        """internal-ref r5: module-global naam -> geldig LLVM identifier
         (enum-varianten als '(' mangled naar .gN)."""
         return getattr(self, '_module_global_mangle', {}).get(name, name)
 
-    # intern r7: generieke waarde-coercie. Cast een al-geëmitte operand-
+    # internal-ref r7: generieke waarde-coercie. Cast een al-geëmitte operand-
     # string `val` met bekend type `src` naar `dst` (LLVM type string).
     # Emit cast-instructies in `lines` (list) en return de (eventueel
     # nieuwe) operand-string. Semantiek volgt de C-backend: alle NC-
@@ -2309,7 +2538,7 @@ class LLVMIRGenerator:
         dst_ptr = d.endswith('*')
         # --- pointer <-> int (handle) ---
         if src_ptr and not dst_ptr:
-            # intern r8: %-T* -> %-T (by-value): dit is een element-copy,
+            # internal-ref r8: %-T* -> %-T (by-value): dit is een element-copy,
             # dus een load van de struct op die pointer (array-element naar
             # struct-slot in ffi.nc). ptrtoint naar struct-type is illegaal.
             if dst.startswith('%') and s == dst + '*':
@@ -2330,7 +2559,7 @@ class LLVMIRGenerator:
         if dst_ptr and not src_ptr:
             if val.strip() in ("0", "null"):
                 return "null"
-            # intern r8: by-value STRUCT -> pointer (bijv. %Box -> %Box*).
+            # internal-ref r8: by-value STRUCT -> pointer (bijv. %Box -> %Box*).
             # inttoptr werkt niet op struct-typen (alleen ints). De waarde
             # zit in een register (call-result of load) — spilling naar een
             # temp-stack-slot is de enige legale route; gebruik het adres.
@@ -2406,7 +2635,7 @@ class LLVMIRGenerator:
         if isinstance(inst.value, CallInst):
             # Generate the call first
             call_result = self.gen_call(inst.value, llvm_func)
-            # intern r15: VOID-call als store-value (concurrent.ll
+            # internal-ref r15: VOID-call als store-value (concurrent.ll
             # `self.queue.push(item)`): gen_call emit `call void @push`
             # zonder resultaat-reg (dest is gedropt, var_types=void); de
             # NIR StoreInst is het residu van de method-call lowering.
@@ -2436,7 +2665,7 @@ class LLVMIRGenerator:
                 addr = self.operand_to_string(inst.address)
             
             # Return call + store
-            # intern r12: ptr-SLOT target (alloca %S*/i8*): het call-result
+            # internal-ref r12: ptr-SLOT target (alloca %S*/i8*): het call-result
             # (i64-handle) moet naar pointer-type ge-coerce'd worden —
             # `let found: *SqlRow = null_ptr()` met r12-box. inttoptr naar
             # het slot-type, dan pas storen (spiegel van r11 ptr-slot store).
@@ -2461,7 +2690,7 @@ class LLVMIRGenerator:
         # For the address, use the original pointer (not loaded value)
         if isinstance(inst.address, MemoryRef) and isinstance(inst.address.address, Register):
             addr_name = inst.address.address.name
-            # intern: module-global target -> @name
+            # internal-ref: module-global target -> @name
             if addr_name in self._module_global_names:
                 addr = f"@{self._mglobal(addr_name)}"
             else:
@@ -2469,7 +2698,7 @@ class LLVMIRGenerator:
         else:
             addr = self.operand_to_string(inst.address)
 
-        # intern: array-buffer als waarde = pointer-as-handle opslaan
+        # internal-ref: array-buffer als waarde = pointer-as-handle opslaan
         # (C-backend: *a = (int64_t)arr). LLVM: ptrtoint naar i64.
         if isinstance(inst.value, Register) and \
                 getattr(inst.value, 'name', None) in getattr(self, 'array_buffer_vars', set()):
@@ -2477,7 +2706,7 @@ class LLVMIRGenerator:
             val = self.name_mangler.mangle(val_name)
             h = f"%nc_ptr{self.temp_counter}"
             self.temp_counter += 1
-            # intern: boxing/init store — dst-slot bevat nu een handle.
+            # internal-ref: boxing/init store — dst-slot bevat nu een handle.
             _bx_dst = None
             if isinstance(inst.address, Register):
                 _bx_dst = inst.address.name
@@ -2489,9 +2718,9 @@ class LLVMIRGenerator:
                 self._boxed_slot_size[_bx_dst] = getattr(self, '_alloc_bytes', {}).get(val_name, 16)
             return (f"{h} = ptrtoint i64* {val} to i64\n  "
                     f"store i64 {h}, i64* {addr}")
-        # intern Fix B: value = Register met BOXED slot (bevat struct/
+        # internal-ref Fix B: value = Register met BOXED slot (bevat struct/
         # array-handle) -> dst krijgt een SHALLOW CLONE (C-backend
-        # intern-pariteit): load handle -> inttoptr -> malloc -> memcpy
+        # internal-ref-pariteit): load handle -> inttoptr -> malloc -> memcpy
         # -> nieuwe handle -> store. Zonder clone: aliasing (m1=99).
         if isinstance(inst.value, Register):
             _v929 = inst.value.name
@@ -2511,7 +2740,7 @@ class LLVMIRGenerator:
                     _bl = f"%nc_bl{self.temp_counter}"; self.temp_counter += 1
                     _bo = f"%nc_bo{self.temp_counter}"; self.temp_counter += 1
                     _clone = f"%nc_clone{self.temp_counter}"; self.temp_counter += 1
-                    _ch = f"%nc_ch{self.temp_counter}; intern"  # marker
+                    _ch = f"%nc_ch{self.temp_counter}; internal-ref"  # marker
                     _ch = f"%nc_ch{self.temp_counter}"
                     self.temp_counter += 1
                     _src_ptr = self.name_mangler.mangle(_v929)
@@ -2524,8 +2753,8 @@ class LLVMIRGenerator:
                         f"  {_ch} = ptrtoint i8* {_clone} to i64\n"
                         f"  store i64 {_ch}, i64* {addr}")
 
-        # intern Fix B: copy-store src=BOXED SLOT -> dst=handle-slot =
-        # SHALLOW CLONE (C-backend intern-pariteit). src bevat een handle;
+        # internal-ref Fix B: copy-store src=BOXED SLOT -> dst=handle-slot =
+        # SHALLOW CLONE (C-backend internal-ref-pariteit). src bevat een handle;
         # zonder clone deelt dst de buffer (aliasing: m1=99 i.p.v. 1).
         # Clone: load handle -> inttoptr -> malloc -> memcpy -> nieuwe
         # handle -> store. Geneste pointer-velden blijven GEDEELD (m6=42),
@@ -2567,7 +2796,7 @@ class LLVMIRGenerator:
             # Check if this is a parameter (already a value)
             if hasattr(self, 'parameter_names') and value_reg in self.parameter_names:
                 # Parameter is already a value, use directly.
-                # intern fix: param-type uit var_types (f64 param -> double),
+                # internal-ref fix: param-type uit var_types (f64 param -> double),
                 # was hardcoded "i64" -> "store i64 %double" type-mismatch.
                 value = self.name_mangler.mangle(value_reg)
                 store_type = self.var_types.get(value_reg, "i64")
@@ -2575,7 +2804,7 @@ class LLVMIRGenerator:
                 # Local variable - need to load the value first
                 value = self.operand_to_string(inst.value)
                 store_type = self.get_operand_type(inst.value)
-                # intern r5: get_operand_type(MemoryRef) valt door naar
+                # internal-ref r5: get_operand_type(MemoryRef) valt door naar
                 # default "i64" — het inner register wordt genegeerd. Als
                 # het register een bekend EMITTED pointer-type heeft
                 # (GEP-resultaat "i64*"/"%X*"), neem dat over zodat het
@@ -2584,7 +2813,7 @@ class LLVMIRGenerator:
                     vt = self.var_types.get(value_reg)
                     if vt is not None and vt.endswith('*'):
                         store_type = vt
-                # intern Fix A: value = struct-BUFFER (alloca %S): de
+                # internal-ref Fix A: value = struct-BUFFER (alloca %S): de
                 # pointer zelf is de waarde. operand_to_string deed
                 # `load %S, %S* %buf` (leest veld 0!). t7: veld 0 = 9 werd
                 # als pointer gebruikt -> SEGV. Emit ptrtoint van de alloca.
@@ -2598,7 +2827,7 @@ class LLVMIRGenerator:
                             f"  {_h} = ptrtoint {_sty} {self.name_mangler.mangle(value_reg)} to i64")
                         value = _h
                         store_type = "i64"
-                        # intern: boxing via MemoryRef-struct-buffer
+                        # internal-ref: boxing via MemoryRef-struct-buffer
                         _fa_dst = None
                         if isinstance(inst.address, Register):
                             _fa_dst = inst.address.name
@@ -2612,7 +2841,7 @@ class LLVMIRGenerator:
             # Normal value - do operand conversion
             value = self.operand_to_string(inst.value)
             store_type = self.get_operand_type(inst.value)
-            # intern r15: void-waarde (Register gedefinieerd door een
+            # internal-ref r15: void-waarde (Register gedefinieerd door een
             # void-call; gen_call dropt dest en markeert var_types=void).
             # `store void ...` is illegaal — skip de store, de call zelf
             # was het statement (concurrent.ll self.queue.push / threads).
@@ -2630,10 +2859,10 @@ class LLVMIRGenerator:
         all_pending = pending + new_pending
         result = '\n'.join(all_pending) + '\n' if all_pending else ''
 
-        # intern r11: pointer-SLOT store (alloca i8*): het slot BEVAT een
+        # internal-ref r11: pointer-SLOT store (alloca i8*): het slot BEVAT een
         # pointer — coerce de waarde naar het pointer-type (i64-handle ->
         # inttoptr; ptr blijft ptr) i.p.v. trunc naar pointee-i8. Spiegel
-        # van de r11 ptr-slot load (description-scan after_l e.a.).
+        # van de r11 ptr-slot load (set_description after_l e.a.).
         _ps_rn = None
         if isinstance(inst.address, Register):
             _ps_rn = inst.address.name
@@ -2646,6 +2875,11 @@ class LLVMIRGenerator:
                 _ps_val = value
                 if store_type != _ps_slot:
                     _ps_val = self._coerce(value, store_type, _ps_slot, _ps_lines)
+                # internal-ref: integer-literal (NC `task = 0` null-init) naar
+                # pointer-slot -> `null` emit, geen `store i64* 0, i64** %t`
+                # (clang: "integer constant must have integer type").
+                if _ps_val.strip().lstrip('-').isdigit():
+                    _ps_val = 'null'
                 self._slot_content_types[_ps_rn] = _ps_slot
                 _pre_ps = '\n'.join('  ' + ln for ln in _ps_lines)
                 if _pre_ps:
@@ -2654,7 +2888,7 @@ class LLVMIRGenerator:
                         + f"store {_ps_slot} {_ps_val}, {_ps_slot}* {addr}")
 
 
-        # intern r9: struct-slot store met i64-waarde (arith op struct-
+        # internal-ref r9: struct-slot store met i64-waarde (arith op struct-
         # handles, bigint.ll: %t_257 = sdiv i64 ...; store -> %BigInt* slot).
         # Semantiek: struct { i64 } — wrap de handle via insertvalue.
         _ar2 = None
@@ -2671,7 +2905,7 @@ class LLVMIRGenerator:
                     f"{_vh} = insertvalue {_dp} poison, i64 {value}, 0\n  "
                     f"store {_dp} {_vh}, {_dp}* {addr}")
 
-        # intern r5 (struct-assignment, mass-compile ptr-vs-X): de waarde
+        # internal-ref r5 (struct-assignment, mass-compile ptr-vs-X): de waarde
         # is een POINTER (GEP-resultaat / geproduceerd met pointer-type,
         # store_type eindigt op '*') maar het doel-slot is een i64-handle.
         # C-backend semantiek: alles is int64_t — ptrtoint de pointer naar
@@ -2696,7 +2930,7 @@ class LLVMIRGenerator:
                     f"{h} = ptrtoint {store_type} {value} to i64\n  "
                     f"store i64 {h}, i64* {addr}")
 
-        # intern fix: GEP-address (array element store) — reconcile het
+        # internal-ref fix: GEP-address (array element store) — reconcile het
         # store-type met het pointee-type van de GEP-dest. var_types houdt
         # voor GEP-resultaten "double*"/"i64*" bij; een f64-array store moet
         # "store double %v, double* %gep" zijn, niet "store i64".
@@ -2711,20 +2945,20 @@ class LLVMIRGenerator:
             if pointee.endswith("*"):
                 pointee = pointee[:-1]
             if store_type != pointee:
-                # intern r9: struct-VALUE (load/call-result) storen naar
+                # internal-ref r9: struct-VALUE (load/call-result) storen naar
                 # i64-handle slot (GEP veld-0): extractvalue 0 -> i64.
                 if pointee == "i64" and store_type.startswith('%') \
                         and not store_type.endswith('*'):
                     _eh = f"%nc_ev{self.temp_counter}"
                     self.temp_counter += 1
                     _pre = [f"{_eh} = extractvalue {store_type} {value}, 0"]
-                    # intern r10: field-0 kan i1/double/ptr zijn — coerce
+                    # internal-ref r10: field-0 kan i1/double/ptr zijn — coerce
                     _v2, _extra = self._field0_to_i64(_eh, store_type)
                     _pre.extend(_extra)
                     return result + '\n'.join('  ' + ln for ln in _pre) \
                         + f"\n  store i64 {_v2}, i64* {addr}"
                 if pointee == "double" and store_type == "i64":
-                    # intern: waarde is int64, slot is double. Kies op
+                    # internal-ref: waarde is int64, slot is double. Kies op
                     # POLARITEIT zoals de C-backend (_float_arg):
                     # - raw-double-bits-bronnen (raw_double_slots /
                     #   gep_loaded_value_regs): bitcast (bits zijn al double)
@@ -2744,7 +2978,7 @@ class LLVMIRGenerator:
                     # Waarde is double, slot is int: bitcast double -> i64
                     bc = f"%nc_sc{self.temp_counter}"
                     self.temp_counter += 1
-                    # intern (P15): slot bevat nu RAW DOUBLE BITS — markeer
+                    # internal-ref (P15): slot bevat nu RAW DOUBLE BITS — markeer
                     # zodat loads bitcasten i.p.v. sitofp (semantiek C-backend:
                     # union {i64; double} slots).
                     if not hasattr(self, 'raw_double_slots'):
@@ -2752,7 +2986,7 @@ class LLVMIRGenerator:
                     if addr_reg_name:
                         self.raw_double_slots.add(addr_reg_name)
                     return result + f"{bc} = bitcast double {value} to i64\n  store i64 {bc}, i64* {addr}"
-                # intern fase 2 (17 aug): float<->double breedte-menging.
+                # internal-ref fase 2 (17 aug): float<->double breedte-menging.
                 # sumf32: %t_32 is double (widest-wins), %s-slot is double
                 # maar f32-arrays storen float. fpext/fptrunc naar pointee.
                 elif pointee in ("double", "float", "half") and \
@@ -2810,7 +3044,33 @@ class LLVMIRGenerator:
                     self.temp_counter += 1
                     return result + f"{bc} = bitcast i64 {value} to {op_type}\n  store double {bc}, double* {addr}"
 
-        # intern r7: laatste generieke reconcile. Slot-pointee (uit
+        # internal-ref: narrow-int store (i1/i8/i16/i32) naar een PLAT i64-slot.
+        # De C-backend promoot impliciet (int64_t c = s[i]); de LLVM-generator
+        # emitte `store i8` in een 8-byte alloca -> 7 bytes blijven
+        # ongeinitïaliseerde rommel en elke latere i64-load leest garbage
+        # (bewezen: sql_iequals_str in de standalone NDB-exe — keyword-lookup
+        # "table"=0, iequals(w,w)=0, char-dump wel gezond). Widening naar het
+        # slot-type: sext voor signed narrow ints, zext voor i1. GEP-adressen
+        # (byte-array element stores) en pointer-slots vallen buiten deze
+        # guard: die MOETEN smal blijven (var_types is daar "i8*" e.d.).
+        if store_type in ("i1", "i8", "i16", "i32"):
+            _nx_rn = None
+            if isinstance(inst.address, Register):
+                _nx_rn = inst.address.name
+            elif isinstance(inst.address, MemoryRef) and isinstance(inst.address.address, Register):
+                _nx_rn = inst.address.address.name
+            if _nx_rn is not None and not _nx_rn.startswith('gep') \
+                    and self.var_types.get(_nx_rn) == "i64" \
+                    and _nx_rn not in getattr(self, 'parameter_names', set()):
+                _nx_op = "zext" if store_type == "i1" else "sext"
+                _nx = f"%nc_nx{self.temp_counter}"
+                self.temp_counter += 1
+                self._slot_content_types[_nx_rn] = "i64"
+                return result + (
+                    f"{_nx} = {_nx_op} {store_type} {value} to i64\n  "
+                    f"store i64 {_nx}, i64* {addr}")
+
+        # internal-ref r7: laatste generieke reconcile. Slot-pointee (uit
         # var_types van het adres-register) vs waarde-type: coerce de
         # waarde naar het pointee-type (C-backend: alles int64_t, struct-
         # slots krijgen handles). Dekt: i64 -> %S-slot (queue_module),
@@ -2837,14 +3097,19 @@ class LLVMIRGenerator:
                         for cl in coerce_lines:
                             result += cl + '\n  '
                         result += f"store {_pointee} {new_val}, {_pointee}* {addr}"
-                        # intern r7d: registreer het SLOT-CONTENT type zodat
+                        # internal-ref r7d: registreer het SLOT-CONTENT type zodat
                         # latere loads weten wat er echt in zit (i64 handle
                         # in een %S-slot, i.p.v. de struct-typerende load).
                         self._slot_content_types[_addr_rn] = _pointee
                         return result
 
+        # internal-ref: integer-literal (NC `task = 0` null-init) naar pointer-
+        # slot -> `null` emit, geen `store i64* 0, i64** %t` (clang: integer
+        # constant must have integer type).
+        if store_type.endswith('*') and value.strip().lstrip('-').isdigit():
+            value = 'null'
         result += f"store {store_type} {value}, {store_type}* {addr}"
-        # intern r7d: slot-content ook bij de default-store registreren
+        # internal-ref r7d: slot-content ook bij de default-store registreren
         if _addr_rn is not None and store_type:
             self._slot_content_types[_addr_rn] = store_type
         return result
@@ -2867,7 +3132,7 @@ class LLVMIRGenerator:
 
     def gen_alloc(self, inst: AllocInst, llvm_func: LLVMFunction) -> str:
         """Generate allocation instruction"""
-        # intern r4: tweede declaratie van dezelfde var-naam binnen één
+        # internal-ref r4: tweede declaratie van dezelfde var-naam binnen één
         # functie (bijv. twee `for (entry in obj)` loops) hergebruikte via
         # de mangler-cache dezelfde %naam -> "multiple definition of local
         # value named 'entry'". Schaduwing = nieuwe mangled naam; uses in
@@ -2881,7 +3146,7 @@ class LLVMIRGenerator:
             self.allocated_vars = set()
         self.allocated_vars.add(inst.dest.name)
 
-        # intern: array-buffer allocs (size > 8) zijn direct GEP-baar.
+        # internal-ref: array-buffer allocs (size > 8) zijn direct GEP-baar.
         # De C-backend behandelt deze dest ook als de buffer zelf
         # (nc_to_c: int64_t* arr = calloc(1, size)). Registreer als
         # array zodat gen_gep de base niet eerst laadt.
@@ -2897,14 +3162,14 @@ class LLVMIRGenerator:
         if is_array_buffer:
             self.array_buffer_vars.add(inst.dest.name)
             self.var_types[inst.dest.name] = "i64*"
-            # intern: alloc-grootte (bytes) voor boxed-slot tracking
+            # internal-ref: alloc-grootte (bytes) voor boxed-slot tracking
             if not hasattr(self, '_alloc_bytes'):
                 self._alloc_bytes = {}
             self._alloc_bytes[inst.dest.name] = size_val
 
         # Determine type to allocate
         # Check if this variable was identified as float in the pre-scan
-        # intern r14: float_vars is een MODULE-brede name-set; een pointer-
+        # internal-ref r14: float_vars is een MODULE-brede name-set; een pointer-
         # alloc (var stmt: *ASTNode) met een naam die elders als float
         # leeft (andere functie) kreeg `alloca double` -> latere
         # store %ASTNode* / while-cond load double = invalid casts
@@ -2916,14 +3181,14 @@ class LLVMIRGenerator:
             llvm_type = "double"
             self.var_types[inst.dest.name] = "double"
         elif inst.alloc_type:
-            # intern: PointerType = pointer-SLOT (1 i64-slot dat een handle
+            # internal-ref: PointerType = pointer-SLOT (1 i64-slot dat een handle
             # bevat), GEEN struct-value-buffer. *MemoryBlock moet dus
             # `alloca %MemoryBlock*` zijn (load'baar), niet `alloca
             # %MemoryBlock` (4-slot value). StructType (by-value) blijft
             # een value-buffer. map_type geeft voor beide al de juiste
             # string (%S* resp. i64-achtige); alleen de "strip *"-regel
             # voor struct-buffers mag hier niet op pointer-slots slaan.
-            # intern r15: smalle-int allocs (i8/i16/i32) zijn GEEN
+            # internal-ref r15: smalle-int allocs (i8/i16/i32) zijn GEEN
             # smalle slots — de C-backend compileert ze als int64_t
             # (int64_t hex = 0 voor `var hex: int8[8]`; alle arr_loads
             # zijn i64-handles). alloca i8 gaf 'load i8, i8* %hex' waar
@@ -2943,14 +3208,14 @@ class LLVMIRGenerator:
                     llvm_type = llvm_type[:-1]  # value-buffer: allocate de struct zelf
                 # Track the type for this variable (keep as pointer type for loads)
                 self.var_types[inst.dest.name] = self.type_mapper.map_type(at)
-                # intern: registreer pointer-slots expliciet zodat gen_gep ze
+                # internal-ref: registreer pointer-slots expliciet zodat gen_gep ze
                 # eerst load't (handle -> inttoptr) i.p.v. de alloca direct als
                 # struct-base te gebruiken.
                 if is_ptr_slot and not hasattr(self, 'ptr_slot_vars'):
                     self.ptr_slot_vars = set()
                 if is_ptr_slot:
                     self.ptr_slot_vars.add(inst.dest.name)
-                # intern: STRUCT-buffer (alloca %S, by-value) registreren.
+                # internal-ref: STRUCT-buffer (alloca %S, by-value) registreren.
                 # var_types[naam] = %S*. Gebruikt door gen_store Fix A/B.
                 if not hasattr(self, 'struct_buffer_vars'):
                     self.struct_buffer_vars = set()
@@ -2963,7 +3228,7 @@ class LLVMIRGenerator:
         else:
             llvm_type = "i64"
 
-        # intern: array-buffer alloc reserveert size/8 slots (bytes -> i64
+        # internal-ref: array-buffer alloc reserveert size/8 slots (bytes -> i64
         # elementen), niet 1 slot. Size 48 -> 6 slots. Kleine allocs (8B)
         # blijven scalars (stack-promotie-equivalent).
         count = max(1, size_val // 8) if is_array_buffer else 1
@@ -2990,7 +3255,7 @@ class LLVMIRGenerator:
         # convert to i1 via icmp ne 0
         cond_type = self.get_operand_type(inst.condition)
         cond = self.operand_to_string(inst.condition)
-        # intern r8: gep-register conditie (struct-field adres als
+        # internal-ref r8: gep-register conditie (struct-field adres als
         # while-cond, queue_module.ll): get_operand_type zegt i64 maar
         # var_types weet dat het register een pointer is — ptrtoint naar
         # i64-handle (C-semantiek: (int64_t)&f != 0).
@@ -3008,7 +3273,7 @@ class LLVMIRGenerator:
                 _cb_pre.append(f"{_h} = ptrtoint {_ct} {cond} to i64")
                 cond = _h
         if cond_type != "i1":
-            # intern r14c: cond is een load-reg (%lN). De load emit `load
+            # internal-ref r14c: cond is een load-reg (%lN). De load emit `load
             # i1` op een i1-slot (var_types[kent het slot-type), maar
             # cond_type was al berekend vóór de load (default i64).
             # Herschrijf het icmp-type naar het ECHTE register-type.
@@ -3050,7 +3315,7 @@ class LLVMIRGenerator:
                     return f"{bc} = bitcast i64 {value} to {op_type}\n  {cast} = fptosi double {bc} to i64\n  ret i64 {cast}"
 
             if ret_type != val_type and val_type != "void" and val_type is not None:
-                # intern r7c: %S*-pointer-waarde naar %S by-value return
+                # internal-ref r7c: %S*-pointer-waarde naar %S by-value return
                 # (ffi.ll: inttoptr naar %FFILibrary* in een var, dan `ret
                 # %FFILibrary %cast`). Fix: load de struct via de pointer.
                 if (ret_type.startswith('%') and not ret_type.endswith('*')
@@ -3059,7 +3324,7 @@ class LLVMIRGenerator:
                     self.temp_counter += 1
                     return (f"{ld} = load {ret_type}, {val_type} {value}\n"
                             f"  ret {ret_type} {ld}")
-                # intern r7: struct-by-value (%S, geen *) naar i64-return:
+                # internal-ref r7: struct-by-value (%S, geen *) naar i64-return:
                 # ptrtoint (een first-class %S aggregate kan niet direct
                 # naar int). Voorkomt "ret i64 %t" met %t:%S (box.ll
                 # flatmap, lens.ll, set.ll, match.ll).
@@ -3072,7 +3337,7 @@ class LLVMIRGenerator:
                             f"  store {val_type} {value}, {val_type}* {mem}\n"
                             f"  {pi} = ptrtoint {val_type}* {mem} to i64\n"
                             f"  ret i64 {pi}")
-                # intern r7: omgekeerd — i64-handle naar %S-return:
+                # internal-ref r7: omgekeerd — i64-handle naar %S-return:
                 # inttoptr werkt hier niet (return is by-VALUE); laad de
                 # struct via de handle: inttoptr -> load %S.
                 if val_type == "i64" and ret_type.startswith('%') and not ret_type.endswith('*'):
@@ -3092,7 +3357,7 @@ class LLVMIRGenerator:
                     return (f"{p} = inttoptr i64 {value} to {ret_type}*\n"
                             f"  {ld} = load {ret_type}, {ret_type}* {p}\n"
                             f"  ret {ret_type} {ld}")
-                # intern: i64-handle → pointer-return: inttoptr (return null
+                # internal-ref: i64-handle → pointer-return: inttoptr (return null
                 # / pointer-expressies komen als i64 door NIR). `ret i8* 0`
                 # is illegaal (integer constant op pointer positie).
                 if ret_type.endswith("*") and val_type == "i64":
@@ -3108,14 +3373,14 @@ class LLVMIRGenerator:
                     self.temp_counter += 1
                     return (f"{cast_temp} = ptrtoint {val_type} {value} to i64"
                             f"\n  ret i64 {cast_temp}")
-                # intern: i64 → i1 bool-return (fn ... : bool met i64-call
+                # internal-ref: i64 → i1 bool-return (fn ... : bool met i64-call
                 # resultaat): trunc naar i1.
                 if ret_type == "i1" and val_type == "i64":
                     cast_temp = f"%nc_cast{self.temp_counter}"
                     self.temp_counter += 1
                     return (f"{cast_temp} = trunc i64 {value} to i1"
                             f"\n  ret i1 {cast_temp}")
-                # intern r4: omgekeerd — fn ... : int/bool-call geeft i1
+                # internal-ref r4: omgekeerd — fn ... : int/bool-call geeft i1
                 # (icmp-resultaat) maar fn-returntype is i64: zext naar
                 # i64. `ret i64 %t` met %t:i1 = "defined with type 'i1'
                 # but expected 'i64'" (eq_check returns a == b).
@@ -3124,28 +3389,38 @@ class LLVMIRGenerator:
                     self.temp_counter += 1
                     return (f"{cast_temp} = zext i1 {value} to i64"
                             f"\n  ret i64 {cast_temp}")
-                # intern r5: i64 → double return. NC `float(x)` builtin
+                # internal-ref r5: i64 → double return. NC `float(x)` builtin
                 # returnt via i64 (raw bits of numeric value — de C-backend
                 # defineert float() als static inline met double return,
                 # onze LLVM-declare is i64). fn : float moet double ret.
                 # Semantiek C-backend: sitofp (waarde, geen raw bits).
+                # internal-ref: BEHALVE wanneer de i64 al RAW DOUBLE BITS bevat
+                # (GEP-load van float-array / raw-double slot) — dan bitcast
+                # (zelfde union-semantiek als gen_icmp; sitofp maakt er
+                # 4.6e18-bits-rommel van, loopalloc sum_loop return data[0]).
                 if ret_type == "double" and val_type == "i64":
                     cast_temp = f"%nc_cast{self.temp_counter}"
                     self.temp_counter += 1
+                    _v_bare = getattr(inst.value, 'name', '') \
+                        if not isinstance(inst.value, str) else ''
+                    _gep_r = getattr(self, 'gep_loaded_value_regs', set())
+                    _raw_r = getattr(self, 'raw_double_slots', set())
+                    if (_v_bare in _gep_r or _v_bare in _raw_r):
+                        return f"{cast_temp} = bitcast i64 {value} to double\n  ret double {cast_temp}"
                     return f"{cast_temp} = sitofp i64 {value} to double\n  ret double {cast_temp}"
-                # intern r5: smalle int → brede int (C integer promotions:
+                # internal-ref r5: smalle int → brede int (C integer promotions:
                 # i8 char-arith met i64). sext i8/i16/i32 -> i64.
                 if ret_type == "i64" and val_type in ("i1", "i8", "i16", "i32"):
                     cast_temp = f"%nc_cast{self.temp_counter}"
                     self.temp_counter += 1
                     return f"{cast_temp} = sext {val_type} {value} to i64\n  ret i64 {cast_temp}"
-                # intern r7: brede int → smalle int-return (fn : i8/i32 met
+                # internal-ref r7: brede int → smalle int-return (fn : i8/i32 met
                 # i64-waarde): trunc. (getopt.ll get_optopt, sys.ll, simple_test)
                 if val_type == "i64" and ret_type in ("i1", "i8", "i16", "i32"):
                     cast_temp = f"%nc_cast{self.temp_counter}"
                     self.temp_counter += 1
                     return f"{cast_temp} = trunc i64 {value} to {ret_type}\n  ret {ret_type} {cast_temp}"
-                # intern r15: char-return van een string-literal. NC
+                # internal-ref r15: char-return van een string-literal. NC
                 # `return '\0'` (unicodedata lookup) komt als Literal met
                 # i8*-type (@.str.N) binnen terwijl de fn : char → i8
                 # returnt. `ret i8 @.str` is illegaal (global ref heeft
@@ -3168,7 +3443,7 @@ class LLVMIRGenerator:
                     cast_temp = f"%nc_cast{self.temp_counter}"
                     self.temp_counter += 1
                     return f"{cast_temp} = fptosi double {value} to i64\n  ret i64 {cast_temp}"
-                # intern fase 2 (17 aug): float-wijdte menging bij return.
+                # internal-ref fase 2 (17 aug): float-wijdte menging bij return.
                 # sumf32: fn-ret float, %load_35 double (widest-wins arith) ->
                 # fptrunc double->float. Zonder cast: 'ret float %double'.
                 elif ret_type in ("half", "float", "double") and \
@@ -3188,7 +3463,7 @@ class LLVMIRGenerator:
         # No return value — emit correct ret based on function return type
         fn_ret = getattr(self, 'current_return_type', None)
         if fn_ret and fn_ret != "void":
-            # intern: pointer-returns kunnen niet `ret T* 0` (integer
+            # internal-ref: pointer-returns kunnen niet `ret T* 0` (integer
             # constant); null is de correcte pointer-nul.
             if fn_ret.endswith('*'):
                 return f"ret {fn_ret} null"
@@ -3198,11 +3473,11 @@ class LLVMIRGenerator:
     def gen_call(self, inst: CallInst, llvm_func: LLVMFunction) -> str:
         """Generate function call"""
         func_name = inst.function.name
-        # intern: emissie-naam sanitizen (inspect<T> -> inspect_T.crc);
+        # internal-ref: emissie-naam sanitizen (inspect<T> -> inspect_T.crc);
         # signature-lookups blijven op de ruwe naam.
         _emit_name = sanitize_llvm_fn_name(func_name)
 
-        # intern link-stap 3: SIZEOF INTERCEPT (pariteit met C-pad
+        # internal-ref link-stap 3: SIZEOF INTERCEPT (pariteit met C-pad
         # nc_to_c.py gen_function_call). NIR emit sizeof(%TypeName) als
         # CallInst met struct-naam argument; zonder intercept wordt dit
         # call i64 @sizeof — een symbool dat nergens gedefinieerd is
@@ -3239,7 +3514,7 @@ class LLVMIRGenerator:
             dest = self.name_mangler.mangle(inst.dest.name) if inst.dest else self.new_temp()
             self.var_types[dest.lstrip('%')] = 'i64'
             return (f"{dest} = add i64 {size}, 0  ; sizeof({arg_name}) "
-                    f"-> const (intern intercept)")
+                    f"-> const (internal-ref intercept)")
 
         # Clear pending instructions BEFORE processing (same pattern as gen_arith)
         pending = getattr(self, 'pending_instructions', [])
@@ -3256,13 +3531,13 @@ class LLVMIRGenerator:
             left = self.operand_to_string(inst.arguments[1])
             right = self.operand_to_string(inst.arguments[2])
             self.var_types[inst.dest.name] = "i1"
-            # intern r8: int-literal operanden -> double (fcmp heeft geen
+            # internal-ref r8: int-literal operanden -> double (fcmp heeft geen
             # integer constants).
             if re.fullmatch(r'[+-]?\d+', right.strip()):
                 right = right.strip() + '.0'
             if re.fullmatch(r'[+-]?\d+', left.strip()):
                 left = left.strip() + '.0'
-            # intern r9: integer-REGISTER-operanden naar double coercen.
+            # internal-ref r9: integer-REGISTER-operanden naar double coercen.
             # NC semantiek: int en float vergelijken = (double)int (C:
             # usual arithmetic conversions). Zonder dit: fcmp double
             # %load_16 (i64) — 'defined with type i64 but expected double'
@@ -3276,7 +3551,7 @@ class LLVMIRGenerator:
                 _m = re.fullmatch(r'%([\w.$-]+)', _v)
                 if _m:
                     _vt = self.var_types.get(_m.group(1))
-                    # intern r17b (parser.ll): by-value STRUCT in compare =
+                    # internal-ref r17b (parser.ll): by-value STRUCT in compare =
                     # handle null-test (C: (int64_t)veld0 != 0). extractvalue
                     # 0, daarna integer-icmp — fcmp double op %ASTNode is
                     # illegaal ('defined with type %ASTNode but expected
@@ -3292,9 +3567,20 @@ class LLVMIRGenerator:
                                      3: 'sgt', 4: 'sle', 5: 'sge'}.get(op_val)
                         continue
                     if _vt and _vt in self._INT_W:
+                        # internal-ref: raw-double-bits correctie (zelfde als
+                        # gen_icmp): GEP-geladen float-array-elementen en
+                        # raw-double slots bevatten DOUBLE BITS in een i64 —
+                        # bitcast, niet sitofp (sitofp leest 7.0-bits als
+                        # 4.6e18 integer waarde; internal-ref topk [0,0,0]).
+                        _gep_l = getattr(self, 'gep_loaded_value_regs', set())
+                        _raw_l = getattr(self, 'raw_double_slots', set())
                         _h = f"%nc_fc{self.temp_counter}"
                         self.temp_counter += 1
-                        _pre.append(f"{_h} = sitofp {_vt} {_v} to double")
+                        if (_m.group(1) in _gep_l or _m.group(1) in _raw_l) \
+                                and _vt == "i64":
+                            _pre.append(f"{_h} = bitcast {_vt} {_v} to double")
+                        else:
+                            _pre.append(f"{_h} = sitofp {_vt} {_v} to double")
                         _coerced.append(_h)
                         continue
                     if _vt and _vt.endswith('*'):
@@ -3336,7 +3622,7 @@ class LLVMIRGenerator:
                 return f"{bc_temp} = bitcast double {val} to i64\n  call void @set(i64 {ptr}, i64 {idx}, i64 {bc_temp})"
 
         # Intercept get(): check if ptr is a known float array
-        # intern: alleen bij array-get arity (ptr, idx) — modules mogen
+        # internal-ref: alleen bij array-get arity (ptr, idx) — modules mogen
         # zelf een `fn get(...)` definieren (macros.nc: get(name) -> Macro).
         if func_name in ('get', 'get64') and inst.dest \
                 and len(inst.arguments) >= 2:
@@ -3344,7 +3630,7 @@ class LLVMIRGenerator:
             ptr = self.operand_to_string(inst.arguments[0])
             idx = self.operand_to_string(inst.arguments[1])
             dest = self.name_mangler.mangle(dest_name)
-            # intern r8: string-key args (@.str.N, i8*) als i64 doorgeven
+            # internal-ref r8: string-key args (@.str.N, i8*) als i64 doorgeven
             # aan @get — ptrtoint i.p.v. raw global-ref ("global variable
             # reference must have pointer type", argparse.nc).
             _pre = []
@@ -3371,6 +3657,29 @@ class LLVMIRGenerator:
             # Default: i64 return
             self.var_types[dest_name] = "i64"
             return f"{_prefix}{dest} = call i64 @get(i64 {ptr}, i64 {idx})"
+
+        # internal-ref gap 2b: libc-free intercept. De module declare-t
+        # `declare void @free(i8*)` (libc-ABI), maar het generieke call-pad
+        # emit-t `call i64 @free(i64 %reg)` terwijl de NIR-cast (`as *void`)
+        # soms een échte i8*-reg levert — clang: "defined with type 'ptr'
+        # but expected 'i64'" (async_runtime.ll, 15 call-sites). Coerce naar
+        # de declare: ptr-reg -> direct; i64-handle/literal -> inttoptr.
+        if func_name == 'free' and len(inst.arguments) == 1:
+            arg = inst.arguments[0]
+            aval = self.operand_to_string(arg)
+            atype = self.get_operand_type(arg)
+            if isinstance(arg, Register):
+                atype = self.var_types.get(arg.name, self.var_types.get(arg.name.lstrip('%'), atype))
+            _pre = []
+            if not atype.endswith('*'):
+                _h = f"%nc_fr{self.temp_counter}"
+                self.temp_counter += 1
+                _pre.append(f"{_h} = inttoptr {atype} {aval} to i8*")
+                aval = _h
+            if inst.dest:
+                self.var_types[inst.dest.name] = "i64"
+            _prefix = ('\n'.join('  ' + p for p in _pre) + '\n  ') if _pre else '  '
+            return _prefix + f"call void @free(i8* {aval})"
 
         args = []
 
@@ -3434,7 +3743,27 @@ class LLVMIRGenerator:
             else:
                 arg_type = self.get_operand_type(arg)
 
-            # intern r8: arg-register is een POINTER (GEP-dest) maar het
+            # internal-ref: raw-double-bits PARAMS (nc_math_*, nc_float_to_int,
+            # __nc_format_f64): de callee leest RDI/i64 als bits — een
+            # double-typed arg moet bitcasten (XMM0 -> GPR), NIET via de
+            # generieke _coerce (fptosi = waarde-conversie). Bewijs
+            # (sigmismatch.ll): call @fmt(double 1830.86) vs define(i64,i64)
+            # assembleerde schijnbaar OK maar print 4.9e-324 zodra de
+            # register-regie wijzigde — de P22 nc_str-lijn stond op dit
+            # randje. C-backend semantiek: bits doorgeven.
+            if inst.function.name in self._RAW_F64_BITS_ARGS \
+                    and arg_type == "double":
+                dval = self.operand_to_string(arg)
+                bc = f"%nc_rba{self.temp_counter}"
+                self.temp_counter += 1
+                if not hasattr(self, 'pending_instructions'):
+                    self.pending_instructions = []
+                self.pending_instructions.append(
+                    f"{bc} = bitcast double {dval} to i64")
+                args.append(f"i64 {bc}")
+                continue
+
+            # internal-ref r8: arg-register is een POINTER (GEP-dest) maar het
             # call-type is i64 (handle-ABI van NC calls): ptrtoint vóór de
             # call (channel.ll: call @wait(i64 %obj, i64 %gep) met %gep:
             # i64* -> "defined with type ptr but expected i64").
@@ -3451,7 +3780,7 @@ class LLVMIRGenerator:
                 args.append(f"i64 {_ph}")
                 continue
 
-            # intern mixed-mode ABI-fix: callee is C-compiled (cross-backend)
+            # internal-ref mixed-mode ABI-fix: callee is C-compiled (cross-backend)
             # en declareert ALLE params als int64_t. Een double argument
             # moet als i64 raw bits (bitcast double->i64) worden doorgegeven,
             # anders gaat de waarde in een vector-register (SSE) en leest de
@@ -3488,7 +3817,7 @@ class LLVMIRGenerator:
                     if origin:
                         arg_str = self.name_mangler.mangle(origin)
                     elif reg_name in getattr(self, 'allocated_vars', set()):
-                        # intern r9: slot-variabele (alloca/ghost) als
+                        # internal-ref r9: slot-variabele (alloca/ghost) als
                         # VALUE-arg — eerst LADEN i.p.v. raw %slot (pointer)
                         # gebruiken. bigint.ll gcd: inttoptr i64 %math met
                         # %math = alloca (ghost) was 'ptr but expected i64'.
@@ -3507,7 +3836,7 @@ class LLVMIRGenerator:
                             arg_str = _lv
                     else:
                         arg_str = self.name_mangler.mangle(reg_name)
-                        # intern r7: het register is een i64 HANDLE (param
+                        # internal-ref r7: het register is een i64 HANDLE (param
                         # of alloc-result), geen pointer. De callee verwacht
                         # %Struct* — generieke coerce (inttoptr) i.p.v. het
                         # r5 handmatige blok. Ook string-globals (@.str.N,
@@ -3523,14 +3852,14 @@ class LLVMIRGenerator:
                                 self.pending_instructions.append('  ' + ln)
                 else:
                     arg_str = self.operand_to_string(arg)
-                    # intern r14: integer-literal (NIR Literal 0/null) naar
+                    # internal-ref r14: integer-literal (NIR Literal 0/null) naar
                     # een struct-pointer-param — `%NIROperand* 0` is illegaal
                     # ("integer constant must have integer type"; C-semantiek
                     # = NULL). vang dit vóór de r8/r13-coercies.
                     if arg_str.strip() in ('0', 'null'):
                         args.append(f"{arg_type} null")
                         continue
-                    # intern r8: geneste CallInst-arg (values(x).to_list(),
+                    # internal-ref r8: geneste CallInst-arg (values(x).to_list(),
                     # set.ll): operand_to_string levert het i64 dest-register
                     # maar arg_type is %S* — inttoptr-coercie nodig.
                     _vt = None
@@ -3544,7 +3873,7 @@ class LLVMIRGenerator:
                             if not hasattr(self, 'pending_instructions'):
                                 self.pending_instructions = []
                             self.pending_instructions.append('  ' + ln)
-                    # intern r13: &self.mutex-args komen als GEPInst binnen
+                    # internal-ref r13: &self.mutex-args komen als GEPInst binnen
                     # (is_addr_of lowering in nc_to_nir). var_types[dest] =
                     # 'i64*' (pointer) maar arg_type is i64 (handle-ABI):
                     # ptrtoint nodig. Het r8-blok hierboven deed alleen de
@@ -3561,7 +3890,7 @@ class LLVMIRGenerator:
                         arg_str = _ph2
             else:
                 arg_str = self.operand_to_string(arg)
-                # intern r7: argument-type mismatch generiek gecoerceerd.
+                # internal-ref r7: argument-type mismatch generiek gecoerceerd.
                 # De signature zegt `arg_type` maar de geëmitte operand
                 # heeft een ander type (i1 icmp-resultaat, i8 char, double,
                 # string-global, i64-handle, pointer). C-backend semantiek:
@@ -3571,13 +3900,13 @@ class LLVMIRGenerator:
                     val_type = self.var_types[arg.name]
                 if arg_str.startswith('@.str'):
                     val_type = 'i8*'
-                # intern r8: MemoryRef-arg (is_addr_of) naar een
+                # internal-ref r8: MemoryRef-arg (is_addr_of) naar een
                 # gep-register: het register is een POINTER (i64*), maar
                 # get_operand_type zegt 'i64'. Zonder deze correctie wordt
                 # de coercie overgeslagen (val_type==arg_type) en komt de
                 # raw %gep in de call: 'ptr but expected i64'
                 # (channel.ll wait(obj, &self.mutex), 9 modules).
-                # intern r9: lookup nu ALGEMEEN (niet alleen pointers) —
+                # internal-ref r9: lookup nu ALGEMEEN (niet alleen pointers) —
                 # een MemoryRef naar een double-register (%load = fadd
                 # double %ms, 0.0) kreeg val_type 'i64' van
                 # get_operand_type, waarna _coerce(i64->i32) een trunc
@@ -3587,7 +3916,7 @@ class LLVMIRGenerator:
                     _bt3 = self.var_types.get(arg.address.name, '')
                     if _bt3:
                         val_type = _bt3
-                # intern r13: MemoryRef naar GEPInst (address-of lowering):
+                # internal-ref r13: MemoryRef naar GEPInst (address-of lowering):
                 # GEPInst heeft geen .name maar .dest.name. var_types[dest] =
                 # 'i64*' terwijl arg_type i64 is (handle-ABI). Zonder deze
                 # lookup bleef val_type 'i64' == arg_type → géén coercie →
@@ -3604,11 +3933,63 @@ class LLVMIRGenerator:
                         self.pending_instructions.append(
                             f"  {_ph3} = ptrtoint {_bt4} {arg_str} to i64")
                         arg_str = _ph3
+                # internal-ref: &var out-param (is_addr_of) naar een LOKAAL
+                # slot: operand_to_string geeft de bare alloca (pointer)
+                # terug (is_addr_of-fix). De r8-lookup hierboven zet
+                # val_type op het CONTENT-type (i32/i64) en de generieke
+                # _coerce emit 'inttoptr i32 %shape to i32*' — illegaal,
+                # want %shape is al een pointer (bouwfaal l4v6, .ll:11543;
+                # idem 'inttoptr i64 %nro to i64*' op de warmup call-site:
+                # callee kreeg vóór deze fix adres-waarde-0 i.p.v. slot).
+                # Coerce vanaf de alloca (pointer): gelijke pointer =
+                # direct, i64-handle-ABI = ptrtoint, andere pointer =
+                # bitcast.
+                # internal-ref: guard mag alléén INTERN gegenereerde temps
+                # skippen (%nc_sa12, %nc_gj7, ...). Een USER-var die toevallig
+                # 'nc_r8'/'nc_b'/'nc_l'/'nc_' heet (noodledb_test_noo285:
+                # &nc_r8 out-param) heeft alloca %nc_r8 en valt hieronder
+                # NIET onder de internen: raw i64* in een i64-arg = clang
+                # 'ptr but expected i64' (5 stdlib-modules). Intern temp =
+                # %nc_ + 2-letter code + counter; uservars matchen dat
+                # patroon (nc_r8 = nc_ + 'r8' zonder cijfer-prefix-regel)
+                # vrijwel nooit — dubbelcheck op allocated_vars-lidmaatschap
+                # hieronder onderscheidt definitief.
+                if getattr(arg, 'is_addr_of', False) \
+                        and hasattr(arg, 'address') \
+                        and hasattr(arg.address, 'name') \
+                        and arg.address.name in self.allocated_vars \
+                        and (not arg_str.startswith('%nc_')
+                             or arg_str == self.name_mangler.mangle(arg.address.name)):
+                    _slot_t = self.var_types.get(arg.address.name, 'i64')
+                    _slot_ptr = _slot_t if _slot_t.endswith('*') \
+                        else _slot_t + '*'
+                    if arg_type == _slot_ptr:
+                        # direct: alloca-type == param-type (i32* %shape,
+                        # i64* %nro) — semantiek identiek aan C &var.
+                        val_type = arg_type
+                    elif arg_type == 'i64':
+                        _ph4 = f"%nc_sa{self.temp_counter}"
+                        self.temp_counter += 1
+                        if not hasattr(self, 'pending_instructions'):
+                            self.pending_instructions = []
+                        self.pending_instructions.append(
+                            f"  {_ph4} = ptrtoint {_slot_ptr} {arg_str} to i64")
+                        arg_str = _ph4
+                        val_type = arg_type
+                    elif arg_type.endswith('*'):
+                        _ph5 = f"%nc_sb{self.temp_counter}"
+                        self.temp_counter += 1
+                        if not hasattr(self, 'pending_instructions'):
+                            self.pending_instructions = []
+                        self.pending_instructions.append(
+                            f"  {_ph5} = bitcast {_slot_ptr} {arg_str} to {arg_type}")
+                        arg_str = _ph5
+                        val_type = arg_type
                 if val_type != arg_type:
                     # NB: get_operand_type op params geeft het param-type,
                     # maar de PARAM-VALUE zelf is al correct getypeerd —
                     # alleen casts als het écht een nieuw register is.
-                    # intern r9: MemoryRef-args ALTIJD coercen bij mismatch
+                    # internal-ref r9: MemoryRef-args ALTIJD coercen bij mismatch
                     # (r8 had de conditie geïnverteerd: i64-handle naar
                     # pointer-param werd overgeslagen — contextlib.ll
                     # `call i1 @channel_send(i64* %l21, i64 42)` met %l21
@@ -3616,7 +3997,7 @@ class LLVMIRGenerator:
                     # zelfde semantiek als C-backend (int64_t cast).
                     if not (hasattr(arg, 'name') and hasattr(self, 'parameter_names')
                             and arg.name in self.parameter_names):
-                        # intern r14: integer-literal naar POINTER-param:
+                        # internal-ref r14: integer-literal naar POINTER-param:
                         # `%NIROperand* 0` is illegaal ("integer constant
                         # must have integer type"). C-semantiek: NULL.
                         # (validator.ll nir_return(null): NIR Literal 0 naar
@@ -3639,7 +4020,7 @@ class LLVMIRGenerator:
         args_str = ", ".join(args)
         func_name = inst.function.name
 
-        # intern (klasse F): het r8-pad hierboven parkeerde ptrtoint-regels
+        # internal-ref (klasse F): het r8-pad hierboven parkeerde ptrtoint-regels
         # in self._pending_ptrtoint maar NIEMAND flushte die ooit — de
         # call gebruikte %nc_ca<N> zonder definitie ("use of undefined
         # value '%nc_ca4'", noodledb_test_noo854 streq-call). Voeg ze bij
@@ -3658,7 +4039,7 @@ class LLVMIRGenerator:
                 ret_type = builtin_return_types[func_name]
             else:
                 ret_type = self.function_return_types.get(func_name, "i64")
-            # intern: void-callee met NIR-dest (bijv. log_write(...) als
+            # internal-ref: void-callee met NIR-dest (bijv. log_write(...) als
             # statement-expr): LLVM staat geen naam op een void-call toe.
             # Dest droppen; het register is void (later gebruik = bug in
             # upstream NC, maar niet onze zorg hier).
@@ -3669,7 +4050,7 @@ class LLVMIRGenerator:
                 all_pending = pending + new_pending
                 prelude = '\n'.join(all_pending) + '\n' if all_pending else ''
                 return f"{prelude}call void @{_emit_name}({args_str})"
-            # intern mixed-mode ABI-fix (return-path): een C-gecompileerde
+            # internal-ref mixed-mode ABI-fix (return-path): een C-gecompileerde
             # (cross-backend) callee declareert ALLES als int64_t — ook een
             # float-return komt als i64 RAW BITS terug (C-body: _nc_fmul
             # e.d. leveren int64_t). Markeer het dest-register als raw-bits
@@ -3684,7 +4065,7 @@ class LLVMIRGenerator:
                                ("double", "float", "half"))
             if cross_float_ret:
                 ret_type = "i64"
-            # intern mixed-mode ABI-fix (return-path): de int64_t C-callee
+            # internal-ref mixed-mode ABI-fix (return-path): de int64_t C-callee
             # retourneert i64 RAW DOUBLE BITS. Vang de call op in een temp
             # en bitcast DIRECT naar double, zodat het dest-register een
             # ECHT float-register is — elke latere f-op/fcmp/store ziet
@@ -3704,7 +4085,7 @@ class LLVMIRGenerator:
                 prelude = '\n'.join(all_pending) + '\n' if all_pending else ''
                 return (f"{prelude}{tmp} = call i64 @{_emit_name}({args_str})\n"
                         f"  {dest} = bitcast i64 {tmp} to {float_ty}")
-            # intern r14: i1-returnende callee. NC/C-ABI kent géén i1-
+            # internal-ref r14: i1-returnende callee. NC/C-ABI kent géén i1-
             # waarden: alle consumers (icmp/store/br/select) nemen i64
             # aan (get_operand_type default). Roep in een temp aan en
             # zext i1->i64 zodat het NIR-dest-register i64 is — exact de
@@ -3721,6 +4102,21 @@ class LLVMIRGenerator:
                 prelude = '\n'.join(all_pending) + '\n' if all_pending else ''
                 return (f"{prelude}{tmp} = call i1 @{_emit_name}({args_str})\n"
                         f"  {dest} = zext i1 {tmp} to i64")
+            # internal-ref: raw-f64-bits runtime-return (int_to_float-familie,
+            # nc_math_*): vang op in temp + bitcast naar double zodat het
+            # NIR-dest een ECHT float-register is (zelfde patroon als het
+            # bewezen internal-ref cross-backend pad hierboven). Zonder dit deed
+            # de internal-ref store-coercie sitofp op de bits (P14/P22).
+            if func_name in self._RAW_F64_BITS_RET:
+                self.var_types[inst.dest.name] = "double"
+                tmp = f"%nc_fbr{self.temp_counter}"
+                self.temp_counter += 1
+                new_pending = getattr(self, 'pending_instructions', [])
+                self.pending_instructions = []
+                all_pending = pending + new_pending
+                prelude = '\n'.join(all_pending) + '\n' if all_pending else ''
+                return (f"{prelude}{tmp} = call i64 @{_emit_name}({args_str})\n"
+                        f"  {dest} = bitcast i64 {tmp} to double")
             # Store the type for this register
             self.var_types[inst.dest.name] = ret_type
             # Prepend any pending instructions from operand conversion
@@ -3774,7 +4170,7 @@ class LLVMIRGenerator:
                 "le": "ole", "sle": "ole",
             }
             pred = pred_map.get(inst.predicate, inst.predicate)
-            # intern r17 (bug 5, parser.ll): struct-VALUE operand in een
+            # internal-ref r17 (bug 5, parser.ll): struct-VALUE operand in een
             # float-compare (`fcmp one double %load_3821` met %load_3821:
             # %ASTNode). NC handle-ABI: struct in scalar-context = veld 0.
             # Eerst extractvalue 0, daarna de bestaande int/pointer-
@@ -3797,7 +4193,7 @@ class LLVMIRGenerator:
                     # zet var_types op 'i64' zodat de _t1-normalisatie
                     # hieronder (sitofp int->float) correct vuurt.
                     self.var_types[_m.group(1)] = 'i64'
-            # intern r9: fcmp-pad heeft dezelfde var_types-normalisatie
+            # internal-ref r9: fcmp-pad heeft dezelfde var_types-normalisatie
             # nodig als het int-pad (r8). Optie A: op1-reg is runtime een
             # INT (i64-load) maar NIR zei double — sitofp naar double
             # (ultra_memory_manager.ll: fcmp ogt double %load_95, i64-reg).
@@ -3809,9 +4205,25 @@ class LLVMIRGenerator:
                 if isinstance(inst.operand1, Register) else None
             if _t1 and _t1 != op_type:
                 if _t1 in self._INT_W:
+                    # internal-ref: GEP-geladen float-array-element zit als RAW
+                    # DOUBLE BITS in een i64-register (union {int64; double}
+                    # semantiek, zelfde als C-backend). sitofp leest de bits
+                    # als integer waarde (7.0-bits 0x401C... -> 4.6e18) en
+                    # maakt elke vergelijking stil onjuist (internal-ref
+                    # topk-selectie [0,0,0]). Bitcast i.p.v. sitofp wanneer
+                    # het register afkomstig is uit een GEP-load of een
+                    # raw-double slot; alleen echte ints (index/teller) zijn
+                    # sitofp.
+                    _op1_bare = getattr(inst.operand1, 'name', '')
+                    _gep_loaded = getattr(self, 'gep_loaded_value_regs', set())
+                    _raw_dbl = getattr(self, 'raw_double_slots', set())
                     _h = f"%nc_fc{self.temp_counter}"
                     self.temp_counter += 1
-                    all_pending.append(f"  {_h} = sitofp {_t1} {op1} to {op_type}")
+                    if (_op1_bare in _gep_loaded or _op1_bare in _raw_dbl) \
+                            and _t1 == "i64" and op_type in ("double", "float", "half"):
+                        all_pending.append(f"  {_h} = bitcast {_t1} {op1} to {op_type}")
+                    else:
+                        all_pending.append(f"  {_h} = sitofp {_t1} {op1} to {op_type}")
                     op1 = _h
                 elif _t1.endswith('*'):
                     # pointer-conditie: integer-vergelijking (handle ABI)
@@ -3825,16 +4237,24 @@ class LLVMIRGenerator:
                             "une": "ne", "ueq": "eq"}.get(pred, pred)
                     if op2.strip() in ('0', '0.0'):
                         op2 = '0'
-            # intern r9: op2-reg runtime int -> sitofp (math_ext.ll
+            # internal-ref r9: op2-reg runtime int -> sitofp (math_ext.ll
             # fcmp oeq double %t_428, %lg9 met %lg9: i64 global-load).
             _t2 = self.var_types.get(getattr(inst.operand2, 'name', ''), None) \
                 if isinstance(inst.operand2, Register) else None
             if _t2 and _t2 in self._INT_W and op_type in self._FLT_W:
+                # internal-ref: zelfde raw-double-bits correctie als op1 hierboven
+                _op2_bare = getattr(inst.operand2, 'name', '')
+                _gep_loaded2 = getattr(self, 'gep_loaded_value_regs', set())
+                _raw_dbl2 = getattr(self, 'raw_double_slots', set())
                 _h2 = f"%nc_fg{self.temp_counter}"
                 self.temp_counter += 1
-                all_pending.append(f"  {_h2} = sitofp {_t2} {op2} to {op_type}")
+                if (_op2_bare in _gep_loaded2 or _op2_bare in _raw_dbl2) \
+                        and _t2 == "i64" and op_type in ("double", "float", "half"):
+                    all_pending.append(f"  {_h2} = bitcast {_t2} {op2} to {op_type}")
+                else:
+                    all_pending.append(f"  {_h2} = sitofp {_t2} {op2} to {op_type}")
                 op2 = _h2
-            # intern r8: fcmp accepteert GEEN integer literals — untyped
+            # internal-ref r8: fcmp accepteert GEEN integer literals — untyped
             # `0` is een integer-constant en faalt met "integer constant
             # must have integer type". Maak int-literal operands double.
             if is_float:
@@ -3852,15 +4272,15 @@ class LLVMIRGenerator:
                 "le": "sle", "sle": "sle",
             }
             pred = pred_map.get(inst.predicate, inst.predicate)
-            # intern: pointer-vergelijking — integer literal 0 is illegaal
+            # internal-ref: pointer-vergelijking — integer literal 0 is illegaal
             # bij pointer-typen; gebruik null. (icmp op 2 pointers is legaal.)
             if op_type.endswith('*') and op2.strip() in ('0', 'null'):
                 op2 = 'null'
-            # intern r8: omgekeerd — int-icmp met null-literal (na
+            # internal-ref r8: omgekeerd — int-icmp met null-literal (na
             # ptrtoint-coercie van op1): i64 kent geen null, gebruik 0.
             elif not op_type.endswith('*') and op2.strip() == 'null':
                 op2 = '0'
-            # intern r7: operand-type menging (i8* param vs i64 handle,
+            # internal-ref r7: operand-type menging (i8* param vs i64 handle,
             # i1 vs i64, i8 vs i64). Coerce op2 naar op1's type (of
             # beide naar i64 als een van beide breder is). C-semantiek:
             # alles is int64_t; ptr == int via handle.
@@ -3868,7 +4288,7 @@ class LLVMIRGenerator:
             t2 = self.get_operand_type(inst.operand2)
             if isinstance(inst.operand2, Register) and inst.operand2.name in self.var_types:
                 t2 = self.var_types[inst.operand2.name]
-            # intern r8: op1 kan een gep-register (pointer) zijn dat
+            # internal-ref r8: op1 kan een gep-register (pointer) zijn dat
             # get_operand_type als i64 ziet — var_types weet beter (gui.ll:
             # while-cond op struct-field adres: icmp ne i64 %gep, 0).
             if isinstance(inst.operand1, Register) and inst.operand1.name in self.var_types:
@@ -3884,14 +4304,14 @@ class LLVMIRGenerator:
                     op1 = self._coerce(op1, t1, t2, coerce)
                     op_type = t2
                 elif t2 == 'i64' and t1.endswith('*'):
-                    # intern r8: op1 is een pointer (GEP-dest als while-
+                    # internal-ref r8: op1 is een pointer (GEP-dest als while-
                     # conditie, contextlib.ll): vergelijk als handle —
                     # ptrtoint op1 naar i64 (icmp ne i64 %gep, 0 = nulltest).
                     op1 = self._coerce(op1, t1, 'i64', coerce)
                     op_type = 'i64'
                 elif t1 in self._INT_W and t2 in self._INT_W \
                         and t1 != t2:
-                    # intern r14: integer breedte-menging (i1 call-result
+                    # internal-ref r14: integer breedte-menging (i1 call-result
                     # vs i64 0-literal, validator.ll reach_contains): C
                     # promoveert beide naar int64 — zext i1 naar i64
                     # i.p.v. icmp i1 %c1, 0(i64). Breedste wint.
@@ -3906,7 +4326,7 @@ class LLVMIRGenerator:
                     # default: op2 naar op1's type
                     op2 = self._coerce(op2, t2, t1, coerce)
             all_pending = all_pending + ['  ' + c for c in coerce]
-            # intern r8: post-coercie normalisatie — als op1 via ptrtoint
+            # internal-ref r8: post-coercie normalisatie — als op1 via ptrtoint
             # naar i64 is gebracht (handle-vergelijking) is op_type nu int,
             # maar op2 kan dan nog de pointer-literal 'null' bevatten
             # (fib.ll: icmp eq i64 %nc_cp3, null). null is pointer-only;
@@ -3938,7 +4358,7 @@ class LLVMIRGenerator:
         self.pending_instructions = []
         all_pending = pending + new_p1 + new_p2 + new_p3
 
-        # intern r4: cond kan i64 zijn (string_equals returned i64) —
+        # internal-ref r4: cond kan i64 zijn (string_equals returned i64) —
         # select vereist i1. trunc i64->i1.
         cond_type = self.get_operand_type(inst.condition)
         if cond_type not in ("i1",):
@@ -3950,7 +4370,7 @@ class LLVMIRGenerator:
         # Get the type of the values being selected
         val_type = self.get_operand_type(inst.true_value)
 
-        # intern r4: string-literal operands komen als i8* @.str binnen
+        # internal-ref r4: string-literal operands komen als i8* @.str binnen
         # maar de NC-ABI is i64 handles — beide kanten ptrtoint'en zodat
         # select uniform i64 is (store naar i64* verwacht i64).
         def _to_i64(v: str, vt: str) -> str:
@@ -4035,14 +4455,14 @@ class LLVMIRGenerator:
             self.var_types = {}
         if is_struct:
             # Struct field access: result is pointer to field value.
-            # intern r5: de GEP instructie EMIT een pointer (i64* for NC
+            # internal-ref r5: de GEP instructie EMIT een pointer (i64* for NC
             # i64-velden). var_types moet het emitted type reflecteren —
             # "i64" hier zette leidde tot "store i64 %gep" (ptr zonder
             # ptrtoint, 'defined with type ptr but expected i64').
             # Consumers (store r5-blok, load path) doen ptrtoint/inttoptr.
             self.var_types[inst.dest.name] = "i64*"
         else:
-            # intern (perf-klasse): non-struct GEP met POINTER-to-STRUCT
+            # internal-ref (perf-klasse): non-struct GEP met POINTER-to-STRUCT
             # source (noodledb_sql_perf ct.chunks: **ColumnarChunk = array
             # van HANDLES): elementen zijn i64-handles, GEEN %ColumnarChunk
             # aggregates. GEP dan als i64-array + var_types i64, zodat de
@@ -4053,7 +4473,7 @@ class LLVMIRGenerator:
                 _pee = getattr(_st_raw, 'pointee_type', None)
                 if _pee is not None and type(_pee).__name__ == 'StructType':
                     struct_type_str = 'i64'
-            # intern r17 (bug 6, pathlib.ll): NON-struct GEP met POINTER-
+            # internal-ref r17 (bug 6, pathlib.ll): NON-struct GEP met POINTER-
             # typed source (i8* = **int8 array van string-pointers) adresseert
             # POINTERS. NC slaat pointers op als i64-handles; C-backend:
             # gep = (int64_t*)arr + i; *(int64_t*)gep. Dus element-type i64
@@ -4066,10 +4486,10 @@ class LLVMIRGenerator:
             self.var_types[inst.dest.name] = f"{struct_type_str}*"
         
         # Get base pointer
-        # intern: prefix-regels (handle-conversies) als list — meerdere
+        # internal-ref: prefix-regels (handle-conversies) als list — meerdere
         # instructies (load + inttoptr) kunnen nodig zijn.
         gep_prefix_lines = []
-        # intern r8: genest-conversie guard. Het global-base pad hierboven
+        # internal-ref r8: genest-conversie guard. Het global-base pad hierboven
         # emit zelf al inttoptr naar {struct_type_str}* — het tweede
         # i64-handle pad hieronder mag dan NIET nogmaals casten
         # (macros.ll: %nc_gh1 = inttoptr i64 to i64* gevolgd door
@@ -4078,7 +4498,7 @@ class LLVMIRGenerator:
         if isinstance(inst.base_ptr, Register):
             base_name = inst.base_ptr.name
             _bt = self.var_types.get(base_name, 'i64')
-            # intern: module-global base (@name, i64-handle) — load + inttoptr
+            # internal-ref: module-global base (@name, i64-handle) — load + inttoptr
             if base_name in self._module_global_names:
                 h = f"%nc_gh{self.temp_counter}"
                 self.temp_counter += 1
@@ -4091,13 +4511,13 @@ class LLVMIRGenerator:
                 base = h
                 _base_already_ptr = True
             # For struct field access, use the variable directly (don't load)
-            # intern: alléén als het een ECHTE struct-alloca is (var_types
+            # internal-ref: alléén als het een ECHTE struct-alloca is (var_types
             # begint met '%', uit gen_alloc op een StructType-AllocInst).
             elif is_struct and hasattr(self, 'allocated_vars') and base_name in self.allocated_vars \
                     and _bt.startswith('%') \
                     and base_name not in getattr(self, 'ptr_slot_vars', set()):
                 base = self.name_mangler.mangle(base_name)
-            # intern: pointer-SLOT (let block: *MemoryBlock): de alloca
+            # internal-ref: pointer-SLOT (let block: *MemoryBlock): de alloca
             # bevat de struct-pointer. Load hem en gebruik direct als
             # GEP-base (geen inttoptr nodig — het is al %S*).
             elif is_struct and base_name in getattr(self, 'ptr_slot_vars', set()):
@@ -4106,7 +4526,7 @@ class LLVMIRGenerator:
                 slot_ty = self.var_types.get(base_name, _bt)
                 gep_prefix_lines.append(
                     f"{h} = load {slot_ty}, {slot_ty}* {self.name_mangler.mangle(base_name)}")
-                # intern r14: het slot kan als I64-handle ge-schreven zijn
+                # internal-ref r14: het slot kan als I64-handle ge-schreven zijn
                 # (r7d slot-content tracking zet var_types op i64 na een
                 # store-i64 op dit slot), terwijl deze GEP een %Struct* base
                 # nodig heeft. validator.ll convert_ref_expr: het %operand
@@ -4119,7 +4539,7 @@ class LLVMIRGenerator:
                         f"{h2} = inttoptr {slot_ty} {h} to {struct_type_str}*")
                     h = h2
                 base = h
-            # intern: struct-GEP op een i64 HANDLE-slot (let q = p; q.x = v).
+            # internal-ref: struct-GEP op een i64 HANDLE-slot (let q = p; q.x = v).
             # %q is een alloca-i64 met daarin de heap-handle; GEP heeft de
             # STRUCT-POINTER nodig: load handle + inttoptr. Parameters en
             # gewone i64-regs bevatten de handle direct: alleen inttoptr.
@@ -4141,14 +4561,14 @@ class LLVMIRGenerator:
                     gep_prefix_lines.append(
                         f"{h} = inttoptr i64 {self.name_mangler.mangle(base_name)} to {struct_type_str}*")
                 base = h
-            # intern: array-buffer bases (alloca'd in gen_alloc) zijn
+            # internal-ref: array-buffer bases (alloca'd in gen_alloc) zijn
             # zelf al pointers — direct gebruiken, niet laden.
             elif not is_struct and hasattr(self, 'array_buffer_vars') \
                     and base_name in self.array_buffer_vars:
                 base = self.name_mangler.mangle(base_name)
             else:
                 base = self.operand_to_string(inst.base_ptr)
-                # intern r5: struct-GEP base is een i64 HANDLE uit een
+                # internal-ref r5: struct-GEP base is een i64 HANDLE uit een
                 # call-result (noodle_alloc/sizeof) of expressie — de GEP
                 # verwacht %Struct*. inttoptr (bug70_test*.ll:
                 # getelementptr %TestNode, %TestNode* %t_10971 waar
@@ -4163,14 +4583,36 @@ class LLVMIRGenerator:
                         base = h
         else:
             base = self.operand_to_string(inst.base_ptr)
+            # internal-ref fix2b (noo632): struct-GEP op een INLINE CALL die
+            # het STRUCT BY-VALUE retourneert (mk632(3).b). operand_to_string
+            # emit `%c1 = call %Rec632 @mk632(...)` in pending_instructions
+            # en geeft %c1 terug — een aggregate-WAARDE, geen pointer.
+            # GEP-base moet %Rec632* zijn: spill naar een temp alloca en
+            # gebruik het slot-adres (zelfde patroon als coerce-pad r8
+            # %nc_sv). De spill-regels landen in gep_prefix_lines en de
+            # internal-ref flush plaatst de call-def ervóór -> SSA-volgorde
+            # call -> alloca -> store -> GEP. Zonder dit:
+            # "'%c1' defined with type '%Rec632' but expected 'ptr'"
+            # (noodledb_test_noo632, mass-compile-gate internal-ref).
+            if is_struct and isinstance(inst.base_ptr, CallInst):
+                _callee = getattr(getattr(inst.base_ptr, 'function', None),
+                                  'name', '')
+                _crt = self.function_return_types.get(_callee, 'i64')
+                if _crt.startswith('%') and not _crt.endswith('*'):
+                    slot = f"%nc_gs{self.temp_counter}"
+                    self.temp_counter += 1
+                    gep_prefix_lines.append(f"{slot} = alloca {_crt}, i64 1")
+                    gep_prefix_lines.append(
+                        f"store {_crt} {base}, {_crt}* {slot}")
+                    base = slot
 
-        # intern: NC arrays zijn int64 handles. Als de base een
+        # internal-ref: NC arrays zijn int64 handles (internal-ref). Als de base een
         # geladen handle is (i64) en geen directe array-buffer/struct,
         # converteer naar pointer: inttoptr vóór de GEP-regel.
         # (C-backend doet dit impliciet via int64_t casts.)
-        # intern: schrijft nu in gep_prefix_lines (uniform met bovenstaande).
+        # internal-ref: schrijft nu in gep_prefix_lines (uniform met bovenstaande).
         if not is_struct and not _base_already_ptr:
-            # intern (runtime-klasse): base kan ook een MemoryRef zijn
+            # internal-ref (runtime-klasse): base kan ook een MemoryRef zijn
             # (ghost-alloca slot) waarvan operand_to_string een %l<N> i64-
             # load-temp emit — dan geen Register-base maar WEL een i64-
             # waarde die inttoptr nodig heeft.
@@ -4178,12 +4620,12 @@ class LLVMIRGenerator:
                 else getattr(inst.base_ptr, 'address', None)
             bn = _bp_reg.name if isinstance(_bp_reg, Register) else None
             _bt_w = self.var_types.get(bn, 'i64') if bn else ''
-            # intern r11: smalle int-bases (i8/i16/i32 handles uit char-
+            # internal-ref r11: smalle int-bases (i8/i16/i32 handles uit char-
             # slots, validator.ll: %load = load i8 uit %buf-alloca) zijn
             # AFGEKAPTE 64-bit handles. C-backend leest ze als int64_t
             # (integer promotion) — sext naar i64, dan inttoptr.
             _narrow = _bt_w in ('i1', 'i8', 'i16', 'i32')
-            # intern (runtime-klasse): base ge-emit als %l<N>-load-temp
+            # internal-ref (runtime-klasse): base ge-emit als %l<N>-load-temp
             # (ghost-alloca slot zoals gep_addr_137509) is een i64-WAARDE,
             # ook al staat var_types op 'i64*' — zonder inttoptr geeft de
             # chained-GEP "getelementptr i64, i64* %l12" met %l12: i64
@@ -4206,12 +4648,20 @@ class LLVMIRGenerator:
                     gep_prefix_lines.append(
                         f"{_sh2} = {_op2} {_bt_w} {base} to i64")
                     base = _sh2
+                import os as _os, sys as _sys
+                if _os.environ.get('NOO3158_DBG'):
+                    print(f"[GEPDBG] base={base} bn={bn} _bt_w={_bt_w!r} "
+                          f"vt_bn={self.var_types.get(bn)!r} "
+                          f"vt_base={self.var_types.get(base.lstrip('%'))!r} "
+                          f"slot_ct={self._slot_content_types.get(bn)!r} "
+                          f"ptr_slot={bn in getattr(self,'ptr_slot_vars',set())} "
+                          f"arrbuf={bn in getattr(self,'array_buffer_vars',set())}", file=_sys.stderr)
                 gep_prefix_lines.append(
                     f"{h} = inttoptr i64 {base} to "
                     f"{struct_type_str}*")
                 base = h
 
-        # intern (klasse C): STRUCT-GEP op een base die een geladen
+        # internal-ref (klasse C): STRUCT-GEP op een base die een geladen
         # HANDLE is (i64) — de elif-keten hierboven dekt globals, echte
         # struct-allocs, ptr-slots en handle-slots, maar NIET het geval
         # waarin operand_to_string een LOAD-temp (%l<N>) teruggeeft voor
@@ -4219,7 +4669,7 @@ class LLVMIRGenerator:
         # de GEP zegt dan '%Struct* %l3' -> "defined with type 'i64' but
         # expected 'ptr'" (nc_to_nir.ll LoopContext, ultra_memory.ll
         # UltraTierStats). C-backend semantiek: handle = pointer-waarde;
-        # inttoptr naar het struct-type (zelfde als intern r14-pad).
+        # inttoptr naar het struct-type (zelfde als internal-ref r14-pad).
         if is_struct and base.startswith('%'):
             _bt_c = self.var_types.get(base.lstrip('%'), '')
             if _bt_c in ('i64', 'i1', 'i8', 'i16', 'i32'):
@@ -4235,7 +4685,7 @@ class LLVMIRGenerator:
         indices = []
         for idx in inst.indices:
             idx_val = self.operand_to_string(idx)
-            # intern r10: smalle int-regs (i8/i16/i32) als GEP-index zijn
+            # internal-ref r10: smalle int-regs (i8/i16/i32) als GEP-index zijn
             # illegaal — C-backend doet integer promotion (i8-index +
             # 2-header als int). unicodedata.ll: %idx_adj geladen uit een
             # char-slot (i8) moet naar i64 ge-sext vóór gebruik.
@@ -4248,7 +4698,7 @@ class LLVMIRGenerator:
                     gep_prefix_lines.append(
                         f"{_sh} = sext {_it} {idx_val} to i64")
                     idx_val = _sh
-            # intern r10: @.str-globals als GEP-index (ultra_memory_manager:
+            # internal-ref r10: @.str-globals als GEP-index (ultra_memory_manager:
             # `i64 @.str.1` — string-key array-lookup) — ptrtoint naar i64
             # eerst, want een GEP-index moet een integer zijn.
             if idx_val.strip().startswith('@.str'):
@@ -4259,7 +4709,7 @@ class LLVMIRGenerator:
                 idx_val = _sh
             if is_struct:
                 # Struct field access uses i32
-                # intern (klasse B): index-REGISTER met i64-type moet ook
+                # internal-ref (klasse B): index-REGISTER met i64-type moet ook
                 # ALS i64 in de GEP staan — "i32 %load" waar %load een i64
                 # is geeft "defined with type 'i64' but expected 'i32'"
                 # (benchmark_ultramemory results[i], sql_parser tokens[n]).
@@ -4267,12 +4717,13 @@ class LLVMIRGenerator:
                 # dus emit het werkelijke register-type. Literal-indexen
                 # blijven i32.
                 _idx_ll = "i32"
-                # intern: raadpleeg var_types voor de EMITTED index-
+                # internal-ref: raadpleeg var_types voor de EMITTED index-
                 # string — bij een Register met onbekende naam (namespace/
                 # type) emit operand_to_string een %nc_box-temp (i64 via
                 # ptrtoint) en staat het type op de TEMP-naam, niet op
                 # idx.name. Zonder deze lookup: "defined with type 'i64'
-                # but expected 'i32'" (inc_probe r285867).
+                # but expected 'i32'" (inc_probe r285867). Geport vanuit
+                # publieke staging.
                 if idx_val.startswith('%'):
                     _cands = [idx_val.strip().lstrip('%')]
                     if isinstance(idx, Register):
@@ -4287,14 +4738,30 @@ class LLVMIRGenerator:
                 # Pointer arithmetic uses i64
                 indices.append(f"i64 {idx_val}")
         
-        # intern: non-struct GEPs met MEERDERE indices zijn ILLEGAAL in LLVM
+        # internal-ref: geneste calls als GEP-base (bv. base_ptr=CallInst uit
+        # `(ndb_astptrarr_get(a,i)).veld`) landen via operand_to_string ->
+        # _generate_nested_call in pending_instructions. gen_gep flushte
+        # die NIET: de call-def verscheen pas bij de volgende instructie
+        # (gen_icmp), NA de GEP-regel die het resultaat al gebruikt ->
+        # use-before-def in LLVM. clang -O0 accepteert dit zonder verifier-
+        # error en leest een ongeinitialiseerd spill-slot (bewezen: SEGV in
+        # ndb_exec_select op movq 0x190(%rax) met rax=garbage uit een
+        # nooit-beschreven -0x7a38(%rbp) slot). Fix: flush pending VÓÓR
+        # de GEP-regels. Volgorde is SSA-valid: alle pend-defs (base-call
+        # + index-calls) staan vóór hun uses (inttoptr-prefixes + GEP).
+        _p1410 = getattr(self, 'pending_instructions', [])
+        self.pending_instructions = []
+        if _p1410:
+            gep_prefix_lines = _p1410 + gep_prefix_lines
+        
+        # internal-ref: non-struct GEPs met MEERDERE indices zijn ILLEGAAL in LLVM
         # (alleen aggregates mogen multi-index; i64 is geen aggregate). De
         # C-backend chaint die gevallen: _gep1 = base+0; _gep2 = _gep1+0.
         # Zelfde strategie hier: emit één GEP per index, elk op het vorige
         # resultaat. (Komt o.a. voor bij p.x-loads waar de NIR-converter de
         # base als i64-handle ziet en [0,0]-indices meegeeft.)
         if not is_struct and len(indices) > 1:
-            # intern r8: var_types + gep_result_regs ook voor het chained-pad
+            # internal-ref r8: var_types + gep_result_regs ook voor het chained-pad
             # (return hieronder sloeg de registratie op regel ~3225 over —
             # channel.ll: %gep_132 was dan 'i64' in var_types en de
             # MemoryRef-arg-coercie vuurde niet: 'ptr but expected i64').
@@ -4305,7 +4772,7 @@ class LLVMIRGenerator:
             chained = []
             cur_base = base
             for k, idx_str in enumerate(indices):
-                # intern fix: de LAATSTE GEP krijgt de dest-naam — NIR's
+                # internal-ref fix: de LAATSTE GEP krijgt de dest-naam — NIR's
                 # LoadInst address refereert aan de GEP-dest, dus het finale
                 # veld-adres moet op de naam staan (was: eerste index kreeg
                 # dest -> load las offset 0 = verkeerd veld, P09 3707 vs 3730).
@@ -4327,7 +4794,7 @@ class LLVMIRGenerator:
         # al het correcte emitted type 'i64*'; dit blok schreef het terug
         # naar 'i64' waardoor downstream "inttoptr i64 %gep" op een ptr
         # werd ge-emit — compiler.ll/concurrent klasse.)
-        # intern: registreer GEP-resultaatregisters (array element adressen)
+        # internal-ref: registreer GEP-resultaatregisters (array element adressen)
         if not hasattr(self, 'gep_result_regs'):
             self.gep_result_regs = set()
         self.gep_result_regs.add(inst.dest.name)
@@ -4350,7 +4817,7 @@ class LLVMIRGenerator:
         """
         dest = self.name_mangler.mangle(inst.dest.name)
 
-        # intern r16: pending flush aan het BEGIN — operand_to_string kan
+        # internal-ref r16: pending flush aan het BEGIN — operand_to_string kan
         # geneste GEP-operanden in pending_instructions parkeren (r7-pad).
         # Zonder flush werd de cast-regel ge-emit vóór de GEP-definitie
         # (gui.ll: "%cast = bitcast i64 %t_.. " vóór "%t_.. = getelementptr")
@@ -4401,20 +4868,19 @@ class LLVMIRGenerator:
         src_type = self.type_mapper.map_type(inst.src_type)
         dst_type = self.type_mapper.map_type(inst.dst_type)
 
-        # intern: NIR src_type kan 'int' zeggen terwijl de value-reg op
+        # internal-ref: NIR src_type kan 'int' zeggen terwijl de value-reg op
         # runtime een POINTER is (bijv. GEP-copy van een *void param).
         # Gebruik het bekende runtime-type uit var_types.
-        # intern r9: lookup ALGEMEEN (niet alleen ptr) — ook FLOAT-regs
+        # internal-ref r9: lookup ALGEMEEN (niet alleen ptr) — ook FLOAT-regs
         # (fadd double %ms, 0.0 param-copies): NIR zei i64, gen_bitcast
         # emitte dan trunc i64->i32 op een double-reg (benchmark_noodledb,
         # parser, interpreter: 'defined with type double but expected i64').
         # Met runtime-src wordt dit fptosi double->i32 (C: (int32_t)ms).
-        # intern r16: ook GEPInst als directe operand (r7 pending-pad in
+        # internal-ref r16: ook GEPInst als directe operand (r7 pending-pad in
         # operand_to_string) — het emitted pointer-type staat in
         # var_types[gep.dest.name]. Zonder deze lookup blijft src_type 'i64'
         # en emitte de final bitcast i64->i64 op een PTR-reg
-        # (gui.ll/app_gui.ll: "'%t_..' defined with type 'ptr' but
-        # expected 'i64'").
+        # (gui-include-ll: "'%t_..' defined with type 'ptr' but expected 'i64'").
         _val_reg_name = None
         if isinstance(inst.value, Register):
             _val_reg_name = inst.value.name
@@ -4430,7 +4896,7 @@ class LLVMIRGenerator:
                           "half", "float", "double") or rt.endswith('*'):
                     src_type = rt
 
-        # intern: string-globals (@.str.N) zijn POINTERS, geen ints. Een
+        # internal-ref: string-globals (@.str.N) zijn POINTERS, geen ints. Een
         # BitcastInst met src @.str.N en src_type=i64 (NIR dacht: int
         # handle) moet als i8*-naar-doel gaan: alleen ptrtoint is dan nog
         # nodig, of niets als het doel zelf al pointer is.
@@ -4438,7 +4904,7 @@ class LLVMIRGenerator:
             # echte source: i8* (string global)
             src_type = 'i8*'
             if not dst_type.endswith('*'):
-                # intern r17: registreer het resultaat-type VOOR de
+                # internal-ref r17: registreer het resultaat-type VOOR de
                 # early-return. Zonder deze regel zag de store-laag een
                 # ongetypeerd dest (default i64) en coerce-de daarna nogmaals
                 # (trunc i64->i8 op een i8-register = illegaal;
@@ -4458,7 +4924,7 @@ class LLVMIRGenerator:
         
         # Choose the right instruction based on type categories
         if src_is_ptr and not dst_is_ptr:
-            # intern: ptr -> double bestaat niet in LLVM (ptrtoint target
+            # internal-ref: ptr -> double bestaat niet in LLVM (ptrtoint target
             # moet integer zijn). Eerst ptrtoint naar i64; als het doel een
             # float-type is daarna sitofp. Voorheen werd ptrtoint ... to
             # double ge-emit (format: invalid cast opcode, invalid .ll).
@@ -4470,7 +4936,7 @@ class LLVMIRGenerator:
             # Pointer to integer: use ptrtoint
             return _flush(f"{dest} = ptrtoint {src_type} {value} to {dst_type}")
         elif not src_is_ptr and dst_is_ptr:
-            # intern r14b: by-VALUE struct -> pointer naar ( hetzelfde
+            # internal-ref r14b: by-VALUE struct -> pointer naar ( hetzelfde
             # struct-type. inttoptr werkt alleen op ints, niet op structs
             # (validator.ll: "invalid cast opcode for cast from
             # '%SSAUseList' to 'ptr'"). C-semantiek: by-value arg naar
@@ -4486,7 +4952,7 @@ class LLVMIRGenerator:
             # Integer to pointer: use inttoptr
             return _flush(f"{dest} = inttoptr {src_type} {value} to {dst_type}")
         elif not src_is_ptr and not dst_is_ptr and src_type != dst_type:
-            # intern: int->int en float->float casts zijn GEEN bitcast
+            # internal-ref: int->int en float->float casts zijn GEEN bitcast
             # (bitcast vereist gelijke breedte + zelfde category). LLVM
             # gebruikt trunc/zext/sext voor ints, fptrunc/fpext voor
             # floats, sitofp/fptosi voor int<->float.
@@ -4771,7 +5237,7 @@ class LLVMIRGenerator:
     # =====================
 
     def _is_defined_register(self, name: str) -> bool:
-        """intern r4: is deze register-naam ergens gedefinieerd?
+        """internal-ref r4: is deze register-naam ergens gedefinieerd?
 
         param | alloca (allocated_vars) | global | gedefinieerd als dest in
         een willekeurige instructie van de huidige functie. De ghost-reg
@@ -4787,7 +5253,7 @@ class LLVMIRGenerator:
         return name in getattr(self, '_current_fn_defined_regs', set())
 
     def _box_global_counter(self, name: str) -> int:
-        """intern r4: stabiele global-index per naam (één @.nc_box_N per
+        """internal-ref r4: stabiele global-index per naam (één @.nc_box_N per
         unieke naam per module); herhaalde calls hergebruiken de global
         maar krijgen een verse temp per call-site."""
         if not hasattr(self, '_box_gidx'):
@@ -4797,9 +5263,24 @@ class LLVMIRGenerator:
         return self._box_gidx[name]
 
     def _box_unknown_name(self, name: str) -> str:
-        """intern r4: onbekende naam (namespace/type zoals Array, os,
+        """internal-ref r4: onbekende naam (namespace/type zoals Array, os,
         native) boxen als string-constante — zelfde semantiek als de
         C-backend (SELFHOST-048). private constant + ptrtoint -> i64."""
+        # internal-ref guard: TEMP-namen (new_temp: prefix_counter, zie
+        # nc_to_nir new_temp) zijn GEEN user-identifiers. Als zo'n naam
+        # hier aankomt is zijn definitie verloren (bewezen geval: DCE
+        # verwijderde een LoadInst waarvan de use in een GENESTE GEPInst
+        # in Store.value zat — get_operands zag de indices niet). Boxen
+        # maakt er stil een pointer-som mee (tok.text = source +
+        # adres("load_9146") = 2*source-41611, SEGV). Dan hard falen:
+        # build-fout is beter dan een stilletjes verkeerde binary.
+        import re as _re
+        if _re.fullmatch(r'(t|ld|load|arg|gep|cast|ptrval|sc_res|sc|nc_\w+?)_\d+', name):
+            raise RuntimeError(
+                f"internal-ref: temp-register '{name}' is niet gedefinieerd "
+                f"maar wordt gebruikt — definitie verloren (DCE/geneste-"
+                f"instructie-klasse). Bouw met --no-optimize om te "
+                f"confirmeren; dit is een compiler-bug, geen user-code.")
         escaped = "".join(
             f"\\{ord(c):02X}" if not (c.isalnum() or c == "_") else c
             for c in name)
@@ -4824,18 +5305,18 @@ class LLVMIRGenerator:
             self.pending_instructions = []
         self.pending_instructions.append(
             f"  {h} = ptrtoint i8* {gname} to i64")
-        # intern (GEP-index i64/i32): registreer het temp-type — gen_gep
+        # internal-ref (GEP-index i64/i32): registreer het temp-type — gen_gep
         # raadpleegt var_types voor de EMITTED index-string; zonder deze
         # registratie valt een %nc_box-temp als index terug op i32 terwijl
         # de definitie i64 is (inc_probe r285867: "defined with type 'i64'
-        # but expected 'i32'").
+        # but expected 'i32'"). Geport vanuit publieke staging.
         if not hasattr(self, 'var_types'):
             self.var_types = {}
         self.var_types[h[1:]] = 'i64'
         return h
 
     def _struct_size_bytes(self, ptr_ty: str) -> int:
-        """intern: byte-grootte van een %Struct* LLVM-type.
+        """internal-ref: byte-grootte van een %Struct* LLVM-type.
 
         Via type_mapper.struct_info (veld-lijst) indien aanwezig; anders
         16 (veilige default voor kleine structs). Alle NC-velden zijn
@@ -4861,9 +5342,8 @@ class LLVMIRGenerator:
 
     def operand_to_string(self, op: NIROperand) -> str:
         """Convert NIR operand to LLVM IR string"""
-        # Pariteit met C-backend _resolve_literal: een None-
-        # operand (default-init pad, ReturnInst zonder waarde) is een
-        # veilige i64 nul in de IR, nooit Python-str "None".
+        # internal-ref: None-operand (default-init pad, ReturnInst zonder
+        # waarde) -> veilige i64 nul, nooit Python-str "None" in de IR.
         if op is None:
             return "0"
         # Handle nested ArithmeticInst - generate inline and return temp
@@ -4880,7 +5360,7 @@ class LLVMIRGenerator:
         
         if isinstance(op, Register):
             name = op.name
-            # intern: module-global gebruikt als waarde -> inline load
+            # internal-ref: module-global gebruikt als waarde -> inline load
             if name in self._module_global_names:
                 return self._generate_load_for_global(name)
             # Check if this is a parameter (direct value, NO load needed)
@@ -4901,7 +5381,7 @@ class LLVMIRGenerator:
             # Also try with % prefix
             if f"%{name}" in self.mangled_names:
                 return self.mangled_names[f"%{name}"]
-            # intern r4: onbekende register-naam (type/namespace naam zoals
+            # internal-ref r4: onbekende register-naam (type/namespace naam zoals
             # 'Array' in Array.isArray(obj), 'os', 'native'). De C-backend
             # (SELFHOST-048) boxt deze als string-constante; wij doen het
             #zelfde: private constant + ptrtoint -> i64. Voorkomt
@@ -4930,11 +5410,10 @@ class LLVMIRGenerator:
                 return cast_temp
             return f"@{op.name}"
         elif isinstance(op, Literal):
-            # Pariteit met C-backend _resolve_literal: een
-            # Literal(value=None) (AST-node met value=None, bv. default-init
-            # of null-literal) moet NOOIT als Python-str "None" in de IR
-            # belanden — clang faalt dan op `add i64 None, 0` (literal
-            # not materialized). Emit veilige i64 nul.
+            # internal-ref: pariteit met C-backend _resolve_literal — een
+            # Literal(value=None) (AST-node met value=None, bv. default-init)
+            # moet NOOIT als Python-str "None" in de IR belanden (clang:
+            # `add i64 None, 0`). Emit veilige i64 nul.
             if op.value is None:
                 return "0"
             if isinstance(op.value, str):
@@ -4944,7 +5423,7 @@ class LLVMIRGenerator:
                 return "1" if op.value else "0"
             elif isinstance(op.value, float):
                 # Float literal - use correct LLVM syntax
-                # intern (parser-klasse): Python '1e+16' is géén geldige
+                # internal-ref (parser-klasse): Python '1e+16' is géén geldige
                 # LLVM float-const — "integer constant must have integer
                 # type". Forceer notatie met punt of exponent-mantisse met
                 # punt (1.0e+16 / 0.5); inf/nan als hex-bits.
@@ -4973,10 +5452,23 @@ class LLVMIRGenerator:
             else:
                 return str(op.value)
         elif isinstance(op, MemoryRef):
+            # internal-ref: &var out-param (is_addr_of) naar een POINTER-param
+            # moet het SLOT-ADRES (%x alloca) doorgeven, NIET de geladen
+            # waarde. operand_to_string(Register) load't via allocated_vars
+            # (_generate_load_for_var) -> waarde 0 -> inttoptr -> callee
+            # store't naar adres 0 -> SEGV (bewezen: ndb_warmup_churn ->
+            # ndb_api_fetchall_batch crash +275; minirepro_outparam.nc
+            # RUN_RC=-4). Voor is_addr_of: mangle de naam direct (het
+            # alloca-register IS het adres; params vallen hier nooit
+            # omdat &param via shadow-alloca's loopt).
+            if getattr(op, 'is_addr_of', False) \
+                    and isinstance(op.address, Register) \
+                    and op.address.name in self.allocated_vars:
+                return self.name_mangler.mangle(op.address.name)
             addr = self.operand_to_string(op.address)
             return addr  # Just return the address
         elif isinstance(op, GEPInst):
-            # intern r7: nested GEP als operand (fw_support.ll e.a.): emit
+            # internal-ref r7: nested GEP als operand (fw_backup.ll e.a.): emit
             # de GEP-instructie zelf in pending_instructions en gebruik het
             # dest-register als operand-string. Vóór deze fix viel dit
             # door naar `return str(op)` en kwam de HELE instructieregel
@@ -4998,7 +5490,7 @@ class LLVMIRGenerator:
             # This is an AST node - should have been converted to NIR
             # Return placeholder to avoid corrupt LLVM IR
             return "0"
-        # intern r7: onbekend operand-object: geef NOOIT de str(op) terug
+        # internal-ref r7: onbekend operand-object: geef NOOIT de str(op) terug
         # (corrumpeert de IR-regel); veilige i64 nul.
         return "0"
     
@@ -5047,7 +5539,7 @@ class LLVMIRGenerator:
         # Store for later emission
         if not hasattr(self, 'pending_instructions'):
             self.pending_instructions = []
-        # intern r14: operand-type volgen i.p.v. hardcoded i64. Een
+        # internal-ref r14: operand-type volgen i.p.v. hardcoded i64. Een
         # geneste call als operand (bv. reach_contains → i1) gaf
         # 'icmp eq i64 %c1(i1)'. Breedte-integer-promotie: smalle int-
         # operands eerst naar de breedste-sext (spiegel van gen_arithmetic).
@@ -5081,7 +5573,7 @@ class LLVMIRGenerator:
         # Get function name
         func_name = inst.function.name if hasattr(inst.function, 'name') else str(inst.function)
         
-        # intern r14: signature-param-types eerst lookup-en (vóór de
+        # internal-ref r14: signature-param-types eerst lookup-en (vóór de
         # arg-loop) zodat elke arg naar het ECHTE param-type gecoerceerd
         # wordt (pointer-ABI) i.p.v. hardcode i64.
         _fsig_pre = self.function_signatures.get(func_name) or {}
@@ -5094,7 +5586,7 @@ class LLVMIRGenerator:
             # Check if this is a Literal (string/int/float/bool)
             if isinstance(arg, Literal):
                 arg_str = self.operand_to_string(arg)
-                # intern r14: int-literal naar pointer-param = NULL
+                # internal-ref r14: int-literal naar pointer-param = NULL
                 if _want.endswith('*') and arg_str.strip() in ('0', 'null'):
                     args.append(f"{_want} null")
                     continue
@@ -5131,7 +5623,7 @@ class LLVMIRGenerator:
                     if not hasattr(self, 'pending_instructions'):
                         self.pending_instructions = []
                     _src_t = _gt if _gt else 'i64'
-                    # intern r14b: by-VALUE struct-arg naar *T-param:
+                    # internal-ref r14b: by-VALUE struct-arg naar *T-param:
                     # inttoptr is illegaal op structs. Spill naar alloca
                     # en geef het adres (C: by-value arg = &arg).
                     # (validator.ll ssa_use_has_uses(uses, name) met uses:
@@ -5154,14 +5646,14 @@ class LLVMIRGenerator:
                         f"  {_ph} = ptrtoint {_gt} {arg_str} to {_want}")
                     args.append(f"{_want} {_ph}")
                 else:
-                    # intern r17: geen hardcoded i64 — gebruik het echte
+                    # internal-ref r17: geen hardcoded i64 — gebruik het echte
                     # signature-param-type (math_ext.ll: call i1 @is_nan
                     # kreeg `i64 %arg` terwijl de define double %x heeft).
                     # Beide non-pointer maar verschillend (i64 <-> double):
                     # _coerce zoals gen_call dat ook doet.
                     _fmt = _want if _want and _want.endswith('*') else (
                         _want if _want else 'i64')
-                    # intern r17 (bug 1, bigint.ll): STRUCT-VALUE naar
+                    # internal-ref r17 (bug 1, bigint.ll): STRUCT-VALUE naar
                     # int-param. NC handle-ABI: struct in int-context =
                     # veld 0 (spiegel van gen_arith r9: extractvalue 0).
                     # `%c1 = call i64 @str(i64 %t_262)` met %t_262: %BigInt
@@ -5183,7 +5675,7 @@ class LLVMIRGenerator:
                     args.append(f"{_fmt} {arg_str}")
         
         # Determine return type (default to i64)
-        # intern r14: gebruik de SIGNATURE i.p.v. hardcoded i64. De
+        # internal-ref r14: gebruik de SIGNATURE i.p.v. hardcoded i64. De
         # geneste call liep buiten gen_call om (via ICmp-operand) en kreeg
         # `call i64 @reach_contains(...)` terwijl de define i1 + %S*/i8*
         # params heeft (validator.ll: 'ptr but expected i64' én later
@@ -5199,7 +5691,7 @@ class LLVMIRGenerator:
         # Store for later emission
         if not hasattr(self, 'pending_instructions'):
             self.pending_instructions = []
-        # intern r14: i1-return via nested-call pad. Alle consumers van
+        # internal-ref r14: i1-return via nested-call pad. Alle consumers van
         # %c{N}-registers nemen i64 aan (NC/C-ABI: bool = int64; zie de
         # gen_call zext-fix). call i1 in een temp, zext naar i64 in het
         # temp_reg. Bewijs: validator.ll `%c1 = call i1 @reach_contains`
@@ -5218,10 +5710,10 @@ class LLVMIRGenerator:
         return temp_reg
     
     def _generate_load_for_global(self, gname: str) -> str:
-        """intern: inline load van een module-global (@name, i64-slot)."""
+        """internal-ref: inline load van een module-global (@name, i64-slot)."""
         if not hasattr(self, 'load_counter'):
             self.load_counter = 0
-        # intern: zelfde claim-guard als _generate_load_for_var.
+        # internal-ref: zelfde claim-guard als _generate_load_for_var.
         def _claimed_g(n: int) -> bool:
             nm = f"lg{n}"
             return (nm in self.mangled_names
@@ -5236,7 +5728,7 @@ class LLVMIRGenerator:
         if not hasattr(self, 'pending_loads'):
             self.pending_loads = []
         self.pending_loads.append(load_inst)
-        # intern r9: key ZONDER %-prefix — var_types keys zijn bare
+        # internal-ref r9: key ZONDER %-prefix — var_types keys zijn bare
         # register-namen overal elders (var_types.get('lg9'), niet '%lg9');
         # met prefix vonden r9 fcmp/call-lookups het type niet.
         self.var_types[f"lg{self.load_counter}"] = "i64"
@@ -5247,7 +5739,7 @@ class LLVMIRGenerator:
         # Create a unique temp register for this load
         if not hasattr(self, 'load_counter'):
             self.load_counter = 0
-        # intern (executor-klasse): NC-bron kan zelf vars heten die de
+        # internal-ref (executor-klasse): NC-bron kan zelf vars heten die de
         # load-temp-vorm hebben (noodledb_sql_executor.nc `let l329`) —
         # botst met %l{N} -> "multiple definition of local value named
         # 'l329'". Skip tellers die in deze functie al een naam claimen.
@@ -5275,7 +5767,7 @@ class LLVMIRGenerator:
         self.pending_loads.append(load_inst)
         
         # Track this temp register's type
-        # intern r9: key ZONDER %-prefix (bare naam), consistent met alle
+        # internal-ref r9: key ZONDER %-prefix (bare naam), consistent met alle
         # andere var_types-writes (gen_load, gen_call, ...).
         self.var_types[f"l{self.load_counter}"] = var_type
         
@@ -5283,8 +5775,7 @@ class LLVMIRGenerator:
 
     def operand_to_string_with_type(self, op: NIROperand, expected_type: str) -> str:
         """Convert NIR operand to LLVM IR string with type coercion for literals"""
-        # intern: None-guard (pariteit met operand_to_string / C-backend):
-        # Literal(value=None) of None-operand -> veilige nul, nooit "None".
+        # internal-ref: None-guard, zie operand_to_string.
         if op is None:
             return "0"
         if isinstance(op, Literal):
@@ -5369,7 +5860,7 @@ class LLVMIRGenerator:
         return self.string_constants[s]
 
     def escape_string(self, s: str) -> str:
-        """Escape string for LLVM IR (intern: per-BYTE, UTF-8).
+        """Escape string for LLVM IR (internal-ref: per-BYTE, UTF-8).
 
         Eerdere versie escapte per Unicode-codepoint: U+2713 werd
         ``\\2713`` (4 hex-cijfers — LLVM \\hh is MAX 2 hex, clang leest

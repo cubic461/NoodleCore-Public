@@ -54,7 +54,7 @@ int main(void) {
         int64_t b = nbf_begin();
         int64_t arr = nbf_begin_array();
         nbf_array_add(arr, nbf_make_str("noodle"));
-        nbf_array_add(arr, nbf_make_str("delta"));
+        nbf_array_add(arr, nbf_make_str("dell"));
         nbf_set_root(b, arr);
         int64_t sz;
         const uint8_t *buf = nbf_end(b, &sz);

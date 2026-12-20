@@ -1,4 +1,4 @@
-// noodledb_tensor.c -- NoodleDB TENSOR type C runtime
+// noodledb_tensor.c -- NoodleDB TENSOR type C runtime (internal-ref)
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
 // Tensor storage: N-dimensional double array with shape metadata.
@@ -271,7 +271,7 @@ int64_t ndb_tensor_to_text(int64_t t, char* buf, int64_t buf_len) {
     }
     for (int64_t e = 0; e < n; e++) {
         if (e > 0) {
-            // intern fix: brackets to close between elements e-1 and e =
+            // internal-ref fix: brackets to close between elements e-1 and e =
             // number of trailing zero digits of e in row-major mixed radix
             // (deepest axes that rolled over). The OUTERMOST bracket (axis 0)
             // never closes mid-stream. Old code closed down to axis 0,

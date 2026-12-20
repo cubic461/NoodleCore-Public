@@ -258,7 +258,7 @@ entry:
   ret %output
 }
 
-; SwiGLU MLP
+; SwiGLU MLP (used in LLaMA, etc.)
 define @swiglu_mlp(
     tensor<f32, [batch, seq, d_model]> %x,
     tensor<f32, [d_model, d_ff]> %w_gate,

@@ -1,5 +1,5 @@
 #!/bin/sh
-# NoodleCore installer (versioned layout).
+# NoodleCore installer (internal-ref fase 1 + fase 2: versioned layout).
 #
 # Installs NoodleCore from a repo checkout on a clean Linux/macOS machine:
 #   - creates a versioned install:  $PREFIX/versions/vX.Y.Z/venv
@@ -42,7 +42,9 @@ mkdir -p "$DEST" || fail2 "kan $DEST niet aanmaken"
 VENV_DIR="$DEST/venv"
 BIN_DIR="$PREFIX/bin"
 
-# --- 1. python3: kies de nieuwste versie (>= 3.11), niet de eerste de beste ---
+# --- 1. python3 ---
+# Kies de nieuwste python3 >= 3.11 uit PATH, niet zomaar de eerste (oude
+# versies draaien nieuwe software onnodig fragiel).
 # Nieuwste stabiel op 16nov 2026: 3.15.2 (python.org).
 best=""
 bestmaj=0; bestmin=0

@@ -1,4 +1,4 @@
-/* intern: publieke runtime-primitieven voor het single-TU pad.
+/* internal-ref: publieke runtime-primitieven voor het single-TU pad.
  *
  * De NC-stdlib (gc.nc, memory.nc, noodledb.nc, ...) declareert een klein
  * aantal `extern fn` runtime-primitieven die intern door de multi-TU
@@ -70,6 +70,18 @@ int64_t alloc_bytes(void) {
     return 0;
 }
 
+/* Compare-and-swap op een int64-slot onder een UNIEKE naam (gc.nc lock-cel,
+ * NOO-3455). De naam `atomic_compare_exchange` wordt geleverd door de
+ * NC-functie uit concurrent.nc (AtomicInteger-methode) en kan dus niet als
+ * extern-slot-CAS worden gebruikt. ptr = adres van een int64-slot. */
+int64_t nc_atomic_compare_exchange(int64_t ptr, int64_t expected, int64_t new_val) {
+    int64_t *slot = (int64_t *)(intptr_t)ptr;
+    if (!slot) {
+        return expected;
+    }
+    return __sync_val_compare_and_swap(slot, expected, new_val);
+}
+
 /* Compare-and-swap op een int64-slot (gc.nc lock-bits, jit_compiler.nc). */
 int64_t atomic_compare_exchange(int64_t ptr, int64_t expected, int64_t new_val) {
     int64_t *slot = (int64_t *)(intptr_t)ptr;
@@ -81,7 +93,7 @@ int64_t atomic_compare_exchange(int64_t ptr, int64_t expected, int64_t new_val) 
 }
 
 /* ============================================================
- * intern: NoodleDB v2 bridge shim (publiek single-TU pad).
+ * internal-ref: NoodleDB v2 bridge shim (publiek single-TU pad).
  *
  * Intern levert noodledb_bridge.c deze functies bovenop de v2 C-runtime
  * (noodle_rt_*). Die runtime hoort bij de private v2-track en zit niet

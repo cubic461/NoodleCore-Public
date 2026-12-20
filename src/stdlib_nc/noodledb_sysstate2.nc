@@ -1,5 +1,5 @@
-// noodledb_sysstate2.nc -- intern S1-v2: CONTINUE collector-ondersteuning.
-// Additief bovenop noodledb_sysstate.nc (intern, blijft ongewijzigd):
+// noodledb_sysstate2.nc -- internal-ref S1-v2: CONTINUE collector-ondersteuning.
+// Additief bovenop noodledb_sysstate.nc (internal-ref, blijft ongewijzigd):
 // v2 lost de systeemtabellen af met (ts, host) per rij -- append-only.
 //
 // Schema v2 (ts = epoch-seconds INT, host TEXT, alles append-only):
@@ -27,7 +27,7 @@
 //   sysstate2_load_pkglog(cur, path) -> int64
 //
 // Parsers zijn pure NC (byte-level). Bulk via ndb_api_executemany
-// (intern fast-path; TEXT-params bewezen 28sep). Geen fn-in-fn,
+// (internal-ref fast-path; TEXT-params bewezen 28sep). Geen fn-in-fn (internal-ref),
 // geen append/push (dodenlijst 19-20sep), if-haakjes verplicht, lengte als
 // parameter (alloc trackt geen lengte).
 
@@ -303,7 +303,7 @@ pub fn sysstate2_load_proc(cur: *NdbCursor, path: *int8) -> int64 {
         }
         k = k + 1
     }
-    noodle_free(flat as int64)
+    noodle_free(flat)
     noodle_free(b)
     if res == null_ptr() { return 0 - 2 }
     return nrows
@@ -363,7 +363,7 @@ pub fn sysstate2_load_mem(cur: *NdbCursor, path: *int8) -> int64 {
         }
         k = k + 1
     }
-    noodle_free(flat as int64)
+    noodle_free(flat)
     noodle_free(b)
     if res == null_ptr() { return 0 - 2 }
     return nrows
@@ -420,7 +420,7 @@ pub fn sysstate2_load_load(cur: *NdbCursor, path: *int8) -> int64 {
         }
         k = k + 1
     }
-    noodle_free(flat as int64)
+    noodle_free(flat)
     noodle_free(b)
     if res == null_ptr() { return 0 - 2 }
     return nrows
@@ -482,7 +482,7 @@ pub fn sysstate2_load_journal(cur: *NdbCursor, path: *int8) -> int64 {
         }
         k = k + 1
     }
-    noodle_free(flat as int64)
+    noodle_free(flat)
     noodle_free(b)
     if res == null_ptr() { return 0 - 2 }
     return nrows
@@ -567,7 +567,7 @@ pub fn sysstate2_load_pkglog(cur: *NdbCursor, path: *int8) -> int64 {
         }
         k = k + 1
     }
-    noodle_free(flat as int64)
+    noodle_free(flat)
     noodle_free(b)
     if res == null_ptr() { return 0 - 2 }
     return nrows

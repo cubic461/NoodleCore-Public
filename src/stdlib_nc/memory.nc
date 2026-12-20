@@ -38,7 +38,10 @@ fn alloc(size: int64): *void {
     
     // Allocate via FFI to C runtime
     // In self-hosted mode, this will call the OS directly
-    let ptr: *void = syscall_alloc(aligned_size + 16)  // +16 for header
+    // NOO-3455: MemoryBlock = 4 velden (size/flags/next/prev) = 32 bytes.
+    // Met +16 lagen next/prev in handle[0]/handle[1] van de gebruikersdata en
+    // overschreef first_block.prev = block veld 1 van het vorige blok.
+    let ptr: *void = syscall_alloc(aligned_size + 32)  // +32 for header
     
     if ptr == null {
         return null
@@ -60,21 +63,25 @@ fn alloc(size: int64): *void {
     block_count = block_count + 1
     
     // Return pointer after header
-    return (ptr as int64 + 16) as *void
+    return (ptr as int64 + 32) as *void
 }
 
 // Free memory (free equivalent)
-fn free(ptr: *void): void {
-    if ptr == null {
-        return
+// SIGNATUUR int64 (niet *void): rendert via RENAME_MAP naar noodle_free, en het
+// hele stdlib-ecosysteem roept noodle_free(<int64>) aan (extern-decl `p: int64`).
+// Met *void-param ontstond een int64↔pointer-conflict in alle TUs die memory.nc
+// includeren (~25 noodledb_*-modules, NOO-3455 r9/r10-cluster).
+fn free(ptr: int64): int64 {
+    if ptr == 0 {
+        return 0
     }
     
     // Get header
-    let block: *MemoryBlock = (ptr as int64 - 16) as *MemoryBlock
+    let block: *MemoryBlock = (ptr - 32) as *MemoryBlock
     
     // Validate block
     if block.size <= 0 {
-        return  // Invalid or already freed
+        return 0  // Invalid or already freed
     }
     
     // Remove from linked list
@@ -94,6 +101,7 @@ fn free(ptr: *void): void {
     
     // Mark as freed (but don't actually free for now - simple allocator)
     block.size = -block.size
+    return 0
 }
 
 // Copy memory (memcpy equivalent)

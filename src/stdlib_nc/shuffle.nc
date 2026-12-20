@@ -3,6 +3,8 @@
 
 // shuffle.nc - Shuffle utilities for NoodleCore
 // Ported from shuffle.py 2026-03-11
+// NOO-3455: rand_int(..) (Python-module-dialect) -> rand_int uit "random.nc"
+use "random.nc"
 
 // Fisher-Yates shuffle
 pub fn list(arr: list) -> list {
@@ -10,7 +12,7 @@ pub fn list(arr: list) -> list {
     let n = result.length()
     
     for i in range(n-1, 0, -1) {
-        let j = random.int(0, i+1)
+        let j = rand_int(0, i+1)
         let temp = result[i]
         result[i] = result[j]
         result[j] = temp
@@ -30,7 +32,7 @@ pub fn string(s: string) -> string {
 pub fn in_place(arr: list) -> list {
     let n = arr.length()
     for i in range(n-1, 0, -1) {
-        let j = random.int(0, i+1)
+        let j = rand_int(0, i+1)
         let temp = arr[i]
         arr[i] = arr[j]
         arr[j] = temp
@@ -61,7 +63,7 @@ pub fn sample(arr: list, n: int) -> list {
 // Get random element
 pub fn choice(arr: list) -> any {
     if arr.length() == 0 { return none }
-    let idx = random.int(0, arr.length())
+    let idx = rand_int(0, arr.length())
     return arr[idx]
 }
 

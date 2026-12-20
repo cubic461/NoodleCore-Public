@@ -3,319 +3,336 @@
 
 // sys.nc - System interface module for Noodle stdlib
 // Provides system calls, process management, and environment access
+//
+// NOO-3455: bron was TypeScript/Rust-dialect (module, never, map<..>,
+// tuple-return, tuple-destructuring, varargs, ptr<u8>) en compileerde
+// nooit. Herschreven in NC op de runtime-builtins uit
+// nc_runtime_builtins.h. API-vormen die NC niet heeft:
+//   - env_all() -> *List van "KEY=VALUE"-strings (env.nc-layout)
+//   - load_avg(idx) -> int64 x1000 (NC heeft geen int64->double bitcast)
+//   - memcpy/memset/memcmp -> verwijderd; gebruik memory.nc
+//   - syscall(num, ...args) -> verwijderd (varargs); geen runtime
 
-module stdlib.sys;
+use "collections.nc"
+use "env.nc"
 
-/// Exit codes
-public const EXIT_SUCCESS: i32 = 0;
-public const EXIT_FAILURE: i32 = 1;
+// Exit codes
+pub const SYS_EXIT_SUCCESS: int64 = 0
+pub const SYS_EXIT_FAILURE: int64 = 1
 
-/// Process exit
-public fn exit(code: i32) -> never {
-    __builtin_exit(code);
+// Process exit
+pub fn sys_exit(code: int64) -> void {
+    __builtin_exit(code)
 }
 
-/// Abort program immediately
-public fn abort() -> never {
-    __builtin_abort();
+// Abort program immediately
+pub fn sys_abort() -> void {
+    __builtin_abort()
 }
 
-/// Get environment variable
-public fn env_get(key: string) -> string? {
-    return __builtin_env_get(key);
+// Get environment variable ("" when not set)
+pub fn sys_env_get(key: str): str {
+    return env_get(key)
 }
 
-/// Set environment variable
-public fn env_set(key: string, value: string) -> bool {
-    return __builtin_env_set(key, value);
+// Set environment variable
+pub fn sys_env_set(key: str, value: str) -> bool {
+    return __builtin_env_set(key, value) == 1
 }
 
-/// Remove environment variable
-public fn env_unset(key: string) -> bool {
-    return __builtin_env_unset(key);
+// Remove environment variable
+pub fn sys_env_unset(key: str) -> bool {
+    return __builtin_env_unset(key) == 1
 }
 
-/// Check if environment variable exists
-public fn env_exists(key: string) -> bool {
-    return env_get(key) != null;
+// Check if environment variable exists
+pub fn sys_env_exists(key: str) -> bool {
+    return string_len(env_get(key)) > 0
 }
 
-/// Get all environment variables as map
-public fn env_all() -> map<string, string> {
-    let mut result: map<string, string> = {};
-    let vars = __builtin_env_all();
-    for (key, value) in vars {
-        result[key] = value;
+// All environment variables as a list of "KEY=VALUE" strings
+pub fn sys_env_all() -> *List {
+    let result: *List = list_new(8)
+    let envp: *int64 = __builtin_env_all()
+    if envp == null {
+        return result
     }
-    return result;
-}
-
-/// Execute system command and return output
-public fn exec(command: string, args: string = "") -> string {
-    return __builtin_exec(command, args);
-}
-
-/// Execute command with arguments array
-public fn exec_args(command: string, args: []string) -> string {
-    let args_str = string::join(args, " ");
-    return exec(command, args_str);
-}
-
-/// Execute command and return exit code
-public fn exec_code(command: string, args: string = "") -> i32 {
-    return __builtin_exec_code(command, args);
-}
-
-/// Execute command in background, return PID
-public fn exec_async(command: string, args: string = "") -> i32 {
-    return __builtin_exec_async(command, args);
-}
-
-/// Check if process is running
-public fn process_running(pid: i32) -> bool {
-    return __builtin_process_running(pid);
-}
-
-/// Kill process by PID
-public fn process_kill(pid: i32) -> bool {
-    return __builtin_process_kill(pid);
-}
-
-/// Wait for process to complete
-public fn process_wait(pid: i32) -> i32 {
-    return __builtin_process_wait(pid);
-}
-
-/// Get current process ID
-public fn pid() -> i32 {
-    return __builtin_pid();
-}
-
-/// Get parent process ID
-public fn ppid() -> i32 {
-    return __builtin_ppid();
-}
-
-/// Get current working directory
-public fn cwd() -> string {
-    return __builtin_cwd();
-}
-
-/// Change working directory
-public fn chdir(path: string) -> bool {
-    return __builtin_chdir(path);
-}
-
-/// Get system time in seconds since epoch
-public fn time() -> i64 {
-    return __builtin_time();
-}
-
-/// Get high-resolution time in nanoseconds
-public fn time_ns() -> i64 {
-    return __builtin_time_ns();
-}
-
-/// Get CPU time used by process (in seconds)
-public fn cpu_time() -> f64 {
-    return __builtin_cpu_time();
-}
-
-/// Sleep for given seconds
-public fn sleep(seconds: f64) -> void {
-    __builtin_sleep(seconds);
-}
-
-/// Sleep for given milliseconds
-public fn sleep_ms(ms: i64) -> void {
-    sleep(f64(ms) / 1000.0);
-}
-
-/// Sleep for given microseconds
-public fn sleep_us(us: i64) -> void {
-    sleep(f64(us) / 1000000.0);
-}
-
-/// Get number of CPU cores
-public fn cpu_count() -> i32 {
-    return __builtin_cpu_count();
-}
-
-/// Get system memory info
-public struct MemInfo {
-    pub total: i64;
-    pub free: i64;
-    pub available: i64;
-    pub used: i64;
-}
-
-/// Get memory information
-public fn memory_info() -> MemInfo {
-    return __builtin_memory_info();
-}
-
-/// Get system load average (Unix only)
-public fn load_avg() -> (f64, f64, f64) {
-    return __builtin_load_avg();
-}
-
-/// Get current user name
-public fn user() -> string {
-    let user = env_get("USER");
-    if user != null {
-        return user;
+    let i: int64 = 0
+    while true {
+        let slot: *int64 = envp + i
+        let entry: int64 = *slot
+        if entry == 0 {
+            break
+        }
+        list_append(result, entry)
+        i = i + 1
     }
-    let username = env_get("USERNAME");
-    if username != null {
-        return username;
+    return result
+}
+
+// Execute system command, return its exit code
+pub fn sys_exec(command: str, args: str) -> int64 {
+    let cmd: str = command
+    if string_len(args) > 0 {
+        cmd = string_concat(command, " ")
+        cmd = string_concat(cmd, args)
     }
-    return "unknown";
+    return __builtin_exec(cmd)
 }
 
-/// Get current user home directory
-public fn home() -> string {
-    let home = env_get("HOME");
-    if home != null {
-        return home;
+// Execute command with arguments list (each element one argument)
+pub fn sys_exec_args(command: str, args: *List) -> int64 {
+    let cmd: str = command
+    let i: int64 = 0
+    while i < list_len(args) {
+        cmd = string_concat(cmd, " ")
+        cmd = string_concat(cmd, list_get(args, i))
+        i = i + 1
     }
-    let userProfile = env_get("USERPROFILE");
-    if userProfile != null {
-        return userProfile;
+    return __builtin_exec(cmd)
+}
+
+// Execute command in background, return pipe handle (0 on failure)
+pub fn sys_exec_async(command: str, args: str) -> int64 {
+    let cmd: str = command
+    if string_len(args) > 0 {
+        cmd = string_concat(command, " ")
+        cmd = string_concat(cmd, args)
     }
-    return "";
+    return __builtin_exec_async(cmd)
 }
 
-/// Get system locale
-public fn locale() -> string {
-    let lang = env_get("LANG");
-    if lang != null {
-        // Parse "en_US.UTF-8" format
-        let parts = nc___split(lang, ".");
-        return parts[0];
+// Check if process is running
+pub fn sys_process_running(pid: int64) -> bool {
+    return __builtin_process_running(pid) == 1
+}
+
+// Kill process by PID
+pub fn sys_process_kill(pid: int64) -> bool {
+    return __builtin_process_kill(pid) == 1
+}
+
+// Wait for process to complete (returns raw waitpid status)
+pub fn sys_process_wait(pid: int64) -> int64 {
+    return __builtin_process_wait(pid)
+}
+
+// Get current process ID
+pub fn sys_pid() -> int64 {
+    return __builtin_pid()
+}
+
+// Get parent process ID
+pub fn sys_ppid() -> int64 {
+    return __builtin_ppid()
+}
+
+// Get current working directory
+pub fn sys_cwd() -> str {
+    return __builtin_cwd()
+}
+
+// Change working directory
+pub fn sys_chdir(path: str) -> bool {
+    return __builtin_chdir(path) == 1
+}
+
+// Get system time in seconds since epoch
+pub fn sys_time() -> int64 {
+    return __builtin_time(0)
+}
+
+// Get high-resolution time in nanoseconds
+pub fn sys_time_ns() -> int64 {
+    return __builtin_time_ns()
+}
+
+// Get CPU time used by process (clock ticks; CLOCKS_PER_SEC units)
+pub fn sys_cpu_time() -> int64 {
+    return __builtin_cpu_time()
+}
+
+// Sleep for given seconds
+pub fn sys_sleep(seconds: int64) -> void {
+    __builtin_sleep_ms(seconds * 1000)
+}
+
+// Sleep for given milliseconds
+pub fn sys_sleep_ms(ms: int64) -> void {
+    __builtin_sleep_ms(ms)
+}
+
+// Sleep for given microseconds
+pub fn sys_sleep_us(us: int64) -> void {
+    let ms: int64 = us / 1000
+    __builtin_sleep_ms(ms)
+}
+
+// Get number of CPU cores
+pub fn sys_cpu_count() -> int64 {
+    return __builtin_cpu_count()
+}
+
+// Get system memory info
+pub struct MemInfo {
+    total: int64,
+    free: int64,
+    available: int64,
+    used: int64
+}
+
+// Get memory information. The runtime only reports total physical bytes;
+// free/available/used are 0 (not provided by the builtin).
+pub fn sys_memory_info() -> *MemInfo {
+    let gc_obj: *GCObject = gc_alloc(32, null, false)
+    if gc_obj == null {
+        return null
     }
-    let lc_all = env_get("LC_ALL");
-    if lc_all != null {
-        let parts = nc___split(lc_all, ".");
-        return parts[0];
+    let info: *MemInfo = gc_obj.data as *MemInfo
+    info.total = __builtin_memory_info()
+    info.free = 0
+    info.available = 0
+    info.used = 0
+    return info
+}
+
+// Get system load average (1/5/15 min) scaled x1000: idx 0..2
+pub fn sys_load_avg(idx: int64) -> int64 {
+    return __builtin_load_avg_milli(idx)
+}
+
+// Get current user name
+pub fn sys_user() -> str {
+    let user: str = env_get("USER")
+    if string_len(user) > 0 {
+        return user
     }
-    return "C";
-}
-
-/// Get system timezone
-public fn timezone() -> string {
-    let tz = env_get("TZ");
-    if tz != null {
-        return tz;
+    let username: str = env_get("USERNAME")
+    if string_len(username) > 0 {
+        return username
     }
-    return __builtin_timezone();
+    return "unknown"
 }
 
-/// Get system hostname
-public fn hostname() -> string {
-    return __builtin_hostname();
+// Get current user home directory
+pub fn sys_home() -> str {
+    let home: str = env_get("HOME")
+    if string_len(home) > 0 {
+        return home
+    }
+    let user_profile: str = env_get("USERPROFILE")
+    if string_len(user_profile) > 0 {
+        return user_profile
+    }
+    return ""
 }
 
-/// Set process priority (nice value on Unix, priority class on Windows)
-public fn set_priority(priority: i32) -> bool {
-    return __builtin_set_priority(priority);
+// Get system locale (language part of $LANG / $LC_ALL, "C" when unset)
+pub fn sys_locale() -> str {
+    let lang: str = env_get("LANG")
+    if string_len(lang) > 0 {
+        let parts: *List = string_split(lang, ".")
+        return list_get(parts, 0)
+    }
+    let lc_all: str = env_get("LC_ALL")
+    if string_len(lc_all) > 0 {
+        let parts: *List = string_split(lc_all, ".")
+        return list_get(parts, 0)
+    }
+    return "C"
 }
 
-/// Get process priority
-public fn get_priority() -> i32 {
-    return __builtin_get_priority();
+// Get system timezone ($TZ, else the runtime timezone offset)
+pub fn sys_timezone() -> str {
+    let tz: str = env_get("TZ")
+    if string_len(tz) > 0 {
+        return tz
+    }
+    return __builtin_timezone()
 }
 
-/// Get command line arguments
-public fn args() -> []string {
-    return __builtin_args();
+// Get system hostname
+pub fn sys_hostname() -> str {
+    return __builtin_hostname()
 }
 
-/// Get executable path
-public fn exe_path() -> string {
-    return __builtin_exe_path();
+// Set process priority (nice value on Unix)
+pub fn sys_set_priority(priority: int64) -> bool {
+    return __builtin_set_priority(0, priority) == 1
 }
 
-/// Get system page size
-public fn page_size() -> i32 {
-    return __builtin_page_size();
+// Get process priority
+pub fn sys_get_priority() -> int64 {
+    return __builtin_get_priority(0)
 }
 
-/// Allocate memory
-public fn alloc(size: i64) -> ptr<u8> {
-    return __builtin_alloc(size);
+// Get executable path
+pub fn sys_exe_path() -> str {
+    return __builtin_exe_path()
 }
 
-/// Free memory
-public fn free(ptr: ptr<u8>) -> void {
-    __builtin_free(ptr);
+// Get system page size
+pub fn sys_page_size() -> int64 {
+    return __builtin_page_size()
 }
 
-/// Reallocate memory
-public fn realloc(ptr: ptr<u8>, new_size: i64) -> ptr<u8> {
-    return __builtin_realloc(ptr, new_size);
+// Allocate memory (size bytes; free with sys_free)
+pub fn sys_alloc(size: int64) -> *int64 {
+    return alloc(size) as *int64
 }
 
-/// Copy memory
-public fn memcpy(dst: ptr<u8>, src: ptr<u8>, size: i64) -> void {
-    nc_bi_memcpy(dst, src, size);
+// Free memory
+pub fn sys_free(ptr: *int64) -> void {
+    __builtin_free(ptr)
 }
 
-/// Set memory to value
-public fn memset(dst: ptr<u8>, value: u8, size: i64) -> void {
-    nc_bi_memset(dst, value, size);
+// Reallocate memory
+pub fn sys_realloc(ptr: *int64, new_size: int64) -> *int64 {
+    return __builtin_realloc(ptr, new_size)
 }
 
-/// Compare memory
-public fn memcmp(a: ptr<u8>, b: ptr<u8>, size: i64) -> i32 {
-    return nc_bi_memcmp(a, b, size);
+// Get errno value
+pub fn sys_errno() -> int64 {
+    return __builtin_errno()
 }
 
-/// System call (low-level)
-public fn syscall(num: i64, args: ...i64) -> i64 {
-    return __builtin_syscall(num, args);
+// Get error string for errno
+pub fn sys_strerror(code: int64) -> str {
+    return __builtin_strerror(code)
 }
 
-/// Get errno value
-public fn errno() -> i32 {
-    return __builtin_errno();
+// Spawn a new thread (fn: int64 handle of a C-style thread entry taking one
+// int64 argument; returns 0 on failure)
+pub fn sys_thread_spawn(func: int64, arg: int64) -> int64 {
+    return __builtin_thread_spawn(func, arg)
 }
 
-/// Get error string for errno
-public fn strerror(code: i32) -> string {
-    return __builtin_strerror(code);
+// Join thread
+pub fn sys_thread_join(handle: int64) -> void {
+    __builtin_thread_join(handle)
 }
 
-/// Spawn a new thread
-public fn thread_spawn(func: fn() -> void) -> i64 {
-    return __builtin_thread_spawn(func);
+// Get current thread ID
+pub fn sys_thread_id() -> int64 {
+    return __builtin_thread_id()
 }
 
-/// Join thread
-public fn thread_join(handle: i64) -> void {
-    __builtin_thread_join(handle);
+// Create mutex
+pub fn sys_mutex_create() -> int64 {
+    return __builtin_mutex_create()
 }
 
-/// Get current thread ID
-public fn thread_id() -> i64 {
-    return __builtin_thread_id();
+// Lock mutex
+pub fn sys_mutex_lock(handle: int64) -> bool {
+    return __builtin_mutex_lock(handle) == 1
 }
 
-/// Create mutex
-public fn mutex_create() -> i64 {
-    return __builtin_mutex_create();
+// Unlock mutex
+pub fn sys_mutex_unlock(handle: int64) -> bool {
+    return __builtin_mutex_unlock(handle) == 1
 }
 
-/// Lock mutex
-public fn mutex_lock(handle: i64) -> void {
-    __builtin_mutex_lock(handle);
-}
-
-/// Unlock mutex
-public fn mutex_unlock(handle: i64) -> void {
-    __builtin_mutex_unlock(handle);
-}
-
-/// Destroy mutex
-pub fn mutex_destroy(handle: i64) -> void {
-    __builtin_mutex_destroy(handle);
+// Destroy mutex
+pub fn sys_mutex_destroy(handle: int64) -> void {
+    __builtin_mutex_destroy(handle)
 }

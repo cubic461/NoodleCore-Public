@@ -25,6 +25,7 @@
 use "memory.nc"
 use "errors.nc"
 use "nir_converter.nc"
+use "lexer.nc"
 
 // ========================================
 // VALIDATION ERROR SEVERITY
@@ -543,7 +544,7 @@ type ReachabilitySet = struct {
 // Initialize reachability set
 fn reach_init(set: *ReachabilitySet): void {
     set.capacity = 64
-    set.labels = mem_alloc(set.capacity * sizeof(*int8)) as **int8
+    set.labels = mem_alloc(set.capacity * 8) as **int8
     set.count = 0
 }
 
@@ -561,7 +562,7 @@ fn reach_add(set: *ReachabilitySet, label: *int8): bool {
     // Grow if needed
     if set.count >= set.capacity {
         set.capacity = set.capacity * 2
-        var new_labels: **int8 = mem_alloc(set.capacity * sizeof(*int8)) as **int8
+        var new_labels: **int8 = mem_alloc(set.capacity * 8) as **int8
         i = 0
         while i < set.count {
             new_labels[i] = set.labels[i]
@@ -590,7 +591,7 @@ fn reach_contains(set: *ReachabilitySet, label: *int8): bool {
 
 // Find all reachable blocks using BFS
 fn cfg_find_reachable(cfg: *ControlFlowGraph, start_label: *int8, result: *ReachabilitySet): void {
-    var queue: **int8 = mem_alloc(cfg.block_count * sizeof(*int8)) as **int8
+    var queue: **int8 = mem_alloc(cfg.block_count * 8) as **int8
     var queue_head: int64 = 0
     var queue_tail: int64 = 0
     
@@ -982,7 +983,9 @@ fn cfg_validate_function(validator: *CFGValidator, func: *NIRFunction, result: *
             continue
         }
         
-        var succs: [2]*int8
+        // NOO-3455: `var succs: [2]*int8` (vaste-grootte stack-array) is geen ondersteund runtime-type;
+        // 2 pointer-sloten op de heap (zelfde layout als cfg_get_successors verwacht: **int8).
+        var succs: **int8 = mem_alloc(16) as **int8
         var succ_count: int64 = 0
         cfg_get_successors(term, &succs[0], &succ_count)
         
@@ -1000,6 +1003,7 @@ fn cfg_validate_function(validator: *CFGValidator, func: *NIRFunction, result: *
             }
             i = i + 1
         }
+        mem_free(succs as *int8)
         
         block = block.next
     }

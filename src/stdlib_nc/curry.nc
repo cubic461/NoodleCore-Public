@@ -3,22 +3,23 @@
 
 // curry.nc - Currying utilities for NoodleCore
 // Ported from curry.py 2026-03-11
+// NOO-3455: parameternaam `fn` en veldnaam `func` zijn gereserveerde woorden in NC -> fn_ref.
 
 // Curried function struct
 type Curried = struct {
-    func: function,
+    fn_ref: function,
     arity: int,
     applied: list
 }
 
 // Create a curried version of a function
-pub fn create(fn: function, arity: int = -1) -> Curried {
+pub fn create(fn_ref: function, arity: int = -1) -> Curried {
     if arity < 0 {
         // Try to infer arity from function signature
         arity = 2  // Default assumption
     }
     return Curried {
-        func: func,
+        fn_ref: fn_ref,
         arity: arity,
         applied: []
     }
@@ -34,12 +35,12 @@ pub fn apply(c: Curried, args: list) -> any {
     // Check if we have all arguments
     if new_applied.length() >= c.arity {
         // Execute the function
-        return c.func(new_applied)
+        return c.fn_ref(new_applied)
     }
     
     // Return new Curried with applied args
     return Curried {
-        func: c.func,
+        fn_ref: c.fn_ref,
         arity: c.arity,
         applied: new_applied
     }
@@ -53,7 +54,7 @@ pub fn partial(c: Curried, args: list) -> any {
 // Convert curried function back to normal
 pub fn uncurry(c: Curried) -> function {
     return fn(args: list) -> any {
-        return c.func(c.applied + args)
+        return c.fn_ref(c.applied + args)
     }
 }
 
@@ -80,11 +81,11 @@ pub fn flip(c: Curried) -> Curried {
             args[0] = args[1]
             args[1] = temp
         }
-        return c.func(args)
+        return c.fn_ref(args)
     }
     
     return Curried {
-        func: flipped_fn,
+        fn_ref: flipped_fn,
         arity: c.arity,
         applied: []
     }
@@ -105,8 +106,8 @@ pub fn pipe(f: function, g: function) -> function {
 }
 
 // Curried callable - allows calling with () syntax
-pub fn callable(fn: function, arity: int = -1) -> function {
-    let c = create(func, arity)
+pub fn callable(fn_ref: function, arity: int = -1) -> function {
+    let c = create(fn_ref, arity)
     
     return fn(args: list) -> any {
         return apply(c, args)

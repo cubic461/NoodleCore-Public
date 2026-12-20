@@ -7,13 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.1.0] - 2026-10-06
 
-> Versioning note: the 1.1.0 entries below describe the language history
-> from before publication prep. The installer and packaging work
-> (install.sh, deb/rpm/pkg, update mechanism, cross-platform self-tests)
-> is included in this tree without its own changelog section yet; it gets
-> its own version number and section with the next release. Module counts
-> in older entries are snapshots of their date (245 then, 278 now).
-
 ### Fixed
 - **pip-install was broken**: `noodle_lang/__init__.py` imported 17 modules
   (json, http, datetime, path, crypto, string, sql, redis, websocket,
@@ -21,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   type_system, gc, errors) that were missing from the package —
   `noodle run` failed with ModuleNotFoundError. Modules restored from the
   main repository (PolyForm Noncommercial licensed, no proprietary dependencies).
-- **Compiler sync**: `nc_to_c.py`, `nc_runtime_builtins.h`,
+- **Compiler sync (internal-ref)**: `nc_to_c.py`, `nc_runtime_builtins.h`,
   `nc_link_stubs.c/h` and `nc_runtime_min.c` synced with the main repo
   (fixes the nc_argc/nc_argv extern-vs-static link error).
 - **Entry point**: generated C now appends the `main()` wrapper calling
@@ -30,12 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `nc_runtime_min.c`.
 - `noodle run` used `./{absolute-temp-path}` when executing the binary —
   now uses the path directly.
-- **Standard library sync**: all 237 shared stdlib
+- **Standard library sync (internal-ref follow-up)**: all 237 shared stdlib
   modules refreshed from the main repo (207 had diverged: `pub fn`
   visibility, headers, fixes) and the NoodleDB core sources added
   (SQL parser/executor/api/persist/txn/wal/perf + C helpers) — 245 modules
   total. Internal ops/test/bench modules deliberately excluded.
-- **Wheel now ships compiler assets**: a
+- **Wheel now ships compiler assets (internal-ref follow-up)**: a
   non-editable `pip install noodle-lang` could not compile anything
   (`print_int undeclared`) because nc_runtime_builtins.h, stdlib_nc/ and
   runtime/*.c were missing from the wheel. Added as package-data.
@@ -229,9 +222,9 @@ All 5 benchmark tests passing:
 
 ## Links
 
-- **GitHub**: https://github.com/cubic461/NoodleCore-Public
+- **GitHub**: https://github.com/cubic461/NoodleCore
 - **Documentation**: [README.md](../README.md)
-- **Issues**: https://github.com/cubic461/NoodleCore-Public/issues
+- **Issues**: https://github.com/cubic461/NoodleCore/issues
 - [ ] Standard library extensions
 
 ---

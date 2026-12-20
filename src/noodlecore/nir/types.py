@@ -11,7 +11,7 @@ Updated: 2026-04-27 - Extended for typed codegen (TYPED_CODEGEN_DESIGN.md Fase 1
 """
 
 from typing import Optional, Any
-from .ast import StructType, NIRType, PrimitiveTypeNode, PrimitiveType
+from .ast import StructType, NIRType, PrimitiveTypeNode, PrimitiveType, PointerType
 
 
 # ============================================================================
@@ -364,30 +364,82 @@ class StructRegistry:
     
     Legacy registry for backward compatibility. New code should use
     TypedStructRegistry instead.
+
+    internal-ref: supports SHARED registries across modules (one per link
+    unit). Duplicate registrations are FIRST-WINS: the first definition
+    of a name is authoritative, later conflicting definitions keep the
+    original layout and are recorded in `conflicts`. This makes the
+    module order in the build script deterministic: the module that
+    DEFINES a struct (e.g. noodledb_sql_parser.nc defines AstNode)
+    must precede modules that redeclare it locally (executor's shorter
+    AstNode copy). Without first-wins, the last registration would win
+    and sizeof()/GEP offsets would silently change per build order.
     """
     
     def __init__(self):
         self.structs: dict[str, StructType] = {}
-    
+        self.conflicts: list[tuple[str, int, int]] = []  # (name, kept_fields, rejected_fields)
+        # NOO-3455: ruwe veld-annotatie per struct-veld (struct -> field ->
+        # annotatie-string, bijv. '[int64]'). _parse_type_string verliest
+        # '[T]' (wordt i64), terwijl de index-codegen '[T]' (NoodleArray-
+        # handle, +2 header) en '*T' (raw pointer) verschillend moet behandelen.
+        self.raw_field_types: dict[str, dict[str, str]] = {}
+        # NOO-3455: names registered via register() (hard-coded tables in
+        # nc_to_nir._add_known_structs). A definition parsed from SOURCE always
+        # replaces these: the hard-coded tables go stale when the stdlib struct
+        # changes (GCObject: 21 fields, wrong order -> every field store landed
+        # on the wrong index). Source is truth; the override is recorded.
+        self.manual: set[str] = set()
+        self.overrides: list[tuple[str, int, int]] = []  # (name, manual_fields, source_fields)
+        
+    def _layout_signature(self, fields) -> tuple:
+        return tuple(getattr(f, 'name', f[0] if isinstance(f, (list, tuple)) else str(f))
+                     for f in fields)
+
     def register_from_ast(self, struct_def: Any) -> None:
         """Register a struct from parser AST node"""
         name = struct_def.name
+        if name in self.structs and name in self.manual:
+            self.overrides.append((name, len(self.structs[name].fields), len(struct_def.fields)))
+            del self.structs[name]
+            self.manual.discard(name)
+        if name in self.structs:
+            # internal-ref: first-wins. Compare layouts: identical redeclaration
+            # is a no-op; conflicting layouts are recorded (never silent).
+            existing_names = self._layout_signature(self.structs[name].fields)
+            new_names = self._layout_signature(struct_def.fields)
+            if existing_names != new_names:
+                self.conflicts.append((name, len(existing_names), len(new_names)))
+            return
         fields = []
         offset = 0
+        raw_fields: dict[str, str] = {}
         
         for field in struct_def.fields:
             field_name = field.name
             field_type_str = field.type_annotation or "i64"
             field_type = self._parse_type_string(field_type_str)
             field_size = 8  # FLAT_I64: all fields 8 bytes
+            raw_fields[field_name] = str(field_type_str).strip()  # NOO-3455
             
             fields.append((field_name, field_type, offset))
             offset += field_size
         
         self.structs[name] = StructType(name=name, fields=fields)
+        self.raw_field_types[name] = raw_fields  # NOO-3455
     
     def register(self, name: str, fields: list[tuple[str, NIRType]]) -> None:
-        """Register a struct manually"""
+        """Register a struct manually (first-wins, see class docstring)
+
+        Manual = fallback only: a later source definition (register_from_ast)
+        replaces it and is recorded in self.overrides (NOO-3455)."""
+        self.manual.add(name)
+        if name in self.structs:
+            existing_names = self._layout_signature(self.structs[name].fields)
+            new_names = self._layout_signature(fields)
+            if existing_names != new_names:
+                self.conflicts.append((name, len(existing_names), len(new_names)))
+            return
         offset = 0
         field_list = []
         
@@ -418,6 +470,16 @@ class StructRegistry:
             return PrimitiveTypeNode(primitive=type_map[type_str])
         if "<" in type_str:
             return PrimitiveTypeNode(primitive=PrimitiveType.I64)
+        # internal-ref: pointer-velden (*T) zijn 1 slot (handle), geen by-value
+        # nested struct. Zonder dit exp_andeerde flattened_field_index
+        # *MemoryBlock-velden by-value: prev kreeg GEP-index 6 i.p.v. 3,
+        # terwijl de .ll struct-def 1 slot per veld emit (out-of-bounds GEP).
+        if type_str.startswith('*') and len(type_str) > 1:
+            pointee = self._parse_type_string(type_str[1:].strip())
+            # Rekursieve/verwijzende velden (next: *MemoryBlock in MemoryBlock)
+            # mogen de StructType nog niet kennen — pointee is dan i64, wat
+            # correct is: het SLOT is altijd 8 bytes/1 i64 (flat-i64 ABI).
+            return PointerType(pointee_type=pointee)
         if type_str in self.structs:
             return self.structs[type_str]
         return PrimitiveTypeNode(primitive=PrimitiveType.I64)

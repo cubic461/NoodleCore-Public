@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""compile_suite.py - harde CI compile-gate voor de publieke spiegel.
+"""compile_suite.py - harde CI compile-gate voor de publieke spiegel (NOO-3456).
 
-Maatstaf (een loose cc-exit telt stil-lege C als groen):
+Maatstaf (NOO-3455-les: een loose cc-exit telt stil-lege C als groen):
   per module uit het manifest (tests/stdlib_ci_manifest.txt):
-    1. public_runner compile_nc_to_c: parse + NIR-codegen + builtins-header
-       (loopt via PYTHONPATH=src, zonder installatie)
+    1. public_runner compile_nc_to_c: strict-parse + NIR-codegen + builtins-header
+       (strict=True zit sinds commit dac9ccb in dit pad)
     2. cc -c: de gegenereerde C compileert (per-module timeout, standaard 300s:
        de noodledb_sql_executor duurt >90s op clang)
 
 Manifest-formaat (een regel per .nc in src/stdlib_nc):
     ok: <bestand>    moet compileeren; faalt hij -> exit 1
-    ! <bestand>      bekende faal (bekende-faal-lijst); faalt hij NIET meer ->
+    ! <bestand>      bekende faal (NOO-3455 faal-lijst); faalt hij NIET meer ->
                      exit 1 (manifest verversen, geen stille meelopers)
 
 Hard-regels (geen stille skips):
@@ -151,7 +151,7 @@ def main():
               f"manifest-ok-modules falen", file=sys.stderr)
         return 1
     print(f"\nCOMPILE-SUITE GROEN: {len(ok)}/{len(ok)} manifest-ok-modules "
-          f"gecompileerd + cc-groen; {len(fail)} bekende faal (expliciet, "
+          f"strict gecompileerd + cc-groen; {len(fail)} bekende faal (expliciet, "
           f"geen stille skips)")
     return 0
 

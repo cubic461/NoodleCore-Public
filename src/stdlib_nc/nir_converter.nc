@@ -14,6 +14,7 @@
 use "memory.nc"
 use "types.nc"
 use "errors.nc"
+use "lexer.nc"
 
 // ========================================
 // NIR PRIMITIVE TYPES
@@ -1010,7 +1011,7 @@ fn convert_binary_expr(node: *ASTNode, ctx: *ConversionContext): *NIROperand {
     if left.kind == NIROperandKind.REGISTER {
         var left_type: *NIRType = ctx_lookup_var(ctx, left.reg_name)
         if left_type != null && left_type.kind == NIRTypeKind.POINTER {
-            if op == TokenType.PLUS || op == TokenType.STAR { // + or *
+            if op == TokenType.PLUS || op == TokenType.MULTIPLY { // + or *
                 // Pointer arithmetic - use GEP
                 var right: *NIROperand = convert_expression(node.right, ctx)
                 right = emit_if_instruction(right, ctx)
@@ -1041,17 +1042,17 @@ fn convert_binary_expr(node: *ASTNode, ctx: *ConversionContext): *NIROperand {
         nir_append_inst(ctx.current_block, inst)
         return dest
     }
-    if op == TokenType.STAR {
+    if op == TokenType.MULTIPLY {
         var inst: *NIRInstruction = nir_arithmetic(NIRArithmeticOp.MUL, dest, left, right)
         nir_append_inst(ctx.current_block, inst)
         return dest
     }
-    if op == TokenType.SLASH {
+    if op == TokenType.DIVIDE {
         var inst: *NIRInstruction = nir_arithmetic(NIRArithmeticOp.DIV, dest, left, right)
         nir_append_inst(ctx.current_block, inst)
         return dest
     }
-    if op == TokenType.PERCENT {
+    if op == TokenType.MODULO {
         var inst: *NIRInstruction = nir_arithmetic(NIRArithmeticOp.SREM, dest, left, right)
         nir_append_inst(ctx.current_block, inst)
         return dest

@@ -1,3 +1,5 @@
+# Copyright (c) 2025-2026 NoodleCore / Michael van Erp
+# SPDX-License-Identifier: PolyForm-NC-1.0.0
 # -*- coding: utf-8 -*-
 """
 NIR to LLVM IR Converter

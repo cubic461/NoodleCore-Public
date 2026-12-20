@@ -1,4 +1,4 @@
-// noodledb_replication.nc - intern: Replication + Sharding (distributed)
+// noodledb_replication.nc - internal-ref: Replication + Sharding (distributed)
 // FASE 1: Logische replicatie primary->replica via CDC event stream.
 // Deterministic replay met identieke rowids (next_rowid sturing).
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
@@ -68,7 +68,7 @@ let g_repl_role: int64 = 0
 let g_repl_applied_seq: int64 = 0     // hoogste toegepaste LSN
 let g_repl_applied_ops: int64 = 0     // aantal toegepaste operaties
 let g_repl_skipped_ops: int64 = 0     // overgeslagen (onbekende tabel/row)
-let g_repl_seq_mark: int64 = 0            // intern: CDC-seq bij set_role(1); sync start hierboven
+let g_repl_seq_mark: int64 = 0            // internal-ref: CDC-seq bij set_role(1); sync start hierboven
 let g_repl_last_error: int64 = 0      // 0=OK, 1=insert mismatch
 
 // ========================================
@@ -80,7 +80,7 @@ let g_repl_last_error: int64 = 0      // 0=OK, 1=insert mismatch
 pub fn ndb_repl_set_role(role: int64) -> void {
     g_repl_role = role
     if role == 1 {
-        // intern: markeer de CDC-seq bij activeren — events vóór deze
+        // internal-ref: markeer de CDC-seq bij activeren — events vóór deze
         // positie zijn opstellings-noise (geen primary-role actief) en
         // mogen in sync niet als applied/skipped meetellen.
         g_repl_seq_mark = ndb_cdc_total_emitted()
@@ -127,7 +127,7 @@ fn repl_apply_insert(target: *SqlTable, ev: int64) -> int64 {
         // next_rowid = event rowid -> insert neemt die rowid (+1 daarna)
         ndb_arr_set(target as *int64, 7, rowid)
         let new_rowid: int64 = ndb_insert_row(target, vals, ncols, 0)
-        noodle_free(vals as int64)
+        noodle_free(vals)
         if new_rowid == rowid {
             status = 1
         } else {
@@ -241,7 +241,7 @@ pub fn ndb_repl_sync(replica_db: *SqlDatabase) -> int64 {
     let n: int64 = ndb_cdc_poll(1024, handles)
     let i: int64 = 0
     while i < n {
-        // intern: echo-events van de replica-zelf stil druppelen
+        // internal-ref: echo-events van de replica-zelf stil druppelen
         // (CDC-ring is globaal; replica-DDL emit-t ook).
         if ndb_cdc_ev_src_db(handles[i]) == replica_db as int64 {
             // Verbruikt: LSN-positie schuift mee (geen schaduw-lag).
@@ -250,7 +250,7 @@ pub fn ndb_repl_sync(replica_db: *SqlDatabase) -> int64 {
             i = i + 1
             continue
         }
-        // intern: events van vóór set_role(1) overslaan zonder tellers
+        // internal-ref: events van vóór set_role(1) overslaan zonder tellers
         // (opstellings-noise, geen replicatie-kandidaat).
         if ndb_cdc_ev_seq(handles[i]) <= g_repl_seq_mark {
             g_repl_applied_seq = ndb_cdc_ev_seq(handles[i])
@@ -266,7 +266,7 @@ pub fn ndb_repl_sync(replica_db: *SqlDatabase) -> int64 {
         ndb_cdc_ev_free(handles[i])
         i = i + 1
     }
-    noodle_free(handles as int64)
+    noodle_free(handles)
     return applied
 }
 

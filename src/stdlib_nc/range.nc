@@ -89,7 +89,7 @@ pub fn clamp(start: int, end: int, value: int) -> int {
 // Range length
 pub fn length(start: int, end: int, step: int = 1) -> int {
     if step == 0 { return 0 }
-    return ((end - start) / step).abs()
+    return nc_math_abs((end - start) / step)
 }
 
 // Reverse range
@@ -116,3 +116,4 @@ pub fn test() -> int {
     
     print("[OK] range.nc tests passed")
     return 8
+}

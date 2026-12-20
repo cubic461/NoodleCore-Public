@@ -22,11 +22,15 @@ import time
 from pathlib import Path
 from typing import Optional
 
-# Enige versie-bron (intern fase 2): update-mechanisme vergelijkt deze
+# internal-ref fase 1: noodle setup / noodle doctor. setup_doctor itself imports
+# public_runner lazily (inside cmd_doctor), so this top-level import is safe.
+from noodlecore import setup_doctor
+
+# Enige versie-bron (internal-ref fase 2): update-mechanisme vergelijkt deze
 # constante met de constante in de bron-repo. Geen tweede bestand.
 NOODLE_VERSION = "1.1.0"
 
-DEFAULT_UPDATE_SOURCE = "https://github.com/cubic461/NoodleCore-Public.git"
+DEFAULT_UPDATE_SOURCE = "https://github.com/cubic461/NoodleCore.git"
 
 
 def _resolve_includes(source: str, file_path: Path, _seen: Optional[set] = None) -> str:
@@ -37,7 +41,7 @@ def _resolve_includes(source: str, file_path: Path, _seen: Optional[set] = None)
 
     Search order: relative to the current file, then the packaged stdlib
     (noodlecore/../stdlib_nc). Circular references are deduplicated.
-    Ported from the internal CLI (noodlecore/nir/cli.py, proven intern).
+    Ported from the internal CLI (noodlecore/nir/cli.py, proven internal-ref).
     """
     if _seen is None:
         _seen = set()
@@ -89,7 +93,7 @@ def _resolve_includes(source: str, file_path: Path, _seen: Optional[set] = None)
 
 
 
-# intern: nm toont de C-naam op ELF (Linux) exact; op macOS met 1 extra
+# internal-ref: nm toont de C-naam op ELF (Linux) exact; op macOS met 1 extra
 # voorlopende underscore. Stripping is dus alleen op darwin correct —
 # elders corrumpeert het de -D-rename-namen (multiple-definition op Alpine).
 import sys as _sys
@@ -131,7 +135,7 @@ def _stdlib_fn_index() -> dict:
 
 def _auto_link_undefined(source: str, _seen: Optional[set] = None,
                          _depth: int = 0) -> str:
-    """intern: mini-linker voor het publieke single-TU-pad.
+    """internal-ref: mini-linker voor het publieke single-TU-pad.
 
     De SQL-stdlib roept functies aan via bare `extern fn`-declaraties zonder
     `use` (intern lost de multi-TU dylib-build dat op: elke NDB-module is een
@@ -152,7 +156,12 @@ def _auto_link_undefined(source: str, _seen: Optional[set] = None,
     #    TU's; het publieke pad heeft de definities nodig. Alleen deze
     #    declaraties sturen de auto-link (aanroepen matchen te breed en
     #    trekken onnodige test-modules aan — gemeten: test__0-inlining).
-    needed = set(re.findall(r'extern\s+fn\s+([A-Za-z_][A-Za-z0-9_]*)', source))
+    #    internal-ref: eerst commentaar strippen — `// ... extern fn name(...)`
+    #    in commentaar (parser.nc:1089) matchte anders óók en trok een
+    #    inlining-cascade van dialect-modules aan die de strict-parse van
+    #    real-NC-modules brak (gemeten: parser.nc 1 faal -> groen).
+    _code_only = re.sub(r'//[^\n]*', '', source)
+    needed = set(re.findall(r'extern\s+fn\s+([A-Za-z_][A-Za-z0-9_]*)', _code_only))
 
     # 2. Dragende stdlib-modules bepalen (pub fn's die we nodig hebben)
     modules_needed: list = []
@@ -165,7 +174,7 @@ def _auto_link_undefined(source: str, _seen: Optional[set] = None,
         return source
 
     # 3. Modules inline-nemen voor de bron (recursive resolve van hun eigen uses)
-    parts = ["// === auto-link: extern-fn definities uit de stdlib ==="]
+    parts = ["// === auto-link (internal-ref): extern-fn definities uit de stdlib ==="]
     for f in modules_needed:
         key = str(f)
         if key in _seen:
@@ -219,21 +228,25 @@ def compile_nc_to_c(nc_path: str, output_c_path: Optional[str] = None) -> str:
     from noodlecore.nir.nc_to_c import CCodeGenerator
 
     # Resolve include/use directives (stdlib modules) by inlining them
-    # before parsing — same semantics as the internal CLI.
+    # before parsing — same semantics as the internal CLI (internal-ref).
     with open(nc_path, encoding='utf-8') as f:
         source = f.read()
-    # intern: de resolver krijgt een expliciete seen-set zodat de
+    # internal-ref: de resolver krijgt een expliciete seen-set zodat de
     # auto-linker precies weet welke modules al via use binnenkwamen
     # (duplicate-inlining van bijv. de executor geeft mangling-fouten).
     _seen: set = set()
     source = _resolve_includes(source, Path(nc_path).resolve(), _seen)
-    # intern: auto-link — definities voor bare extern-fn calls uit de
+    # internal-ref: auto-link — definities voor bare extern-fn calls uit de
     # stdlib toevoegen (publiek single-TU-pad; intern doet de multi-TU
     # dylib-build dit via separate TU's + C-companions).
     source = _auto_link_undefined(source, _seen)
 
     # Step 1: Parse .nc source to AST
-    ast = parse_source_new(source, nc_path)
+    # internal-ref: strict=True — een gerecoverde AST mist stilletjes statements
+    # en produceert lege/partiele C die toch cc-groen is (de internal-ref-klasse:
+    # 104 stdlib-modules tellen "groen" terwijl de fn's weg waren). Build-paden
+    # horen strict te parsen; parse-fouten moeten hard falen, niet recovery.
+    ast = parse_source_new(source, nc_path, strict=True)
 
     # Step 2: AST -> NIR
     converter = NCToNIRConverter()
@@ -243,15 +256,26 @@ def compile_nc_to_c(nc_path: str, output_c_path: Optional[str] = None) -> str:
     gen = CCodeGenerator()
     c_code = gen.generate(nir_module, nc_path)
 
-    # intern: entry-point wrapper — nc_to_c emits _noodle_main(), the
-    # C linker needs main(). Same pattern as the main repo CLI (intern:
-    # propagate exit code; intern: argc/argv for nc_argc()/nc_argv()).
+    # internal-ref: entry-point wrapper — nc_to_c emits _noodle_main(), the
+    # C linker needs main(). Same pattern as the main repo CLI (internal-ref:
+    # propagate exit code; internal-ref: argc/argv for nc_argc()/nc_argv()).
     c_code += ('\n#ifdef __APPLE__\n'
                '#include <stdlib.h>\n'
                'extern void __nc_set_args(int, char**);\n'
                '#endif\n'
-               'int main(int argc, char** argv) { '
+               'int64_t _noodle_main(void); /* fwd-decl: module zonder fn main compilet nog -c */\n')
+    # NOO-3455: GC initialiseren voor de eerste alloc. De interne entry
+    # (_noodle_entry.c, --emit-c pad) roept gc_init(0) voor main; zonder dat
+    # deref't gc_alloc een NULL-heap (lldb: gc_alloc+27, addr 0x0) bij elke
+    # build die collections/gc/memory gebruikt. Alleen emit als gc.nc via use
+    # binnenkwam (anders is gc_init undefined -> link-faal).
+    _has_gc = any(str(p).replace(os.sep, '/').endswith('/gc.nc') for p in _seen)
+    _gc_init_call = 'gc_init(0); ' if _has_gc else ''
+    if _has_gc:
+        c_code += 'extern void gc_init(int64_t);\n'
+    c_code += ('int main(int argc, char** argv) { '
                '__nc_set_args(argc, argv); '
+               + _gc_init_call +
                'return (int)_noodle_main(); }\n')
 
     with open(output_c_path, 'w', encoding='utf-8') as f:
@@ -344,13 +368,13 @@ def _defined_symbols(obj_path: str) -> set:
 
 
 def _detect_cc(cli_cc: Optional[str] = None, verbose: bool = True) -> str:
-    """intern (F1): resolve which C compiler to use.
+    """internal-ref (F1): resolve which C compiler to use.
 
     Order: --cc flag > NC_CC env var > first available of cc/gcc/clang
     (acceptance order; first hit wins). A gcc-only host (e.g. NixOS
     without clang) previously crashed with FileNotFoundError because
     'run' hardcoded clang and 'build' defaulted to it even when clang
-    was not installed (Fase-B finding, intern).
+    was not installed (Fase-B finding, internal-ref).
     Reports the chosen compiler on stderr so users can see it.
     """
     for candidate in [cli_cc, os.environ.get("NC_CC")]:
@@ -376,7 +400,7 @@ def build_binary(c_path: str, output_path: Optional[str] = None,
     if output_path is None:
         output_path = c_path.rsplit('.', 1)[0]
 
-    # intern: NC-generated C intentionally converts between int64 and
+    # internal-ref: NC-generated C intentionally converts between int64 and
     # pointer types (the language treats them as one machine word); macOS
     # clang promotes those conversions to errors by default. The internal
     # build (ndb_build_dylib.py) compiles with the same suppressions.
@@ -396,7 +420,7 @@ def build_binary(c_path: str, output_path: Optional[str] = None,
         if os.path.isfile(p):
             runtime_files.append(p)
 
-    # intern: stdlib C-companions, demand-driven: alleen companions
+    # internal-ref: stdlib C-companions, demand-driven: alleen companions
     # wiens symbolen de hoofd-TU werkelijk mist. ndb_fast_stubs.c is
     # interactief (roept op zijn beurt executor-functies als
     # ndb_table_set_* aan die alleen in de SQL-TU bestaan) — zonder
@@ -408,14 +432,14 @@ def build_binary(c_path: str, output_path: Optional[str] = None,
     main_syms = set()   # bezette symbolen (main-TU + reeds gekozen companions)
     if os.path.isdir(stdlib_dir):
         main_undef = _undefined_symbols(c_path, cc, warn_flags + inc, opt_level)
-        # intern (F6): symbolen die de altijd-meegelinkte runtime
-        # (nc_runtime_min.c + nc_runtime_prims.c) reeds definieert
-        # aftrekken vóór de companion-match. Zonder dit trok één
-        # onschuldig symbool (_nc_fcmp_i, float-compare) de volledige
-        # ndb_fast_stubs.c-companion aan, wiens eigen undefined refs
-        # (ndb_find_table & 40+) alleen in de SQL-executor-TU bestaan
-        # → link-faal op elke 'use math_ext.nc'-build (Fase-B intern).
-        for rt in runtime_files + [os.path.join(runtime_dir, "nc_runtime_prims.c")]:
+        # NOO-3455: alleen de ALTIJD-meegelinkte runtime aftrekken.
+        # nc_runtime_prims.c zit hieronder in `candidates` (demand-driven);
+        # zijn symbolen aftrekken maakt dat geen enkele build ooit prims
+        # aantrekt -> time_now_ns/gc_alloc_array/syscall_alloc undefined
+        # bij elke build die collections/time gebruikt. De F6-case
+        # (_nc_fcmp_i) blijft gedekt: prims is een kandidaat die alleen
+        # wordt gekoppeld als de hoofd-TU er echt een symbool van mist.
+        for rt in runtime_files:
             if os.path.isfile(rt):
                 main_undef -= _companion_symbols(rt, cc, warn_flags + inc, opt_level)
         candidates = []
@@ -489,16 +513,16 @@ def build_binary(c_path: str, output_path: Optional[str] = None,
         objects.append(ob)
 
     # 3. Linken
-    # intern (F2): -lm voor libm — sqrt/pow/sin/... zijn undefined
+    # internal-ref (F2): -lm voor libm — sqrt/pow/sin/... zijn undefined
     # references op Linux (glibc/musl scheiden libm). macOS heeft libm in
-    # libSystem en negeert -lm volkomen (Fase-B-bevinding intern: build
+    # libSystem en negeert -lm volkomen (Fase-B-bevinding internal-ref: build
     # faalde op NixOS zonder -lm, slaagde met gcc-wrapper die het appendeerde).
-    # intern: externe libs (openssl e.d.) autodetecteren via
-    # nc_link_config.toml — zelfde detectie als nir/cli. Zonder dit
+    # internal-ref: externe libs (openssl e.d.) autodetecteren via
+    # nc_link_config.toml — zelfde detectie als nir/cli (internal-ref). Zonder dit
     # faalt de link op distro's waar openssl-headers wél in de base-install
     # zitten (Rocky/RHEL: __has_include -> SHA256()-call) maar -lcrypto
     # nooit meegegeven wordt: "undefined reference to SHA256" (bewezen
-    # Rocky 9.8, 21nov). Ubuntu zonder libssl-dev valt op de
+    # Rocky 9.8, Gen9, 21nov). Ubuntu zonder libssl-dev valt op de
     # standalone FIPS-180-4 fallback en heeft geen extra flags nodig.
     ext_link_flags = []
     try:
@@ -552,7 +576,7 @@ def cmd_run(args):
 
 
 # ============================================================================
-# Update-mechanisme (intern fase 2)
+# Update-mechanisme (internal-ref fase 2)
 #
 # Layout geschreven door install.sh / `noodle update`:
 #   $PREFIX/versions/vX.Y.Z/venv          - de installatie van die versie
@@ -628,6 +652,38 @@ def _remote_version(source: str) -> tuple:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _pick_python3(min_maj: int = 3, min_min: int = 11) -> Optional[str]:
+    """Nieuwste python3 >= min in PATH (zelfde regel als install.sh).
+
+    install.sh kiest bewust de nieuwste python3 >= 3.11 in plaats van de
+    eerste python3 in PATH (die op bijv. macOS de systeem-python 3.9 met
+    meegeleverde pip 21.x is, waardoor de venv/pip-stap faalt op
+    requires-python ">=3.11").  De updater doet nu hetzelfde.
+    """
+    cands = []
+    for name in ("python3.15", "python3.14", "python3.13", "python3.12",
+                 "python3.11", "python3"):
+        p = shutil.which(name)
+        if p and p not in cands:
+            cands.append(p)
+    best = None
+    best_ver = (0, 0)
+    for p in cands:
+        try:
+            r = subprocess.run([p, "--version"], capture_output=True,
+                               text=True, timeout=30)
+            m = re.search(r"Python (\d+)\.(\d+)", r.stdout + r.stderr)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if not m:
+            continue
+        ver = (int(m.group(1)), int(m.group(2)))
+        if ver < (min_maj, min_min) or ver <= best_ver:
+            continue
+        best, best_ver = p, ver
+    return best
+
+
 def _install_version_from_dir(prefix: Path, repo_dir: Path, source_label: str,
                               quiet: bool = False) -> str:
     """Installeer de versie uit repo_dir in $prefix/versions/vX.Y.Z + atoom-switch.
@@ -658,9 +714,10 @@ def _install_version_from_dir(prefix: Path, repo_dir: Path, source_label: str,
     venv = dest / "venv"
     venv.mkdir(parents=True)
     log = dest / "install.log"
-    py = shutil.which("python3") or shutil.which("python")
+    py = _pick_python3()
     if not py:
-        raise RuntimeError("python3 niet gevonden")
+        raise RuntimeError("geen python3 >= 3.11 gevonden in PATH "
+                           "(installeer de nieuwste Python en herhaal)")
 
     r = subprocess.run([py, "-m", "venv", str(venv)], capture_output=True,
                        text=True, timeout=600)
@@ -847,7 +904,7 @@ def cmd_version(args):
 def main():
     parser = argparse.ArgumentParser(
         prog="noodle",
-        description="NoodleCore - Easy as Python, faster than C. Installs in under a minute — 279 modules included.",
+        description="NoodleCore - Easy as Python, fast as C.",
     )
     parser.add_argument("-v", "--version", action="store_true",
                         help="Show version")
@@ -871,7 +928,7 @@ def main():
     p_run.add_argument("--opt", type=int, default=2, help="Optimization level (0-3)")
     p_run.set_defaults(func=cmd_run)
 
-    p_update = sub.add_parser("update", help="Check for / install a newer version (intern fase 2)")
+    p_update = sub.add_parser("update", help="Check for / install a newer version (internal-ref fase 2)")
     p_update.add_argument("--check", action="store_true",
                           help="Only report available newer version; do not install")
     p_update.add_argument("--list", action="store_true",
@@ -880,8 +937,33 @@ def main():
                           help="Switch back to the newest non-active installed version")
     p_update.add_argument("--source", default=None,
                           help="Update source repo (default: env NOODLE_UPDATE_SOURCE or "
-                               "https://github.com/cubic461/NoodleCore-Public.git)")
+                               "https://github.com/cubic461/NoodleCore.git)")
     p_update.set_defaults(func=cmd_update)
+
+    p_setup = sub.add_parser(
+        "setup",
+        help="Install prerequisites step-by-step (never sudo; fase 1 install-hint)",
+    )
+    p_setup.add_argument("--auto", action="store_true",
+                         help="Run all safe steps automatically (never sudo)")
+    p_setup.add_argument("--guided", action="store_true",
+                         help="Explain each step (what/why/size), wait for Enter, then run")
+    p_setup.add_argument("--dry-run", dest="dry_run", action="store_true",
+                         help="Show the applicable steps without running them")
+    # setup/doctor return 0/1; every other command exits via its own sys.exit.
+    def _setup_exit(args):
+        sys.exit(setup_doctor.cmd_setup(args))
+
+    def _doctor_exit(args):
+        sys.exit(setup_doctor.cmd_doctor(args))
+
+    p_setup.set_defaults(func=_setup_exit)
+
+    p_doctor = sub.add_parser(
+        "doctor",
+        help="Health check: Python >= 3.11, gnu11 C compiler, hello.nc proof-run",
+    )
+    p_doctor.set_defaults(func=_doctor_exit)
 
     sub.add_parser("version", help="Show version")
 

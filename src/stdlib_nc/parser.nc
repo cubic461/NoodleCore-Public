@@ -124,15 +124,25 @@ const NODE_INFER_EXPRESSION: int = 30
 const NODE_TRAIN_EXPRESSION: int = 31
 
 // Parser state structure
-struct ParserState:
+// Token struct (layout as produced by lexer.nc / used by the parser)
+struct Token {
+    type: int,
+    value: str,
+    line: int,
+    col: int,
+    offset: int
+}
+
+struct ParserState {
     tokens: [Token],
     position: int,
     filename: str,
     source: str,
     errors: [str]
+}
 
 // AST Node structure - unified representation
-struct ASTNode:
+struct ASTNode {
     type: int,              // Node type constant
     value: str,             // For literals, identifiers, operators
     name: str,              // For named nodes (fn, class, let)
@@ -173,17 +183,19 @@ struct ASTNode:
     input_data: ASTNode,    // Input data for infer
     epochs: ASTNode,        // Training epochs
     learning_rate: ASTNode  // Learning rate for training
+}
 
 // Parameter node structure
-struct ParameterNode:
+struct ParameterNode {
     name: str,
     type_annotation: str,
     line: int,
     col: int
+}
 
 // Create empty AST node
-fn create_node(node_type: int, line: int, col: int): ASTNode
-    return ASTNode:
+fn create_node(node_type: int, line: int, col: int) -> ASTNode {
+    return ASTNode {
         type: node_type,
         value: "",
         name: "",
@@ -224,106 +236,128 @@ fn create_node(node_type: int, line: int, col: int): ASTNode
         input_data: null,
         epochs: null,
         learning_rate: null
-
+    }
+}
 // Create parser state
-fn create_parser(tokens: [Token], filename: str, source: str): ParserState
-    return ParserState:
+fn create_parser(tokens: [Token], filename: str, source: str) -> ParserState {
+    return ParserState {
         tokens: tokens,
         position: 0,
         filename: filename,
         source: source,
         errors: []
-
+    }
+}
 // ===========================================
 // Parser helper functions
 // ===========================================
 
 // Get current token
-fn peek_token(state: ParserState): Token
-    if (state.position >= array_length(state.tokens)):
+fn peek_token(state: ParserState) -> Token {
+    if (state.position >= array_length(state.tokens)) {
         // Return EOF token
         let last: Token = array_get(state.tokens, array_length(state.tokens) - 1)
-        return Token:
+        return Token {
             type: TOKEN_EOF,
             value: "",
             line: last.line,
             col: last.col,
             offset: last.offset
+        }
+    }
     return array_get(state.tokens, state.position)
 
+}
 // Get previous token
-fn previous_token(state: ParserState): Token
-    if (state.position <= 0):
+fn previous_token(state: ParserState) -> Token {
+    if (state.position <= 0) {
         return peek_token(state)
+    }
     return array_get(state.tokens, state.position - 1)
 
+}
 // Check if current token matches type
-fn check_token(state: ParserState, token_type: int): bool
+fn check_token(state: ParserState, token_type: int) -> bool {
     let token: Token = peek_token(state)
     return token.type == token_type
 
+}
 // Check if current token matches any of the given types
-fn match_token_any(state: ParserState, types: [int]): bool
+fn match_token_any(state: ParserState, types: [int]) -> bool {
     let token: Token = peek_token(state)
     let i: int = 0
-    while (i < array_length(types)):
-        if (token.type == array_get(types, i)):
+    while (i < array_length(types)) {
+        if (token.type == array_get(types, i)) {
             state.position = state.position + 1
             return true
+        }
         i = i + 1
+    }
     return false
 
+}
 // Match single token type
-fn match_token(state: ParserState, token_type: int): bool
-    if (check_token(state, token_type)):
+fn match_token(state: ParserState, token_type: int) -> bool {
+    if (check_token(state, token_type)) {
         state.position = state.position + 1
         return true
+    }
     return false
 
+}
 // Consume token or add error
-fn consume_token(state: ParserState, token_type: int, error_msg: str): Token
-    if (check_token(state, token_type)):
+fn consume_token(state: ParserState, token_type: int, error_msg: str) -> Token {
+    if (check_token(state, token_type)) {
         let token: Token = peek_token(state)
         state.position = state.position + 1
         return token
 
+    }
     // Error - still consume to avoid infinite loop
     let token: Token = peek_token(state)
     state.errors = array_push(state.errors, error_msg)
     state.position = state.position + 1
     return token
 
+}
 // Advance to next token
-fn advance_token(state: ParserState): Token
+fn advance_token(state: ParserState) -> Token {
     let token: Token = peek_token(state)
     state.position = state.position + 1
     return token
 
+}
 // Add parser error
-fn add_error(state: ParserState, message: str)
+fn add_error(state: ParserState, message: str) {
     state.errors = array_push(state.errors, message)
 
+}
 // Check for EOF
-fn is_at_end(state: ParserState): bool
+fn is_at_end(state: ParserState) -> bool {
     return check_token(state, TOKEN_EOF)
 
+}
 // Synchronize after error - find next statement boundary
-fn synchronize(state: ParserState)
-    while (!is_at_end(state)):
+fn synchronize(state: ParserState) {
+    while (!is_at_end(state)) {
         let prev: Token = previous_token(state)
-        if (prev.type == TOKEN_SEMICOLON || prev.type == TOKEN_RBRACE):
+        if (prev.type == TOKEN_SEMICOLON || prev.type == TOKEN_RBRACE) {
             return
 
+        }
         // Check for statement-starting keywords
         let curr: Token = peek_token(state)
         if (curr.type == TOKEN_DEF || curr.type == TOKEN_FN ||
-        curr.type == TOKEN_LET || curr.type == TOKEN_IF ||
-        curr.type == TOKEN_WHILE || curr.type == TOKEN_FOR ||
-        curr.type == TOKEN_RETURN):
+                curr.type == TOKEN_LET || curr.type == TOKEN_IF ||
+                curr.type == TOKEN_WHILE || curr.type == TOKEN_FOR ||
+                curr.type == TOKEN_RETURN) {
             return
+        }
 
         advance_token(state)
 
+    }
+}
 // ===========================================
 // Expression parsing (precedence climbing)
 // ===========================================
@@ -446,43 +480,40 @@ fn parse_struct_instantiation(state: ParserState, name_node: ASTNode) -> ASTNode
     node.struct_name = name_node.name
     node.field_values = []
 
-    consume_token(state, TOKEN_LBRACE, "Expected ' {
-        ' after struct name")
+    consume_token(state, TOKEN_LBRACE, "Expected '{' after struct name")
 
-        while (!check_token(state, TOKEN_RBRACE) && !is_at_end(state)) {
-            // Skip newlines
-            if (match_token(state, TOKEN_NEWLINE)) {
-                continue
+    while (!check_token(state, TOKEN_RBRACE) && !is_at_end(state)) {
+        // Skip newlines
+        if (match_token(state, TOKEN_NEWLINE)) {
+            continue
+        }
 
-                // Parse field: name: value
-                let field_name_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected field name")
-                consume_token(state, TOKEN_COLON, "Expected ':' after field name")
+        // Parse field: name: value
+        let field_name_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected field name")
+        consume_token(state, TOKEN_COLON, "Expected ':' after field name")
 
-                let field_value: ASTNode = parse_expression(state)
-                if (field_value != null) {
-                    // Create a field node with name and value
-                    let field_node: ASTNode = create_node(NODE_IDENTIFIER, field_name_token.line, field_name_token.col)
-                    field_node.name = field_name_token.value
-                    field_node.value = field_name_token.value
-                    field_node.left = field_value
-                    node.field_values = array_push(node.field_values, field_node)
+        let field_value: ASTNode = parse_expression(state)
+        if (field_value != null) {
+            // Create a field node with name and value
+            let field_node: ASTNode = create_node(NODE_IDENTIFIER, field_name_token.line, field_name_token.col)
+            field_node.name = field_name_token.value
+            field_node.value = field_name_token.value
+            field_node.left = field_value
+            node.field_values = array_push(node.field_values, field_node)
+        }
 
-                    // Optional comma between fields
-                    match_token(state, TOKEN_COMMA)
+        // Optional comma between fields
+        match_token(state, TOKEN_COMMA)
 
-                    if (is_at_end(state)) {
-                        break
-
-                        consume_token(state, TOKEN_RBRACE, "Expected '}' after struct fields")
-
-                        return node
-
-                        // Parse unary expression (!, -)
-                    }
-                }
-            }
+        if (is_at_end(state)) {
+            break
         }
     }
+
+    consume_token(state, TOKEN_RBRACE, "Expected '}' after struct fields")
+
+    // Parse unary expression (!, -)
+    return node
 }
 fn parse_unary(state: ParserState) -> ASTNode {
     if (match_token(state, TOKEN_NOT) || match_token(state, TOKEN_MINUS)) {
@@ -491,11 +522,10 @@ fn parse_unary(state: ParserState) -> ASTNode {
         node.operator = op_token.value
         node.left = parse_unary(state)
         return node
-
-        return parse_call(state)
-
-        // Parse fn call and array indexing
     }
+
+    // Parse fn call and array indexing
+    return parse_call(state)
 }
 fn parse_call(state: ParserState) -> ASTNode {
     let expr: ASTNode = parse_primary(state)
@@ -511,8 +541,8 @@ fn parse_call(state: ParserState) -> ASTNode {
             node.array = expr
             node.index = index
             expr = node
-            // fn call: func(args)
-            else if (match_token(state, TOKEN_LPAREN)) {
+        // fn call: func(args)
+        } else if (match_token(state, TOKEN_LPAREN)) {
                 let token: Token = previous_token(state)
                 let node: ASTNode = create_node(NODE_FUNCTION_CALL, token.line, token.col)
                 node.target = expr
@@ -525,32 +555,29 @@ fn parse_call(state: ParserState) -> ASTNode {
 
                         if (!match_token(state, TOKEN_COMMA)) {
                             break
-
-                            consume_token(state, TOKEN_RPAREN, "Expected ')' after arguments")
-                            expr = node
-                            // Field access: obj.field
-                            else if (match_token(state, TOKEN_DOT)) {
-                                let token: Token = previous_token(state)
-                                let field_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected field name after '.'")
-
-                                let node: ASTNode = create_node(NODE_FIELD_ACCESS, token.line, token.col)
-                                node.target = expr
-                                node.field_name = field_token.value
-                                expr = node
-                                else {
-                                    break
-
-                                    return expr
-
-                                    // Parse factor (multiplication, division, modulo)
-                                }
-                            }
                         }
+                    } else {
+                        break
                     }
                 }
-            }
+                consume_token(state, TOKEN_RPAREN, "Expected ')' after arguments")
+                expr = node
+        // Field access: obj.field
+        } else if (match_token(state, TOKEN_DOT)) {
+            let token: Token = previous_token(state)
+            let field_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected field name after '.'")
+
+            let node: ASTNode = create_node(NODE_FIELD_ACCESS, token.line, token.col)
+            node.target = expr
+            node.field_name = field_token.value
+            expr = node
+        } else {
+            break
         }
     }
+
+    // Parse factor (multiplication, division, modulo)
+    return expr
 }
 fn parse_factor(state: ParserState) -> ASTNode {
     let expr: ASTNode = parse_unary(state)
@@ -736,28 +763,27 @@ fn parse_let_statement(state: ParserState) -> ASTNode {
                     node.type_annotation = node.type_annotation + previous_token(state).value
                     if (match_token(state, TOKEN_COMMA)) {
                         node.type_annotation = node.type_annotation + ", "
-                        else {
-                            break
-                            consume_token(state, TOKEN_GT, "Expected '>' after generic type")
-                            node.type_annotation = node.type_annotation + ">"
-
-                            // Optional initializer
-                            if (match_token(state, TOKEN_ASSIGN)) {
-                                node.left = parse_expression(state)
-
-                                // Optional semicolon
-                                match_token(state, TOKEN_SEMICOLON)
-
-                                return node
-
-                                // Parse fn definition: def name(params): type { body } or fn name(params) => expr
-                            }
-                        }
+                    } else {
+                        break
                     }
+                } else {
+                    break
                 }
             }
+            consume_token(state, TOKEN_GT, "Expected '>' after generic type")
+            node.type_annotation = node.type_annotation + ">"
         }
     }
+
+    // Optional initializer
+    if (match_token(state, TOKEN_ASSIGN)) {
+        node.left = parse_expression(state)
+    }
+
+    // Optional semicolon
+    match_token(state, TOKEN_SEMICOLON)
+
+    return node
 }
 fn parse_function_definition(state: ParserState) -> ASTNode {
     let name_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected fn name")
@@ -780,43 +806,38 @@ fn parse_function_definition(state: ParserState) -> ASTNode {
         if (match_token(state, TOKEN_COLON)) {
             let type_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected type annotation")
             param.type_annotation = type_token.value
+        }
 
-            node.parameters = array_push(node.parameters, param)
+        node.parameters = array_push(node.parameters, param)
 
-            if (!match_token(state, TOKEN_COMMA)) {
-                break
-
-                consume_token(state, TOKEN_RPAREN, "Expected ')' after parameters")
-
-                // Optional return type
-                if (match_token(state, TOKEN_COLON) || match_token(state, TOKEN_ARROW)) {
-                    let type_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected return type")
-                    node.return_type = type_token.value
-
-                    // Arrow fn body: fn add(a, b) => a + b
-                    if (match_token(state, TOKEN_FAT_ARROW)) {
-                        let expr: ASTNode = parse_expression(state)
-                        let expr_stmt: ASTNode = create_node(NODE_EXPRESSION_STATEMENT, expr.line, expr.col)
-                        expr_stmt.left = expr
-                        node.body = array_push(node.body, expr_stmt)
-                        match_token(state, TOKEN_SEMICOLON)
-                        else {
-                            // Block body
-                            consume_token(state, TOKEN_LBRACE, "Expected ' {
-                                ' before fn body")
-                                node.body = parse_block(state)
-                                consume_token(state, TOKEN_RBRACE, "Expected '}' after fn body")
-
-                                return node
-
-                                // Parse if statement: if condition { then } else { else }
-                            }
-                        }
-                    }
-                }
-            }
+        if (!match_token(state, TOKEN_COMMA)) {
+            break
         }
     }
+
+    consume_token(state, TOKEN_RPAREN, "Expected ')' after parameters")
+
+    // Optional return type
+    if (match_token(state, TOKEN_COLON) || match_token(state, TOKEN_ARROW)) {
+        let type_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected return type")
+        node.return_type = type_token.value
+    }
+
+    // Arrow fn body: fn add(a, b) => a + b
+    if (match_token(state, TOKEN_FAT_ARROW)) {
+        let expr: ASTNode = parse_expression(state)
+        let expr_stmt: ASTNode = create_node(NODE_EXPRESSION_STATEMENT, expr.line, expr.col)
+        expr_stmt.left = expr
+        node.body = array_push(node.body, expr_stmt)
+        match_token(state, TOKEN_SEMICOLON)
+    } else {
+        // Block body
+        consume_token(state, TOKEN_LBRACE, "Expected '{' before fn body")
+        node.body = parse_block(state)
+        consume_token(state, TOKEN_RBRACE, "Expected '}' after fn body")
+    }
+
+    return node
 }
 fn parse_if_statement(state: ParserState) -> ASTNode {
     let token: Token = peek_token(state)
@@ -827,24 +848,18 @@ fn parse_if_statement(state: ParserState) -> ASTNode {
     node.condition = parse_expression(state)
 
     // Then branch
-    consume_token(state, TOKEN_LBRACE, "Expected ' {
-        ' after if condition")
-        node.then_branch = parse_block(state)
-        consume_token(state, TOKEN_RBRACE, "Expected '}' after then branch")
+    consume_token(state, TOKEN_LBRACE, "Expected '{' after if condition")
+    node.then_branch = parse_block(state)
+    consume_token(state, TOKEN_RBRACE, "Expected '}' after then branch")
 
-        // Else branch
-        if (match_token(state, TOKEN_ELSE)) {
-            consume_token(state, TOKEN_LBRACE, "Expected ' {
-                ' after else")
-                node.else_branch = parse_block(state)
-                consume_token(state, TOKEN_RBRACE, "Expected '}' after else branch")
-
-                return node
-
-                // Parse while statement: while condition { body }
-            }
-        }
+    // Else branch
+    if (match_token(state, TOKEN_ELSE)) {
+        consume_token(state, TOKEN_LBRACE, "Expected '{' after else")
+        node.else_branch = parse_block(state)
+        consume_token(state, TOKEN_RBRACE, "Expected '}' after else branch")
     }
+
+    return node
 }
 fn parse_while_statement(state: ParserState) -> ASTNode {
     let token: Token = peek_token(state)
@@ -855,15 +870,11 @@ fn parse_while_statement(state: ParserState) -> ASTNode {
     node.condition = parse_expression(state)
 
     // Body
-    consume_token(state, TOKEN_LBRACE, "Expected ' {
-        ' after while condition")
-        node.body = parse_block(state)
-        consume_token(state, TOKEN_RBRACE, "Expected '}' after while body")
+    consume_token(state, TOKEN_LBRACE, "Expected '{' after while condition")
+    node.body = parse_block(state)
+    consume_token(state, TOKEN_RBRACE, "Expected '}' after while body")
 
-        return node
-
-        // Parse for statement: for (init; cond; update) { body }
-    }
+    return node
 }
 fn parse_for_statement(state: ParserState) -> ASTNode {
     let token: Token = peek_token(state)
@@ -877,67 +888,55 @@ fn parse_for_statement(state: ParserState) -> ASTNode {
     if (!check_token(state, TOKEN_SEMICOLON)) {
         if (match_token(state, TOKEN_LET)) {
             node.initializer = parse_let_statement(state)
-            else if (check_token(state, TOKEN_IDENTIFIER)) {
-                // Could be let-style or expression
-                let name_token: Token = advance_token(state)
-                if (match_token(state, TOKEN_COLON)) {
-                    // Type annotation: name: type = value
-                    let type_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected type")
-                    let init_node: ASTNode = create_node(NODE_LET_STATEMENT, name_token.line, name_token.col)
-                    init_node.name = name_token.value
-                    init_node.type_annotation = type_token.value
-                    if (match_token(state, TOKEN_ASSIGN)) {
-                        init_node.left = parse_expression(state)
-                        node.initializer = init_node
-                        else {
-                            // Expression (assignment, etc.)
-                            // Back up and parse as expression
-                            state.position = state.position - 1
-                            node.initializer = parse_expression(state)
-                            else {
-                                node.initializer = parse_expression(state)
-
-                                // Semicolon after initializer
-                                match_token(state, TOKEN_SEMICOLON)
-
-                                // Condition
-                                if (!check_token(state, TOKEN_SEMICOLON)) {
-                                    node.condition = parse_expression(state)
-
-                                    // Semicolon after condition
-                                    match_token(state, TOKEN_SEMICOLON)
-
-                                    // Update
-                                    if (has_paren) {
-                                        if (!check_token(state, TOKEN_RPAREN)) {
-                                            node.update = parse_expression(state)
-                                            consume_token(state, TOKEN_RPAREN, "Expected ')' after for header")
-                                            else {
-                                                if (!check_token(state, TOKEN_LBRACE)) {
-                                                    node.update = parse_expression(state)
-
-                                                    // Body
-                                                    consume_token(state, TOKEN_LBRACE, "Expected ' {
-                                                        ' before for loop body")
-                                                        node.body = parse_block(state)
-                                                        consume_token(state, TOKEN_RBRACE, "Expected '}' after for loop body")
-
-                                                        return node
-
-                                                        // Parse return statement: return value
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+        } else if (check_token(state, TOKEN_IDENTIFIER)) {
+            // Could be let-style or expression
+            let name_token: Token = advance_token(state)
+            if (match_token(state, TOKEN_COLON)) {
+                // Type annotation: name: type = value
+                let type_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected type")
+                let init_node: ASTNode = create_node(NODE_LET_STATEMENT, name_token.line, name_token.col)
+                init_node.name = name_token.value
+                init_node.type_annotation = type_token.value
+                if (match_token(state, TOKEN_ASSIGN)) {
+                    init_node.left = parse_expression(state)
+                    node.initializer = init_node
+                } else {
+                    // Expression (assignment, etc.)
+                    // Back up and parse as expression
+                    state.position = state.position - 1
+                    node.initializer = parse_expression(state)
                 }
+            } else {
+                node.initializer = parse_expression(state)
             }
         }
+
+        // Semicolon after initializer
+        match_token(state, TOKEN_SEMICOLON)
     }
+
+    // Condition
+    if (!check_token(state, TOKEN_SEMICOLON)) {
+        node.condition = parse_expression(state)
+    }
+
+    // Semicolon after condition
+    match_token(state, TOKEN_SEMICOLON)
+
+    // Update
+    if (has_paren) {
+        if (!check_token(state, TOKEN_RPAREN)) {
+            node.update = parse_expression(state)
+            consume_token(state, TOKEN_RPAREN, "Expected ')' after for header")
+        }
+    }
+
+    // Body
+    consume_token(state, TOKEN_LBRACE, "Expected '{' before for loop body")
+    node.body = parse_block(state)
+    consume_token(state, TOKEN_RBRACE, "Expected '}' after for loop body")
+
+    return node
 }
 fn parse_return_statement(state: ParserState) -> ASTNode {
     let token: Token = previous_token(state)
@@ -1003,18 +1002,14 @@ fn parse_class_definition(state: ParserState) -> ASTNode {
     if (match_token(state, TOKEN_EXTENDS)) {
         let super_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected superclass name")
         node.superclass = super_token.value
-
-        // Members
-        consume_token(state, TOKEN_LBRACE, "Expected ' {
-            ' before class body")
-            node.children = parse_block(state)
-            consume_token(state, TOKEN_RBRACE, "Expected '}' after class body")
-
-            return node
-
-            // Parse struct definition: struct Name { field: type, field: type, ... }
-        }
     }
+
+    // Members
+    consume_token(state, TOKEN_LBRACE, "Expected '{' before class body")
+    node.children = parse_block(state)
+    consume_token(state, TOKEN_RBRACE, "Expected '}' after class body")
+
+    return node
 }
 fn parse_struct_definition(state: ParserState) -> ASTNode {
     let name_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected struct name")
@@ -1023,43 +1018,39 @@ fn parse_struct_definition(state: ParserState) -> ASTNode {
     node.name = name_token.value
     node.fields = []
 
-    consume_token(state, TOKEN_LBRACE, "Expected ' {
-        ' before struct body")
+    consume_token(state, TOKEN_LBRACE, "Expected '{' before struct body")
 
-        while (!check_token(state, TOKEN_RBRACE) && !is_at_end(state)) {
-            // Skip newlines
-            if (match_token(state, TOKEN_NEWLINE)) {
-                continue
+    while (!check_token(state, TOKEN_RBRACE) && !is_at_end(state)) {
+        // Skip newlines
+        if (match_token(state, TOKEN_NEWLINE)) {
+            continue
+        }
 
-                // Parse field: name: type
-                let field_name_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected field name")
+        // Parse field: name: type
+        let field_name_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected field name")
 
-                let field_node: ASTNode = create_node(NODE_IDENTIFIER, field_name_token.line, field_name_token.col)
-                field_node.name = field_name_token.value
+        let field_node: ASTNode = create_node(NODE_IDENTIFIER, field_name_token.line, field_name_token.col)
+        field_node.name = field_name_token.value
 
-                // Optional type annotation
-                if (match_token(state, TOKEN_COLON)) {
-                    let type_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected type annotation")
-                    field_node.type_annotation = type_token.value
+        // Optional type annotation
+        if (match_token(state, TOKEN_COLON)) {
+            let type_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected type annotation")
+            field_node.type_annotation = type_token.value
+        }
 
-                    node.fields = array_push(node.fields, field_node)
+        node.fields = array_push(node.fields, field_node)
 
-                    // Optional comma between fields
-                    match_token(state, TOKEN_COMMA)
+        // Optional comma between fields
+        match_token(state, TOKEN_COMMA)
 
-                    if (is_at_end(state)) {
-                        break
-
-                        consume_token(state, TOKEN_RBRACE, "Expected '}' after struct body")
-
-                        return node
-
-                        // Parse foreign import statement: foreign language "path" as alias
-                    }
-                }
-            }
+        if (is_at_end(state)) {
+            break
         }
     }
+
+    consume_token(state, TOKEN_RBRACE, "Expected '}' after struct body")
+
+    return node
 }
 fn parse_foreign_import_statement(state: ParserState) -> ASTNode {
     // Parse language identifier (python, js, rust, go, c, etc.)
@@ -1076,19 +1067,16 @@ fn parse_foreign_import_statement(state: ParserState) -> ASTNode {
     if (match_token(state, TOKEN_AS)) {
         let alias_token: Token = consume_token(state, TOKEN_IDENTIFIER, "Expected alias name after 'as'")
         node.alias = alias_token.value
-        else {
-            // Generate default alias
-            node.alias = "foreign_" + node.language
-            add_error(state, "Foreign imports require an alias (use 'as alias_name')")
-
-            // Optional semicolon
-            match_token(state, TOKEN_SEMICOLON)
-
-            return node
-
-            // Parse extern fn declaration: extern fn name(params) -> type
-        }
+    } else {
+        // Generate default alias
+        node.alias = "foreign_" + node.language
+        add_error(state, "Foreign imports require an alias (use 'as alias_name')")
     }
+
+    // Optional semicolon
+    match_token(state, TOKEN_SEMICOLON)
+
+    return node
 }
 fn parse_extern_fn(state: ParserState) -> ASTNode {
     // Expect 'fn' or 'def' after 'extern'

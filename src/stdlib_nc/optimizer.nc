@@ -23,6 +23,7 @@
 
 use "memory.nc"
 use "errors.nc"
+use "nir_converter.nc"
 
 // ========================================
 // OPTIMIZATION STATISTICS
@@ -1161,8 +1162,8 @@ fn detect_for_loop(block: *NIRBasicBlock): LoopInfo {
 }
 
 // Strength reduction: replace expensive operations with cheaper ones
-fn strength_reduce(inst: *NIRInstruction, loop: *LoopInfo, stats: *OptStats): bool {
-    if inst == null || loop == null {
+fn strength_reduce(inst: *NIRInstruction, lp: *LoopInfo, stats: *OptStats): bool {
+    if inst == null || lp == null {
         return false
     }
     
@@ -1191,8 +1192,8 @@ fn strength_reduce(inst: *NIRInstruction, loop: *LoopInfo, stats: *OptStats): bo
 }
 
 // Loop-invariant code motion: move invariant computations out of loops
-fn hoist_invariants(block: *NIRBasicBlock, loop: *LoopInfo, stats: *OptStats): void {
-    if block == null || loop == null {
+fn hoist_invariants(block: *NIRBasicBlock, lp: *LoopInfo, stats: *OptStats): void {
+    if block == null || lp == null {
         return
     }
     
@@ -1209,22 +1210,22 @@ fn optimize_loop(func: *NIRFunction, block: *NIRBasicBlock, stats: *OptStats): v
         return
     }
     
-    var loop: LoopInfo = detect_for_loop(block)
+    var lp: LoopInfo = detect_for_loop(block)
     
-    if loop.header_block != null {
+    if lp.header_block != null {
         // Apply strength reduction
-        var bb: *NIRBasicBlock = loop.body_block
+        var bb: *NIRBasicBlock = lp.body_block
         while bb != null {
             var inst: *NIRInstruction = bb.instructions
             while inst != null {
-                strength_reduce(inst, &loop, stats)
+                strength_reduce(inst, &lp, stats)
                 inst = inst.next
             }
             bb = bb.next
         }
         
-        // Hoist loop-invariant code
-        hoist_invariants(loop.body_block, &loop, stats)
+        // Hoist lp-invariant code
+        hoist_invariants(lp.body_block, &lp, stats)
     }
 }
 

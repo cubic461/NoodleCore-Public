@@ -49,7 +49,7 @@ pub fn mod(a: BigInt, b: BigInt) -> BigInt {
     return BigInt { _value: a._value % b._value }
 }
 
-pub fn pow(a: BigInt, b: BigInt) -> BigInt {
+pub fn bigint_pow(a: BigInt, b: BigInt) -> BigInt {
     if b._value < 0 {
         panic("Negative exponent not supported for BigInt")
     }
@@ -117,7 +117,7 @@ pub fn shr(a: BigInt, b: BigInt) -> BigInt {
 }
 
 // Conversions
-pub fn to_int(a: BigInt) -> int {
+pub fn bigint_to_int(a: BigInt) -> int {
     return a._value
 }
 
@@ -179,8 +179,23 @@ pub fn is_zero(a: BigInt) -> bool {
     return a._value == 0
 }
 
+
+// Euclidische gcd op int (math-ext pendant, intern)
+fn _gcd_i(a: int, b: int) -> int {
+    let x = a
+    let y = b
+    if a < 0 { x = -a }
+    if b < 0 { y = -b }
+    while y != 0 {
+        let t = y
+        y = x % y
+        x = t
+    }
+    return x
+}
+
 pub fn gcd(a: BigInt, b: BigInt) -> BigInt {
-    return BigInt { _value: math.gcd(a._value, b._value) }
+    return BigInt { _value: _gcd_i(a._value, b._value) }
 }
 
 pub fn lcm(a: BigInt, b: BigInt) -> BigInt {
@@ -188,7 +203,7 @@ pub fn lcm(a: BigInt, b: BigInt) -> BigInt {
         return BigInt { _value: 0 }
     }
     let product = abs(a._value * b._value)
-    return BigInt { _value: product / math.gcd(a._value, b._value) }
+    return BigInt { _value: product / _gcd_i(a._value, b._value) }
 }
 
 pub fn len(a: BigInt) -> int {
@@ -205,7 +220,7 @@ pub fn parse_literal(text: string) -> BigInt {
     if !text.endswith("n") {
         panic("Invalid BigInt literal: " + text)
     }
-    let num_part = text[:-1]
+    let num_part = substring(text, 0, length(text) - 1)
     return BigInt { _value: int(num_part, 0) }
 }
 
@@ -214,20 +229,20 @@ pub fn test() -> int {
     // Test creation
     let a = new(123)
     let b = new("456")
-    assert(to_int(a) == 123, "bigint.new int failed")
-    assert(to_int(b) == 456, "bigint.new string failed")
+    assert(bigint_to_int(a) == 123, "bigint.new int failed")
+    assert(bigint_to_int(b) == 456, "bigint.new string failed")
     
     // Test arithmetic
     let x = new(100)
     let y = new(7)
-    assert(to_int(add(x, y)) == 107, "bigint.add failed")
-    assert(to_int(sub(x, y)) == 93, "bigint.sub failed")
-    assert(to_int(mul(x, y)) == 700, "bigint.mul failed")
-    assert(to_int(div(x, y)) == 14, "bigint.div failed")
-    assert(to_int(mod(x, y)) == 2, "bigint.mod failed")
+    assert(bigint_to_int(add(x, y)) == 107, "bigint.add failed")
+    assert(bigint_to_int(sub(x, y)) == 93, "bigint.sub failed")
+    assert(bigint_to_int(mul(x, y)) == 700, "bigint.mul failed")
+    assert(bigint_to_int(div(x, y)) == 14, "bigint.div failed")
+    assert(bigint_to_int(mod(x, y)) == 2, "bigint.mod failed")
     
     // Test large numbers
-    let huge = pow(new(10), new(10))
+    let huge = bigint_pow(new(10), new(10))
     assert(huge._value == 10000000000, "bigint.pow failed")
     
     // Test comparisons
@@ -241,7 +256,7 @@ pub fn test() -> int {
     
     // Test literal parsing
     let lit = parse_literal("123n")
-    assert(to_int(lit) == 123, "bigint.parse_literal failed")
+    assert(bigint_to_int(lit) == 123, "bigint.parse_literal failed")
     
     print("[OK] bigint.nc tests passed")
     return 8

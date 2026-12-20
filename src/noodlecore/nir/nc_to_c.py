@@ -40,7 +40,7 @@ from noodlecore.nir.ast import (
 # C Name Utilities
 # ---------------------------------------------------------------------------
 
-# intern: NC builtin functions emitted as static inline in the C preamble.
+# internal-ref: NC builtin functions emitted as static inline in the C preamble.
 # When an undeclared register has the same name, we must rename it to avoid
 # "called object type 'int64_t' is not a function or function pointer" errors.
 _NC_BUILTIN_FUNCS = {
@@ -135,14 +135,14 @@ STANDARD_RUNTIME = {
     'string_split': ('int64_t', ['int64_t', 'int64_t']),
     'isinstance': ('int64_t', ['int64_t', 'int64_t']),
     'alloc': ('int64_t', ['int64_t']),
-    'free': ('int64_t', ['int64_t']),  # intern: codegen assigns result, must return int64_t
+    'free': ('int64_t', ['int64_t']),  # internal-ref: codegen assigns result, must return int64_t
     'mem_write': ('void', ['int64_t', 'int64_t']),
     'mem_read': ('int64_t', ['int64_t']),
     'len': ('int64_t', ['int64_t']),
     '__len__': ('int64_t', ['int64_t']),
     '__builtin_array_length': ('int64_t', ['int64_t']),
     'nc_split': ('int64_t', ['int64_t', 'int64_t']),
-    # intern: string/date runtime-helpers (nc_runtime_min.c) — zonder
+    # internal-ref: legacy-transpiler runtime-helpers (nc_runtime_min.c) — zonder
     # deze prototypes bleef int-return (impliciet decl) → pointer-trunc.
     '__nc_str_upper': ('int64_t', ['int64_t']),
     '__nc_str_lower': ('int64_t', ['int64_t']),
@@ -162,9 +162,9 @@ STANDARD_RUNTIME = {
     '__nc_dateadd': ('int64_t', ['int64_t', 'int64_t', 'int64_t']),
     '__nc_datepart': ('int64_t', ['int64_t', 'int64_t']),
     '__nc_dateserial': ('int64_t', ['int64_t', 'int64_t', 'int64_t']),
-    '__nc_datetimeserial': ('int64_t', ['int64_t', 'int64_t', 'int64_t', 'int64_t', 'int64_t', 'int64_t']),  # intern datetime-literal
-    '__nc_format_date': ('int64_t', ['int64_t', 'int64_t']),  # intern datum-formattering
-    # intern: Err-object emulatie (getters int64 / setters void)
+    '__nc_datetimeserial': ('int64_t', ['int64_t', 'int64_t', 'int64_t', 'int64_t', 'int64_t', 'int64_t']),  # internal-ref datetime-literal
+    '__nc_format_date': ('int64_t', ['int64_t', 'int64_t']),  # internal-ref date-format runtime-helper
+    # internal-ref: legacy Err-object emulatie (getters int64 / setters void)
     '__nc_err_number': ('int64_t', []),
     '__nc_err_number_set': ('void', ['int64_t']),
     '__nc_err_description': ('int64_t', []),
@@ -173,12 +173,12 @@ STANDARD_RUNTIME = {
     '__nc_err_source_set': ('void', ['int64_t']),
     '__nc_err_clear': ('void', []),
     '__nc_err_raise': ('void', ['int64_t', 'int64_t', 'int64_t']),
-    # intern: NC-GFX Tier 0 runtime (nc_gfx_runtime.c) — framebuffer
+    # internal-ref: NC-GFX Tier 0 runtime (nc_gfx_runtime.c) — framebuffer
     # PNG-writer (stored deflate, geen zlib-dep) + ANSI-render + itoa-helper.
     'gfx_write_png': ('int64_t', ['int64_t', 'int64_t', 'int64_t', 'int64_t']),
     'gfx_render_ansi': ('int64_t', ['int64_t', 'int64_t', 'int64_t']),
     'gfx_itoa': ('int64_t', ['int64_t', 'int64_t']),
-    # intern FASE 1: Cocoa venster-backend (nc_gfx_cocoa.m) — OS-shim:
+    # internal-ref FASE 1: Cocoa venster-backend (nc_gfx_cocoa.m) — OS-shim:
     # window/blit/events. Animatie-wiskunde blijft volledig in .nc.
     'gfx_win_open': ('int64_t', ['int64_t', 'int64_t', 'int64_t']),
     'gfx_win_blit': ('int64_t', ['int64_t', 'int64_t', 'int64_t', 'int64_t']),
@@ -186,14 +186,14 @@ STANDARD_RUNTIME = {
     'gfx_last_key': ('int64_t', []),
     'gfx_msec': ('int64_t', []),
     'gfx_win_close': ('int64_t', []),
-    # intern FASE 2B: char-code helper (tekst-iteratie in .nc)
+    # internal-ref FASE 2B: char-code helper (tekst-iteratie in .nc)
     'gfx_char_code': ('int64_t', ['int64_t', 'int64_t']),
-    # intern FASE 3: PNG-writer voor typed *int64 buffers (gfx3d-stack,
+    # internal-ref FASE 3: PNG-writer voor typed *int64 buffers (gfx3d-stack,
     # leest raw ptr[0] — spiegel van nc_gfx_write_png die +2 leest)
     'gfx3d_write_png': ('int64_t', ['int64_t', 'int64_t', 'int64_t', 'int64_t']),
-    # intern FASE 4: gfx-HAL backend-scan + dispatch (nc_gfx_hal.c).
+    # internal-ref FASE 4: gfx-HAL backend-scan + dispatch (nc_gfx_hal.c).
     # Policy (scan-volgorde, env-override) zit in de runtime; .nc ziet
-    # een uniforme facade: init/backend/open/blit/poll/last_key/frames/close.
+    # één uniforme facade: init/backend/open/blit/poll/last_key/frames/close.
     'gfx_hal_init': ('int64_t', []),
     'gfx_hal_backend': ('int64_t', []),
     'gfx_hal_open': ('int64_t', ['int64_t', 'int64_t', 'int64_t']),
@@ -217,7 +217,7 @@ STANDARD_RUNTIME = {
     'nc_string_to_float': ('int64_t', ['int64_t']),
     'nc_str': ('int64_t', ['int64_t']),
     '__builtin_alloc': ('int64_t*', ['int64_t']),  # Returns NoodleArray pointer
-    'noodle_alloc': ('int64_t', ['int64_t']),  # intern fix: match memory.nc (returns int64_t, not int64_t*)
+    'noodle_alloc': ('int64_t', ['int64_t']),  # internal-ref fix: match memory.nc (returns int64_t, not int64_t*)
     '__builtin_int_to_string': ('int64_t', ['int64_t']),
     'push': ('int64_t', ['int64_t', 'int64_t']),
     'get': ('int64_t', ['int64_t', 'int64_t']),
@@ -285,9 +285,31 @@ STANDARD_RUNTIME = {
     'nc_tcp_listen_impl': ('int64_t', ['int64_t', 'int64_t']),
     'nc_tcp_accept_impl': ('int64_t', ['int64_t']),
     'nc_tcp_recv_impl': ('int64_t', ['int64_t', 'int64_t']),
+    'nc_tcp_recv_request': ('int64_t', ['int64_t', 'int64_t']),  # internal-ref: recv incl. POST-body (Content-Length)
+    'nc_tcp_accept_poll': ('int64_t', ['int64_t', 'int64_t']),   # internal-ref: accept met timeout (scheduler-lus)
+    'nc_tcp_free': ('void', ['int64_t']),                         # internal-ref: free van recv_request-buffer
     'nc_tcp_send_impl': ('int64_t', ['int64_t', 'int64_t']),
     'nc_tcp_close_impl': ('void', ['int64_t']),
     'nc_http_extract_path_impl': ('int64_t', ['int64_t']),
+    # internal-ref: NC process primitives (subprocess met pipes, int64-ABI)
+    'nc_arr_data': ('int64_t', ['int64_t']),
+    # internal-ref (25okt): generieke dlopen-FFI — NC laadt eigen C-libs (zoals
+    # libncspark_tok.dylib) zonder python-laag; zie nc_runtime_min.c
+    'nc_dlopen': ('int64_t', ['int64_t']),
+    'nc_dlsym': ('int64_t', ['int64_t', 'int64_t']),
+    'nc_dlopen_call0': ('int64_t', ['int64_t']),
+    'nc_dlopen_call1': ('int64_t', ['int64_t', 'int64_t']),
+    'nc_dlopen_call2': ('int64_t', ['int64_t', 'int64_t', 'int64_t']),
+    'nc_dlopen_call3': ('int64_t', ['int64_t', 'int64_t', 'int64_t', 'int64_t']),
+    'nc_dlopen_call4': ('int64_t', ['int64_t', 'int64_t', 'int64_t', 'int64_t', 'int64_t']),
+    'nc_proc_spawn': ('int64_t', ['int64_t', 'int64_t', 'int64_t', 'int64_t']),
+    'nc_proc_spawn_cwd': ('int64_t', ['int64_t', 'int64_t', 'int64_t', 'int64_t', 'int64_t']),
+    'nc_proc_read_line': ('int64_t', ['int64_t', 'int64_t', 'int64_t']),
+    'nc_proc_read_line_poll': ('int64_t', ['int64_t', 'int64_t', 'int64_t', 'int64_t']),  # internal-ref: read_line met poll-timeout (server health tijdens prefill)
+    'nc_proc_write_line': ('int64_t', ['int64_t', 'int64_t']),
+    'nc_proc_close_fd': ('void', ['int64_t']),
+    'nc_proc_wait': ('int64_t', ['int64_t']),
+    'nc_proc_kill': ('int64_t', ['int64_t']),
     'sys_exec': ('int64_t', ['int64_t']),
     'env_get': ('int64_t', ['int64_t']),
     'nc_argv': ('int64_t', ['int64_t']),
@@ -431,6 +453,11 @@ STANDARD_RUNTIME = {
     '__builtin_file_write_str': ('int64_t', ['int64_t', 'int64_t']),
     '__builtin_file_write': ('int64_t', ['int64_t', 'int64_t', 'int64_t']),
     '__builtin_file_close': ('int64_t', ['int64_t']),
+    # NOO-3455: binaire IO op een file-index-handle (zie __nc_file_write_bytes /
+    # __nc_file_read_bytes in de emitted helpers + de #defines in
+    # nc_runtime_builtins.h).
+    '__builtin_file_write_bytes': ('int64_t', ['int64_t', 'int64_t', 'int64_t']),
+    '__builtin_file_read_bytes_into': ('int64_t', ['int64_t', 'int64_t', 'int64_t']),
     '__builtin_mkdir': ('int64_t', ['int64_t']),
     '__builtin_dir_list': ('int64_t', ['int64_t']),
     '__builtin_file_join_path': ('int64_t', ['int64_t', 'int64_t']),
@@ -491,7 +518,7 @@ STANDARD_RUNTIME = {
     '__builtin_is_valid_ipv6': ('int64_t', ['int64_t']),
     '__builtin_realloc': ('int64_t', ['int64_t', 'int64_t']),
     '__builtin_strerror': ('int64_t', ['int64_t']),
-    # intern: mem-trio __builtin_ -> nc_bi_ (musl/fortify clash; zie
+    # internal-ref: mem-trio __builtin_ -> nc_bi_ (musl/fortify clash; zie
     # nc_runtime_builtins.h). Keys zijn de NC-call-namen (sys.nc), values
     # genegeerd — definities zijn static-inline in het header.
     'nc_bi_memcmp': ('int64_t', ['int64_t', 'int64_t', 'int64_t']),
@@ -727,6 +754,8 @@ STANDARD_RUNTIME = {
     '__builtin_crypto_pbkdf2': ('int64_t', ['int64_t', 'int64_t']),
     '__builtin_crypto_hkdf': ('int64_t', ['int64_t', 'int64_t']),
     '__builtin_crypto_scrypt': ('int64_t', ['int64_t', 'int64_t']),
+    '__builtin_crypto_x25519_base': ('int64_t', ['int64_t']),
+    '__builtin_crypto_x25519': ('int64_t', ['int64_t', 'int64_t']),
     '__builtin_crypto_bcrypt_generate_salt': ('int64_t', ['int64_t', 'int64_t']),
     '__builtin_crypto_bcrypt_hash': ('int64_t', ['int64_t', 'int64_t']),
     '__builtin_crypto_bcrypt_hash_with_salt': ('int64_t', ['int64_t', 'int64_t']),
@@ -981,6 +1010,7 @@ STANDARD_RUNTIME = {
     # Math builtins (nc_runtime_min.c — IEEE 754 float bit patterns)
     'nc_math_sqrt': ('int64_t', ['int64_t']),
     'nc_math_pow': ('int64_t', ['int64_t', 'int64_t']),
+    '__nc_ipow': ('int64_t', ['int64_t', 'int64_t']),  # internal-ref: int '**'
     'nc_math_sin': ('int64_t', ['int64_t']),
     'nc_math_cos': ('int64_t', ['int64_t']),
     'nc_math_tan': ('int64_t', ['int64_t']),
@@ -1078,14 +1108,16 @@ STANDARD_RUNTIME = {
 }
 
 # Functions that need rename (match LLVM pipeline)
+# NOO-3455 (5dec): variadische extern-functies - geen int64-val-coercie op call-sites
+_Noo3455Variadic = {'format', 'eprintln', 'println', 'printf', 'fprintf', 'sprintf', 'snprintf', 'scanf'}
 RENAME_MAP = {
 'alloc': 'noodle_alloc',
 '__builtin_alloc': 'nc_builtin_alloc',
     'free': 'noodle_free',
-    'clone': 'nc_user_clone',  # intern: glibc sched.h clone(2) conflict
-    're_match': 'nc_re_match',  # intern: glibc regex.h
-    're_search': 'nc_re_search',  # intern: glibc regex.h
-    'tee': 'nc_user_tee',  # intern: glibc fcntl.h
+    'clone': 'nc_user_clone',  # internal-ref: glibc sched.h clone(2) conflict
+    're_match': 'nc_re_match',  # internal-ref: glibc regex.h
+    're_search': 'nc_re_search',  # internal-ref: glibc regex.h
+    'tee': 'nc_user_tee',  # internal-ref: glibc fcntl.h
     'realloc': 'noodle_realloc',
     'memcpy': 'nc_memcpy',
     'memset': 'nc_memset',
@@ -1206,6 +1238,15 @@ RENAME_MAP = {
     # Safe C stdlib renames — only names that truly conflict with C stdlib.h
     'truncate': '__nc_truncate',
     'reboot': '__nc_reboot_user',
+    # NOO-3455 (5dec): signal.nc/subprocess.nc definiëren NC-functies raise/kill/
+    # killpg/getpid; de gegenereerde prototypen botsten met signal.h/unistd.h
+    # ('conflicting types for raise/kill', 'static declaration of getpid follows
+    # non-static declaration'). Zelfde remedie als de rest van deze tabel.
+    'raise': 'nc_raise_impl',
+    'kill': 'nc_kill_impl',
+    'killpg': 'nc_killpg_impl',
+    'getpid': 'nc_getpid_impl',
+    'alarm': 'nc_alarm_impl',  # NOO-3455 (5dec): signal.nc fn alarm vs <unistd.h> alarm ('conflicting types')
     # C macro conflicts
     'EXIT_SUCCESS': 'NC_EXIT_SUCCESS',
     'EXIT_FAILURE': 'NC_EXIT_FAILURE',
@@ -1220,10 +1261,10 @@ RENAME_MAP = {
 # Use __nc_ prefix instead (consistent with __nc_sizeof_flat etc.)
 RUNTIME_RENAME_MAP = {
     'print_float': '__nc_print_float_impl',
-    # intern: NC-GFX Tier 0 runtime-functies
+    # internal-ref: NC-GFX Tier 0 runtime-functies
     'gfx_write_png': 'nc_gfx_write_png',
     'gfx3d_write_png': 'nc_gfx3d_write_png',
-    # intern FASE 4: gfx-HAL facade (nc_gfx_hal.c)
+    # internal-ref FASE 4: gfx-HAL facade (nc_gfx_hal.c)
     'gfx_hal_init': 'nc_gfx_hal_init',
     'gfx_hal_backend': 'nc_gfx_hal_backend',
     'gfx_hal_open': 'nc_gfx_hal_open',
@@ -1234,7 +1275,7 @@ RUNTIME_RENAME_MAP = {
     'gfx_hal_close': 'nc_gfx_hal_close',
     'gfx_render_ansi': 'nc_gfx_render_ansi',
     'gfx_itoa': 'nc_gfx_itoa',
-    # intern FASE 1: Cocoa window-backend
+    # internal-ref FASE 1: Cocoa window-backend
     'gfx_win_open': 'nc_gfx_win_open',
     'gfx_win_blit': 'nc_gfx_win_blit',
     'gfx_poll': 'nc_gfx_poll',
@@ -1250,7 +1291,7 @@ RUNTIME_RENAME_MAP = {
     'index_of': '__nc_string_index_of',
     'to_string': '__nc_int_to_string',
     'sizeof': '__nc_sizeof_flat',
-    # intern: int↔float conversies — runtime heet nc_* maar NC-bron gebruikt
+    # internal-ref: int↔float conversies — runtime heet nc_* maar NC-bron gebruikt
     # de korte naam; zonder rename → undefined symbol bij linken.
     'int_to_float': 'nc_int_to_float',
     'float_to_int': 'nc_float_to_int',
@@ -1412,12 +1453,16 @@ class CCodeGenerator:
         self._declared_locals: Set[str] = set()  # auto-declared locals
         self.global_var_names: Set[str] = set()
         self.declared_externs: Set[str] = set()
+        # NOO-3455 (5dec): extern-callees waarvan het gegenereerde prototype ALLÉÉN
+        # int64_t-params heeft (onbekend extern, module-extern, cross-backend).
+        # Call-sites casten pointer-declared temps dan naar int64 (NC-model).
+        self._int64_param_externs: Set[str] = set()
         self.forward_decls: List[str] = []
         self.func_decls: Dict[str, str] = {}  # name → declaration line
         self._func_param_counts: Dict[str, int] = {}  # c_name → param count
         self._func_ptr_params: Dict[str, set] = {}  # c_name → set of param indices that are int64_t*
         self._func_ptr_param_types: Dict[str, list] = {}  # c_name → list of param type strings
-        self._func_f64_params: Dict[str, set] = {}  # intern: c_name → set of f64 param indices
+        self._func_f64_params: Dict[str, set] = {}  # internal-ref: c_name → set of f64 param indices
         # Pre-populate from STANDARD_RUNTIME (needed for STRIP_STUBS functions)
         for _srt_name, (_srt_ret, _srt_params) in STANDARD_RUNTIME.items():
             _srt_cname = c_safe_name(RENAME_MAP.get(_srt_name, _srt_name))
@@ -1437,7 +1482,7 @@ class CCodeGenerator:
         self._overload_names: Set[str] = set()  # names that have >1 definition
         # External known functions (from combined build or caller)
         self._all_known_funcs: Set[str] = all_known_funcs or set()
-        # intern fase-2: export_all kortsluit de fase-1 static-heuristiek
+        # internal-ref fase-2: export_all kortsluit de fase-1 static-heuristiek
         self._export_all: bool = False
 
         # Track unknown external function names used via fnptr cast
@@ -1466,27 +1511,77 @@ class CCodeGenerator:
 
     def generate(self, module: NIRModule, filename: str = '',
                  cross_backend_funcs: Dict[str, int] = None,
-                 export_all: bool = False) -> str:
+                 export_all: bool = False,
+                 mixed_mode: bool = False) -> str:
         """Generate C source from NIR module.
 
-        cross_backend_funcs (intern mixed-mode fix): mapping
+        cross_backend_funcs (internal-ref mixed-mode fix): mapping
         {func_name: n_params} van functies uit dezelfde .nc module die
         NIET in deze C-subset zitten maar door een andere backend (LLVM)
         worden gecompileerd. Zonder deze info renamet _gen_call een call
         naar user-func `matmul` naar runtime-kernel `nc_tensor_matmul`
         (andere arity!) via RUNTIME_RENAME_MAP → link/compile error.
+
+        mixed_mode (internal-ref Gat A): deze C-code wordt samen met
+        LLVM-gegenereerde .ll-modules in 1 clang-link gelinkt. De
+        LLVM-kant declareert user-functies extern en verwacht dus
+        external linkage. De internal-ref static-marking (niet-pub fn →
+        static in pub-modules) maakt de C-subset-symbolen intern
+        (invisible) → "Undefined symbols: _dequantize_scalar,
+        referenced from _search_packed_asym". In mixed_mode wordt de
+        static-marking daarom onderdrukt: één binary, één C-TU, geen
+        naamconflicten die static moet oplossen.
         """
         self.output_lines = []
-        # intern fase-2: legacy-modules (export_all=True) -> geen static-marking
+        # internal-ref (F5) Task 5.2: bounds-teller-declaratie (alléén bij vlag
+        # aan, vóór enige functie-emissie).
+        self._bounds_needs_decl = self._bounds_enabled()
+        if self._bounds_needs_decl:
+            # long long i.p.v. int64_t: de teller staat BOVEN de prelude
+            # (die pas bij de link-stap als stdin wordt geinjecteerd) - geen
+            # afhankelijkheid van typedefs dus.
+            self.output_lines.append(
+                "static long long nc_bounds_violations = 0;  // internal-ref")
+            # internal-ref (F6 Gate-1): static i.p.v. external — multi-module dylib
+            # (NDB: 240 TU's) definieert de export-fn in ELKE TU = duplicate
+            # symbol (bewezen: vlaggen-AAN dylib-build link-fail 18nov).
+            # static-inline patroon = NC_RELPTR-oplossing (regel ~1997).
+            self.output_lines.append(
+                "static long long nc_bounds_violations_export(void) { "
+                "return nc_bounds_violations; }  // internal-ref")
+            # internal-ref (F6 Gate-1): alloc(n)-header-init. Boven de prelude
+            # (geen typedef-afhankelijkheid), static per-TU. Returned de ptr
+            # zodat hij als expression-call geëmit kan worden.
+            self.output_lines.append(
+                "static long long nc_alloc_hdr_init(long long p, long long n) { "
+                "if (p) { ((long long*)(void*)(long)p)[0] = n; "
+                "((long long*)(void*)(long)p)[1] = n; } return p; }  // internal-ref")
+        # internal-ref (F5): lifetime-checks vóór enige emissie - een
+        # overtreding is een compileerfout, geen late waarschuwing.
+        if self._lifetime_enabled():
+            self._run_lifetime_checks(module)
+        # internal-ref (F5) Task 5.2: bounds-poort-teller (rapportage).
+        self._bounds_checks_emitted = 0
+        if self._bounds_enabled() and self._bounds_elide_proven():
+            # internal-ref B-arm: bewezen-veilige subscript-sites eraf
+            # (NIP A/B: A = alle checks, B = alleen onbewezen sites).
+            from bench.bounds_gate import elide_bounds
+            self._bounds_elided = elide_bounds(module)
+        else:
+            self._bounds_elided = 0
+        # internal-ref fase-2: legacy-modules (export_all=True) -> geen static-marking
         self._export_all = export_all
+        # internal-ref Gat A: mixed-mode -> geen static-marking (cross-backend
+        # symbolen moeten external blijven voor de LLVM-link-unit)
+        self._mixed_mode = mixed_mode
 
-        # intern: cross-backend functies zijn self-defined voor de
-        # rename-logica, maar krijgen geen body hier (die zit in de
+        # internal-ref: cross-backend functies zijn self-defined voor de
+        # rename-logica, maar krijgen géén body hier (die zit in de
         # LLVM-subset) — alleen een externe declaratie met juiste arity.
         self._cross_backend_funcs: Dict[str, int] = dict(
             cross_backend_funcs or {})
 
-        # intern: Pre-scan all CallInst targets to collect external function names.
+        # internal-ref: Pre-scan all CallInst targets to collect external function names.
         # This prevents the undeclared-reg pass from shadowing extern functions
         # (like create_popup) with a local int64_t variable.
         from noodlecore.nir.ast import CallInst as _PreScanCall, GlobalSymbol as _PreScanGS, Register as _PreScanReg
@@ -1506,6 +1601,19 @@ class CCodeGenerator:
                             continue
                         if fname not in _defined:
                             self.declared_externs.add(c_safe_name(fname))
+
+        # internal-ref (F8b): module-gedefinieerde fn-namen — guard voor de
+        # char-boxing-peephole: alléén toepassen als string_char_at/
+        # string_char_code NIET in deze module gedefinieerd zijn
+        # (een user-override met andere semantiek moet intact blijven).
+        self._module_defined_funcs: set = set(func.name for func in module.functions)
+        self._peephole_use_counts = None  # (func, {reg_name: refs}) lazy cache
+        self._peephole_targets_cache = None  # (func, skip_defs, inner_by_outer)
+        self._sb_int_targets_cache = None  # internal-ref int-append: (func, skip_defs, inner_by_outer)
+        # internal-ref (F8b) lever 4: pool-inline resultaten per functie +
+        # module-brede root-classificatie (vóór elke emissie).
+        self._pool_inline_results: dict = {}
+        self._pool_inline_module_prescan(module)
 
         # Build variable type map from alloc_type fields (for float detection)
         # BUGFIX: Per-function scoping. Variables with the same name in different
@@ -1528,17 +1636,17 @@ class CCodeGenerator:
                                     float_array_ptrs.add(ptr_name)
         self._float_arrays_c = float_array_ptrs
 
-        # intern FIX 1: seed f64-typed function PARAMETERS into the type map.
+        # internal-ref FIX 1: seed f64-typed function PARAMETERS into the type map.
         # Before this, params were never registered in _var_type_map, so
         # `fn f(n: float)` compiled loads of `n` as int: `n as int` emitted a
         # plain copy instead of _nc_to_int (BUG B), and `n + 1.0` auto-float
         # never fired because _is_float_value(Register(n)) was False.
         from noodlecore.nir.ast import PrimitiveTypeNode, PrimitiveType
         from noodlecore.nir.ast import Parameter as _NIRParam
-        # intern: int-typed params ook seeden (i64/i32/...). _float_arg
-        # wrapt alleen BEWEZEN-int operanden met _nc_to_float; zonder seed
+        # internal-ref: int-typed params ook seeden (i64/i32/...). _float_arg
+        # wrapt alléén BEWEZEN-int operanden met _nc_to_float; zonder seed
         # valt elke int-param terug op bit-reinterpretatie → in fn-bodies
-        # wordt elke int→float-conversie stiel rommel (9.88131e-324 voor 2).
+        # wordt élke int→float-conversie stíél rommel (9.88131e-324 voor 2).
         _int_prims = {PrimitiveType.I64, PrimitiveType.I32, PrimitiveType.I16,
                       PrimitiveType.I8, PrimitiveType.BOOL}
         for func in module.functions:
@@ -1559,9 +1667,9 @@ class CCodeGenerator:
                     fmap_seed[c_safe_name(p.register.name)] = str(pt.primitive.value)
                 elif pt is not None and str(pt).lower() in ('i64', 'int', 'int64', 'i32', 'int32', 'i16', 'int16', 'i8', 'int8', 'bool'):
                     fmap_seed[c_safe_name(p.register.name)] = str(pt).lower()
-        # intern: seed float-GLOBALS (top-level 'let x: float') in elke functie-fmap, zodat
+        # internal-ref: seed float-GLOBALS (top-level 'let x: float') in elke functie-fmap, zodat
         # _is_float_value(Register('amount')) True is → call-sites casten niet dubbel en
-        # integer-ops worden geen float. REAL-semantiek hangt hiervan af.
+        # integer-ops worden geen float. legacy REAL-fields hangen hiervan af.
         _float_globals = getattr(module, 'float_globals', None) or {}
         if _float_globals:
             for func in module.functions:
@@ -1570,7 +1678,7 @@ class CCodeGenerator:
                 for gname, gtype in _float_globals.items():
                     fmap_fg[c_safe_name(gname)] = gtype
 
-        # intern FIX 1b: seed CallInst results of `-> float` (F64) functions
+        # internal-ref FIX 1b: seed CallInst results of `-> float` (F64) functions
         # as f64 so mixed arithmetic at the call site auto-promotes correctly
         # and casts apply _nc_to_int. Results already flow raw (bits) — this
         # only fixes TYPE TRACKING, not value flow.
@@ -1600,10 +1708,10 @@ class CCodeGenerator:
                             if resolved in _float_ret_cnames or builtin_tf:
                                 fmap_seed[c_safe_name(inst.dest.name)] = 'f64'
 
-        # intern: float-array-PARAM bases (fn foo(a: [float])) — het element-
+        # internal-ref: float-array-PARAM bases (fn foo(a: [float])) — het element-
         # type gaat verloren in NIR (param wordt i64), maar GEP-loads op deze
         # base bevatten al IEEE754-bits. Zonder f64-seed op de GEP-dests zag
-        # _is_float_value de call-arg niet als float → de intern call-wrap
+        # _is_float_value de call-arg niet als float → de internal-ref call-wrap
         # deed _nc_to_float op al-float bits (double(bits(4.0)) = 4.6e18).
         # Zelfde seeding-mechanisme als de store-pass voor lokale arrays:
         # GEP-dest f64 → bestaande LoadInst-clausule typt de load door.
@@ -1635,16 +1743,46 @@ class CCodeGenerator:
                         at = str(inst.alloc_type)
                         fmap[inst.dest.name] = at
                     # Also track arithmetic results where either operand is float
-                    if hasattr(inst, 'opcode') and inst.dest:
+                    if hasattr(inst, 'opcode'):
+                        _dest = getattr(inst, 'dest', None)
                         opc = getattr(inst, 'opcode', '')
-                        if opc in ('fmul', 'fadd', 'fsub', 'fdiv'):
-                            fmap[inst.dest.name] = 'f64'
-                        elif opc in ('mul', 'add', 'sub', 'div'):
-                            # Check if either operand is float (literal or float-typed reg)
-                            op1 = getattr(inst, 'operand1', None)
-                            op2 = getattr(inst, 'operand2', None)
-                            if self._is_float_value(op1) or self._is_float_value(op2):
-                                fmap[inst.dest.name] = 'f64'
+                        if _dest is not None:
+                            if opc in ('fmul', 'fadd', 'fsub', 'fdiv'):
+                                fmap[_dest.name] = 'f64'
+                            elif opc == 'mov':
+                                # internal-ref (Gat B): NIROptimizer (constant folding)
+                                # herschrijft fsub(0.0, 1.0) naar mov met een
+                                # float-Literal, en copy-propagation maakt daarna
+                                # ketens van mov-copies (t_12 = mov(-1.0);
+                                # t_15 = mov(t_12)). Dest houdt dan double-bits,
+                                # maar zonder deze tak staat de temp niet in de
+                                # type-map: _is_float_value(Register(t_N)) = False
+                                # -> internal-ref call-wrap _nc_to_float(al-raw-bits)
+                                # = 1.38e18 i.p.v. -1.0 (probe_q2: 15 i.p.v. 12).
+                                # NB: voor Register-operanden kan hier GEEN
+                                # _get_var_type gebruikt worden — current_func_name
+                                # staat pas tijdens _emit_function; kijk direct
+                                # in de fmap die deze prescan aan het bouwen is
+                                # (eerdere mov in dezelfde functie heeft de
+                                # entry al gezet).
+                                op1 = getattr(inst, 'operand1', None)
+                                _mov_f = False
+                                if op1 is not None:
+                                    if hasattr(op1, 'name'):
+                                        _vt = str(fmap.get(op1.name, '') or '')
+                                        _mov_f = _vt.lower().startswith(
+                                            ('f64', 'double')) \
+                                            or self._is_float_value(op1)
+                                    else:
+                                        _mov_f = self._is_float_value(op1)
+                                if _mov_f:
+                                    fmap[_dest.name] = 'f64'
+                            elif opc in ('mul', 'add', 'sub', 'div'):
+                                # Check if either operand is float (literal or float-typed reg)
+                                op1 = getattr(inst, 'operand1', None)
+                                op2 = getattr(inst, 'operand2', None)
+                                if self._is_float_value(op1) or self._is_float_value(op2):
+                                    fmap[_dest.name] = 'f64'
                     # Track get() results from float arrays as float
                     if hasattr(inst, 'function') and hasattr(inst.function, 'name'):
                         if inst.function.name in ('get', 'get64') and hasattr(inst, 'arguments') and inst.dest:
@@ -1652,6 +1790,48 @@ class CCodeGenerator:
                             ptr_name = getattr(ptr_arg, 'name', '') if hasattr(ptr_arg, 'name') else ''
                             if ptr_name in float_array_ptrs:
                                 fmap[inst.dest.name] = 'f64'
+                    # internal-ref (Gat B deel 2): GEP op een float-array -> dest
+                    # is een float-slot-pointer; loads daarvan dragen double-
+                    # bits. Zonder deze tak herkende _is_float_value de
+                    # vec[i]-load in quantize_vec niet (fsub-familie/t_indexed,
+                    # internal-ref): de internal-ref call-wrap vuurde _nc_to_float op
+                    # al-float-bits -> INT64_MIN (-0.0) i.p.v. 15.
+                    if type(inst).__name__ == 'GEPInst':
+                        _gep_dest = getattr(inst, 'dest', None)
+                        if _gep_dest is not None:
+                            _bp = getattr(inst, 'base_ptr', None)
+                            _bp_name = getattr(_bp, 'name', '') if _bp is not None else ''
+                            if _bp_name and (_bp_name in float_array_ptrs
+                                             or fmap.get(_bp_name, '').lower().startswith(('f64', 'double'))):
+                                fmap[_gep_dest.name] = 'f64'
+                    # internal-ref (NOO-3455): struct-veld-GEP naar een FLOAT-veld.
+                    # De load bevat al IEEE754-bits, maar deze prescan zaaide alleen
+                    # float-ARRAY-bases; een struct-veld-GEP (bron = StructType met
+                    # een f64-veld op de benaderde index) bleef untyped. Gevolg: de
+                    # volgende LoadInst-dest erfde geen f64 -> op de call-site was
+                    # _is_float_value False -> de internal-ref call-wrap deed
+                    # _nc_to_float op al-float bits (dubbele conversie: 3.5 ->
+                    # 4615063718147915776.0). Fix: dest als f64 zaaien wanneer het
+                    # benaderde veld een float-type is. Array-GEP's (source_type geen
+                    # StructType) blijven onaangetast; int-velden worden niet gezaaid.
+                    if type(inst).__name__ == 'GEPInst':
+                        _st = getattr(inst, 'source_type', None)
+                        _sfields = getattr(_st, 'fields', None)
+                        if _sfields:
+                            _fidx = None
+                            for _ix in reversed(getattr(inst, 'indices', []) or []):
+                                _v = getattr(_ix, 'value', None)
+                                if isinstance(_v, int):
+                                    _fidx = _v
+                                    break
+                            if _fidx is not None and 0 <= _fidx < len(_sfields):
+                                _ftype = _sfields[_fidx][1]
+                                _fstr = str(getattr(_ftype, 'primitive', _ftype)).lower()
+                                if ('f64' in _fstr or 'f32' in _fstr
+                                        or 'float' in _fstr or 'double' in _fstr):
+                                    _gd = getattr(inst, 'dest', None)
+                                    if _gd is not None:
+                                        fmap[_gd.name] = 'f64'
                     # Track loads from float allocas
                     if hasattr(inst, 'address') and hasattr(inst, 'dest') and inst.dest:
                         if type(inst).__name__ == 'LoadInst':
@@ -1660,7 +1840,7 @@ class CCodeGenerator:
                                 addr_name = getattr(addr, 'name', None) or getattr(getattr(addr, 'address', None), 'name', None)
                                 if addr_name and fmap.get(addr_name, '').startswith(('f64', 'F64', 'double')):
                                     fmap[inst.dest.name] = 'f64'
-                    # intern: BitcastInst naar float (`x as float` / `(float)x`)
+                    # internal-ref: BitcastInst naar float (`x as float` / `(float)x`)
                     # → dest is f64. Zonder dit bleef `let f = (float)w; print(f)`
                     # untyped → print_int print de raw bits i.p.v. de floatwaarde,
                     # en pass 2 (store-tracking) zag de cast niet als float-value.
@@ -1671,9 +1851,9 @@ class CCodeGenerator:
 
         # Second pass: track stores of float values to variables (now that
         # fmul/fadd/etc. and get(float_array) results are in _var_type_map)
-        # intern: passes 2+3(+int-seal) als FIXPOINT-lus. Een rondje was
+        # internal-ref: passes 2+3(+int-seal) als FIXPOINT-lus. Eén rondje was
         # onvoldoende voor ketens: `freq = accesses / age_hours` (auto-float
-        # div) werd pas na pass 3 als f64 herkend, dus `freq * 1.5`
+        # div) werd pas ná pass 3 als f64 herkend, dus `freq * 1.5`
         # double-converteerde de al-float bits (6.9e18-rommel). Monotoon:
         # types worden alleen toegevoegd, nooit verwijderd → maximale
         # 10 iteraties, dan break op stabiliteit.
@@ -1684,11 +1864,11 @@ class CCodeGenerator:
             _changed = False
             for func in module.functions:
                 fname = self._overload_fname(func)
-                # intern: _is_float_value → _get_var_type hangt aan
+                # internal-ref: _is_float_value → _get_var_type hangt aan
                 # current_func_name. Tijdens deze pre-scan stond die nog op ''
                 # (pas gezet bij emissie, regel ~4396), dus Register-lookups
                 # (bv. BitcastInst-dest cast_N uit pass 1) vonden NOOIT een type
-                # → `let wf = (float)w` kreeg geen f64 → pass 3 erfde i64 →
+                # → `let wf = (float)w` kreeg géén f64 → pass 3 erfde i64 →
                 # _float_arg wrapte opnieuw (_nc_to_float op al-float bits)
                 # → 3.90313e-18 i.p.v. 9. Zet de functie-context hier.
                 self.current_func_name = fname
@@ -1718,17 +1898,17 @@ class CCodeGenerator:
                                     if fmap.get(inst.dest.name) != 'f64':
                                         fmap[inst.dest.name] = 'f64'
                                         _changed = True
-                                # intern: int-laden temps erven het int-type van
+                                # internal-ref: int-laden temps erven het int-type van
                                 # hun bron, zodat _float_arg ze als BEWEZEN-int
                                 # herkent en _nc_to_float wrapt. Zonder dit ging
-                                # `w * 1.0` in main stiel fout (load-temp zonder
+                                # `w * 1.0` in main stíél fout (load-temp zonder
                                 # type → raw int-bits het _nc_fmul in).
                                 elif addr_name and fmap.get(addr_name, '').lower() in _int_types_1042:
                                     if fmap.get(inst.dest.name) != fmap[addr_name].lower():
                                         fmap[inst.dest.name] = fmap[addr_name].lower()
                                         _changed = True
 
-            # intern int-seal: pure-int arithmetic-resultaten typen als int
+            # internal-ref int-seal: pure-int arithmetic-resultaten typen als int
             # ( beide operanden bewezen int: int-literal / int-typed reg).
             # Zonder dit bleef `(now - creation) / 3600.0` fout: het sub-
             # resultaat kreeg geen type → _nc_fdiv kreeg raw int-bits.
@@ -1755,8 +1935,8 @@ class CCodeGenerator:
                                 if fmap.get(inst.dest.name) != 'i64':
                                     fmap[inst.dest.name] = 'i64'
                                     _changed = True
-                        # intern: arithmetic-float-hercheck (spiegel van pass 1,
-                        # maar dan met de rijkere fmap): int-opcode met
+                        # internal-ref: arithmetic-float-hercheck (spiegel van pass 1,
+                        # maar dan mét de rijkere fmap): int-opcode met
                         # float-operand → resultaat f64. Dit was de missende
                         # schakel voor `freq = accesses / age_hours`: pas in
                         # iteratie 2 is load_8 (age_hours) bewezen f64.
@@ -1782,24 +1962,32 @@ class CCodeGenerator:
         self._emit('// NoodleCore C Backend Output')
         self._emit(f'// Generated from: {filename}')
         self._emit('')
-        # intern: _GNU_SOURCE MOET voor alle includes staan. Op glibc zijn
+        # internal-ref: _GNU_SOURCE MOET vóór alle includes staan. Op glibc zijn
         # strptime/sigwait anders onzichtbaar achter de feature-test macro;
         # macOS/clang merkt daar niks van (eerste Linux-native compile,
-        # Ubuntu 24.04, 13 okt).
+        # Latitude 7490 / Ubuntu 24.04, 13 okt).
         self._emit('#define _GNU_SOURCE')
         self._emit('#include <stdint.h>')
         self._emit('#include <stdlib.h>')
         self._emit('#include <string.h>')
         self._emit('#include <stdio.h>')
-        self._emit('#include <stdbool.h>  // intern: codegen emits bool (intern typed GEP/store); macOS-clang impliceert het, Alpine/musl-clang niet')
+        # internal-ref STAP b2.1: static-inline null_ptr per TU. De C-stub
+        # (ndb_fast_stubs.c:954) is een out-of-line call die in het hete
+        # cel-leespad zit (q05: 999 samples onder exec_eval_expr; q09 ook
+        # onder exec_find_column). static = interne linkage -> geen
+        # duplicate symbol met de stubs-TU; latere auto-extern-decls in
+        # de TU (C11 6.2.2p4: static-first wint) en clang -O2 inline't
+        # hem (bewezen linkage_test 21nov: 0 symbolen in .o).
+        self._emit('static inline int64_t null_ptr(void) { return 0; }'
+                   '  // internal-ref b2.1')
         if self.use_noodledb:
             self._emit('#include "noodledb_runtime.h"  // Phase 5b: NoodleDB v2 backend')
-            # intern Fix B: declareer de volledige ndb_db_* bridge-surface.
+            # internal-ref Fix B: declareer de volledige ndb_db_* bridge-surface.
             # De bridge (noodledb_bridge.c) wordt door cli.py native-build
             # gelinkt zodra de module ndb_* calls bevat, maar de gegenereerde
             # C had geen prototypes -> implicit-decl errors / stale stubs.
             # Signatures 1-op-1 uit noodledb_bridge.c (flat int64_t API).
-            self._emit('// intern: NoodleDB v2 flat bridge surface (noodledb_bridge.c)')
+            self._emit('// internal-ref: NoodleDB v2 flat bridge surface (noodledb_bridge.c)')
             self._emit('extern int64_t ndb_db_init(void);')
             self._emit('extern int64_t ndb_db_init_dir(int64_t path_ptr);')
             self._emit('extern int64_t ndb_db_shutdown(void);')
@@ -1853,27 +2041,118 @@ class CCodeGenerator:
         self._emit('static inline int64_t __nc_print_float_impl(int64_t v) { union { int64_t i; double d; } u; u.i = v; printf("%g\\n", u.d); return 0; }')
         self._emit('static inline int64_t __nc_print_str_impl(int64_t v) { if (v) printf("%s\\n", (const char*)(intptr_t)v); return 0; }')
         self._emit('extern int64_t nc_db_init(int64_t db_path);')
-        # intern: pool-aware noodle_free-inline (zie bugfix bij noodle_free)
+        # internal-ref: pool-aware noodle_free-inline (zie bugfix bij noodle_free)
         self._emit('extern int ndb_pool_release_inline(int64_t ptr);')
         self._emit('extern int64_t nc_db_store(int64_t table, int64_t key, int64_t value);')
         self._emit('extern int64_t nc_db_lookup(int64_t table, int64_t key);')
         self._emit('extern int64_t nc_db_count(int64_t table);')
         self._emit('extern int64_t nc_db_delete(int64_t table, int64_t key);')
-        self._emit('extern int64_t __nc_strcpy(const char* dst, const char* src);')
-        self._emit('extern int64_t __nc_strcat(const char* dst, const char* src);')
-        self._emit('extern int64_t __nc_strlen(const char* s);')
-        # intern: nc_strlen (strlen rename target) is declared in runtime declarations below
-        self._emit('extern int64_t __nc_str_get_char(const char* s, int64_t i);')
-        self._emit('extern int64_t __nc_str_set_char(char* s, int64_t i, int64_t c);')
+        # NOO-3455 (5dec): NC-model = int64-argumenten. Deze vijf functies stonden
+        # als extern met char*-params gedeclareerd terwijl elke call-site een
+        # int64-waarde doorgeeft -> 'incompatible integer to pointer conversion'
+        # (gui.nc __nc_strcpy/__nc_strcat, ssh.nc __nc_str_set_char: cc-faal).
+        # Nu static-inline wrappers met int64-params die zelf casten; return-
+        # semantiek identiek aan nc_runtime_min.c (strcpy/strcat/set_char = 0).
+        # Zij overschaduwen de nc_runtime_min.c-versies binnen deze TU (zelfde
+        # patroon als de static inlines in nc_runtime_builtins.h).
+        self._emit('static inline int64_t __nc_strcpy(int64_t dst, int64_t src) { if (dst && src) strcpy((char*)(intptr_t)dst, (const char*)(intptr_t)src); return 0; }')
+        self._emit('static inline int64_t __nc_strcat(int64_t dst, int64_t src) { if (dst && src) strcat((char*)(intptr_t)dst, (const char*)(intptr_t)src); return 0; }')
+        self._emit('static inline int64_t __nc_strlen(int64_t s) { return s ? (int64_t)strlen((const char*)(intptr_t)s) : 0; }')
+        self._emit('static inline int64_t __nc_str_get_char(int64_t s, int64_t i) { const char* _p = (const char*)(intptr_t)s; return _p ? (int64_t)(unsigned char)_p[i] : 0; }')
+        self._emit('static inline int64_t __nc_str_set_char(int64_t s, int64_t i, int64_t c) { char* _p = (char*)(intptr_t)s; if (_p) _p[i] = (char)c; return 0; }')
         # CRITICAL FIX: noodle_alloc must be declared as returning int64_t (64-bit).
         # Without this, C compiler assumes implicit int (32-bit), truncating heap pointers!
         self._emit('extern int64_t noodle_alloc(int64_t alloc_size);')
+
+        # internal-ref (F2): arena-type + prototypes, alléén bij NC_ARENA=1.
+        # Definitie van de functies woont in de runtime-TU
+        # (nc_runtime_min.c / prelude); hier alleen declaraties zodat de
+        # gegenereerde code ertegen kan linken. De implementatie is
+        # bump-pointer zonder free-list (zie runtime-sectie).
+        if getattr(self, '_arena_hdr_done', None) is None:
+            self._arena_hdr_done = self._arena_enabled()
+        if self._arena_hdr_done:
+            self._emit('/* internal-ref (F2): scope-bump-arena type + protos */')
+            self._emit('typedef struct __nc_arena_blk {')
+            self._emit('    struct __nc_arena_blk* next;')
+            self._emit('    size_t cap;')
+            self._emit('    size_t off;')
+            self._emit('} __nc_arena_blk;')
+            self._emit('typedef struct { __nc_arena_blk* head; __nc_arena_blk* cur; size_t next_cap; } nc_arena;')
+            self._emit('extern void nc_arena_init(nc_arena* a, int64_t cap_hint);')
+            self._emit('extern int64_t nc_arena_push(nc_arena* a, int64_t bytes);')
+            self._emit('extern void nc_arena_reset(nc_arena* a);')
+            self._emit('extern void nc_arena_destroy(nc_arena* a);')
+            self._emit('extern void nc_arena_destroy_p(nc_arena** pa);')
+        # internal-ref (F8b): construct-box-slab proto, alléén bij NC_BOX_SLAB=1.
+        # Definitie in nc_runtime_min.c (sizeclass-bump, arena-retentie).
+        if self._box_slab_enabled():
+            self._emit('/* internal-ref (F8b): construct-box-slab proto */')
+            self._emit('extern int64_t nc_box_slab_alloc(int64_t size);')
+        # internal-ref (F4): rel-pointer pack/verify intrinsics, alléén bij
+        # NC_RELPTR=1 (static-inline per TU — linkt ook tegen preludes
+        # zonder runtime-sectie). Layout: [0]=magic 'NCR1', [1]=slot-width,
+        # [2]=byte-len, [3..]=8B-slots (offs = (v-(u64)base)>>3, max8).
+        if self._relptr_enabled():
+            self._emit('/* internal-ref (F4): rel-pointer pack/verify intrinsics */')
+            self._emit('static inline int64_t nc_rel_pack_init(int64_t buf, int64_t max_slots, int64_t width) {')
+            self._emit('  if (width != 1 && width != 2 && width != 4 && width != 8) width = 4;')
+            self._emit('  ((int64_t*)(intptr_t)buf)[0] = (int64_t)0x4E435231LL;')
+            self._emit('  ((int64_t*)(intptr_t)buf)[1] = width;')
+            self._emit('  ((int64_t*)(intptr_t)buf)[2] = max_slots * 8;')
+            self._emit('  return buf; }')
+            self._emit('static inline int64_t nc_rel_pack_get(int64_t buf, int64_t i) { return ((int64_t*)(intptr_t)buf)[3 + i]; }')
+            self._emit('static inline int64_t nc_rel_pack_set(int64_t buf, int64_t i, int64_t v) { ((int64_t*)(intptr_t)buf)[3 + i] = v; return 0; }')
+            self._emit('static inline int64_t nc_rel_pack(int64_t buf, int64_t base, int64_t out) {')
+            self._emit('  int64_t n = ((int64_t*)(intptr_t)buf)[2] / 8; int64_t w = ((int64_t*)(intptr_t)buf)[1];')
+            self._emit('  for (int64_t i = 0; i < n; i++) {')
+            self._emit('    int64_t v = ((int64_t*)(intptr_t)buf)[3 + i];')
+            self._emit('    if (v == 0) {')
+            self._emit('      if (w == 1) ((unsigned char*)(intptr_t)out)[24 + i] = 0;')
+            self._emit('      else if (w == 2) ((unsigned short*)(intptr_t)out)[12 + i] = 0;')
+            self._emit('      else if (w == 4) ((unsigned int*)(intptr_t)out)[6 + i] = 0;')
+            self._emit('      else ((int64_t*)(intptr_t)out)[3 + i] = 0;')
+            self._emit('      continue; }')
+            self._emit('    int64_t off = (v - (int64_t)(intptr_t)base);')
+            self._emit('    if (off < 0 || (off & 7) != 0 || (off >> 3) > (w == 1 ? 254 : (w == 2 ? 65534 : (w == 4 ? 4294967294LL : 9223372036854775807LL)))) return -1;')
+            self._emit('    int64_t e = off >> 3;')
+            self._emit('    if (w == 1) ((unsigned char*)(intptr_t)out)[24 + i] = (unsigned char)e;')
+            self._emit('    else if (w == 2) ((unsigned short*)(intptr_t)out)[12 + i] = (unsigned short)e;')
+            self._emit('    else if (w == 4) ((unsigned int*)(intptr_t)out)[6 + i] = (unsigned int)e;')
+            self._emit('    else ((int64_t*)(intptr_t)out)[3 + i] = e; }')
+            self._emit('  ((int64_t*)(intptr_t)out)[0] = (int64_t)0x4E435231LL;')
+            self._emit('  ((int64_t*)(intptr_t)out)[1] = w;')
+            self._emit('  ((int64_t*)(intptr_t)out)[2] = ((int64_t*)(intptr_t)buf)[2];')
+            self._emit('  return 0; }')
+            self._emit('static inline int64_t nc_rel_unpack(int64_t buf, int64_t base, int64_t packed, int64_t packed_len) {')
+            self._emit('  if (((int64_t*)(intptr_t)packed)[0] != (int64_t)0x4E435231LL) return -1;')
+            self._emit('  int64_t w = ((int64_t*)(intptr_t)packed)[1];')
+            self._emit('  if (w != 1 && w != 2 && w != 4 && w != 8) return -2;')
+            self._emit('  int64_t blen = ((int64_t*)(intptr_t)packed)[2];')
+            self._emit('  if (blen < 0 || (blen & 7) != 0 || blen / 8 > 100000000LL) return -3;')
+            self._emit('  int64_t need = 24 + (blen * w + 7) / 8;')
+            self._emit('  if (need > packed_len) return -4;')
+            self._emit('  int64_t n = blen / 8;')
+            self._emit('  for (int64_t i = 0; i < n; i++) {')
+            self._emit('    int64_t e;')
+            self._emit('    if (w == 1) e = (int64_t)((unsigned char*)(intptr_t)packed)[24 + i];')
+            self._emit('    else if (w == 2) e = (int64_t)((unsigned short*)(intptr_t)packed)[12 + i];')
+            self._emit('    else if (w == 4) e = (int64_t)((unsigned int*)(intptr_t)packed)[6 + i];')
+            self._emit('    else e = ((int64_t*)(intptr_t)packed)[3 + i];')
+            self._emit('    if (e < 0) { return -5; }')
+            self._emit('    ((int64_t*)(intptr_t)buf)[3 + i] = e == 0 ? 0 : ((int64_t)(intptr_t)base) + (e << 3); }')
+            self._emit('  ((int64_t*)(intptr_t)buf)[0] = ((int64_t*)(intptr_t)packed)[0];')
+            self._emit('  ((int64_t*)(intptr_t)buf)[1] = w;')
+            self._emit('  ((int64_t*)(intptr_t)buf)[2] = blen;')
+            self._emit('  return 0; }')
         self._emit('extern int64_t noodle_free(int64_t ptr);')
-        self._emit('extern int64_t __nc_strstr(const char* haystack, const char* needle);')
-        self._emit('extern int64_t __nc_parse_int(const char* s, int64_t len);')
+        # NOO-3455 (5dec): __nc_strstr/__nc_parse_int idem (extern char*-params -> static-inline
+        # wrappers met int64-params; gui.nc 'incompatible integer to pointer conversion').
+        self._emit('static inline int64_t __nc_strstr(int64_t haystack, int64_t needle) { return (haystack && needle) ? (int64_t)(intptr_t)strstr((const char*)(intptr_t)haystack, (const char*)(intptr_t)needle) : 0; }')
+        self._emit('static inline int64_t __nc_parse_int(int64_t s, int64_t len) { char tmp[32]; int64_t n = (len < 31 ? len : 31); const char* p = (const char*)(intptr_t)s; if (!p || n < 0) return 0; memcpy(tmp, p, (size_t)n); tmp[n] = 0; return (int64_t)strtoll(tmp, NULL, 10); }')
         self._emit('extern int64_t __builtin_crypto_hash_sha256(const char* data, int64_t len);')
         self._emit('extern int64_t nc_time_ms(void);')
-        # intern: cleanup helper voor niet-ontsnappende 8B-boxen. Werd gealloc'd
+        # internal-ref: cleanup helper voor niet-ontsnappende 8B-boxen. Werd gealloc'd
         # met raw calloc (zelfde eenheid) → raw free. Attribuut draait bij elke
         # scope-exit (incl. early returns) — precies wat de box-lekken dekt.
         self._emit('#ifdef __GNUC__')
@@ -1881,16 +2160,16 @@ class CCodeGenerator:
         self._emit('#endif')
         self._emit('')
         self._emit('// sys.argv support: uses nc_runtime_min.c functions')
-        # intern: nc_argc/nc_argv are static inline in nc_runtime_builtins.h (inlined later).
+        # internal-ref: nc_argc/nc_argv are static inline in nc_runtime_builtins.h (inlined later).
         # Forward declare here so the wrappers below can call them.
         self._emit('static inline int64_t nc_argc(void);')
         self._emit('static inline int64_t nc_argv(int64_t idx);')
-        # intern nevenfix (pre-existing): de main()-wrapper die cli.py achter
-        # de gegenereerde code plakt (intern: __nc_set_args(argc, argv))
+        # internal-ref nevenfix (pre-existing): de main()-wrapper die cli.py achter
+        # de gegenereerde code plakt (internal-ref: __nc_set_args(argc, argv))
         # riep een nergens gedeclareerde functie — in de mixed/adaptive route
         # (clang -S -emit-llvm, geen nc_runtime_min.c header-guard mee) is dat
         # een harde C99-error. Declaratie hoort bij de code die de call bevat.
-        self._emit('extern void __nc_set_args(int argc, char** argv);  // intern/1197: gedefinieerd in nc_runtime_min.c')
+        self._emit('extern void __nc_set_args(int argc, char** argv);  // internal-ref/1197: gedefinieerd in nc_runtime_min.c')
         # SSH externs (nc_runtime_min.c)
         self._emit('extern int64_t nc_ssh_connect(int64_t, int64_t, int64_t, int64_t);')
         self._emit('extern int64_t nc_ssh_send(int64_t, int64_t);')
@@ -1898,9 +2177,10 @@ class CCodeGenerator:
         self._emit('extern int64_t nc_ssh_close(int64_t);')
         self._emit('extern int64_t nc_ssh_is_connected(int64_t);')
         # Math externs
-        self._emit('extern int64_t __nc_format_f64(int64_t, int64_t);  // intern')
+        self._emit('extern int64_t __nc_format_f64(int64_t, int64_t);  // internal-ref')
         self._emit('extern int64_t nc_math_sqrt(int64_t);')
         self._emit('extern int64_t nc_math_pow(int64_t, int64_t);')
+        self._emit('extern int64_t __nc_ipow(int64_t, int64_t);  // internal-ref: int ** exact')
         self._emit('extern int64_t nc_math_sin(int64_t);')
         self._emit('extern int64_t nc_math_cos(int64_t);')
         self._emit('extern int64_t nc_math_tan(int64_t);')
@@ -1916,6 +2196,10 @@ class CCodeGenerator:
         self._emit('extern int64_t nc_char_at(int64_t, int64_t);')
         self._emit('extern int64_t nc_char_from_code(int64_t);')
         self._emit('extern int64_t nc_string_contains(int64_t, int64_t);')
+        # NOO-3455: sequentie-operatoren (`x in seq`, `delete seq[i]`, is_array)
+        self._emit('extern int64_t __nc_in(int64_t, int64_t);')
+        self._emit('extern int64_t __nc_delete_at(int64_t, int64_t);')
+        self._emit('extern int64_t __nc_is_array(int64_t);')
         self._emit('extern int64_t nc_string_find(int64_t, int64_t);')
         self._emit('extern int64_t nc_string_replace(int64_t, int64_t, int64_t);')
         self._emit('extern int64_t nc_string_substring(int64_t, int64_t, int64_t);')
@@ -2092,8 +2376,10 @@ class CCodeGenerator:
         self._emit('        default: return "Exception";')
         self._emit('    }')
         self._emit('}')
-        self._emit('static inline const char* __nc_last_error_name(void) {')
-        self._emit('    return __nc_exception_name(__nc_exception_code);')
+        # internal-ref: flat-int64 ABI — strings ZIJN int64-pointers; const char*-return
+        # gaf -Wint-conversion op elke `let x = __nc_last_error_name()` (errors.nc).
+        self._emit('static inline int64_t __nc_last_error_name(void) {')
+        self._emit('    return (int64_t)(intptr_t)__nc_exception_name(__nc_exception_code);')
         self._emit('}')
         self._emit('')
         self._emit('// Safe division with exception on divide by zero')
@@ -2173,6 +2459,27 @@ class CCodeGenerator:
         self._emit('    return (int64_t)fprintf(f, "%lld", (long long)val);')
         self._emit('}')
         self._emit('')
+        # NOO-3455: binaire IO op een file-index-handle. __nc_file_write gebruikt
+        # strlen (stopt bij een NUL-byte) en de 3-arg __builtin_file_write in
+        # nc_runtime_min.c verwacht een FILE*, terwijl __nc_file_open een index
+        # geeft: de stdlib had zo geen zelfstandige binaire file-IO (de
+        # ndb_file_*-helpers in ndb_fast_stubs.c slepen de hele NDB-link mee).
+        self._emit('// Write len raw bytes from buf_ptr to file handle. Returns bytes written (-1 on bad handle).')
+        self._emit('static inline int64_t __nc_file_write_bytes(int64_t handle, int64_t buf_ptr, int64_t len) {')
+        self._emit('    if (handle < 0 || handle >= NC_MAX_FILES) return -1;')
+        self._emit('    FILE* f = __nc_files[handle];')
+        self._emit('    if (!f || !buf_ptr || len < 0) return -1;')
+        self._emit('    return (int64_t)fwrite((const void*)(intptr_t)buf_ptr, 1, (size_t)len, f);')
+        self._emit('}')
+        self._emit('')
+        self._emit('// Read up to len raw bytes into buf_ptr. Returns bytes read (-1 on bad handle).')
+        self._emit('static inline int64_t __nc_file_read_bytes(int64_t handle, int64_t buf_ptr, int64_t len) {')
+        self._emit('    if (handle < 0 || handle >= NC_MAX_FILES) return -1;')
+        self._emit('    FILE* f = __nc_files[handle];')
+        self._emit('    if (!f || !buf_ptr || len < 0) return -1;')
+        self._emit('    return (int64_t)fread((void*)(intptr_t)buf_ptr, 1, (size_t)len, f);')
+        self._emit('}')
+        self._emit('')
         self._emit('// Read entire file into a new string. Returns string pointer.')
         self._emit('// Caller must not free (static buffer, last read wins).')
         self._emit('static inline int64_t __nc_file_read(int64_t handle) {')
@@ -2223,6 +2530,13 @@ class CCodeGenerator:
             with open(_hdr_path) as _f:
                 for _line in _f:
                     self._emit(_line.rstrip())
+        else:
+            # internal-ref: stille skip van dit hele blok gaf op Windows (wheel zonder
+            # nir/*.h) "static inline ... used but never defined" -> link rc=1.
+            import sys as _sys
+            print('[WARN] nc_runtime_builtins.h niet gevonden naast nc_to_c.py '
+                  '(pad: %s) - builtins NIET ge-inline; native-build zal link-falen'
+                  % _hdr_path, file=_sys.stderr)
         self._emit('')
         self._emit('// Current time as Unix timestamp (seconds since epoch)')
         self._emit('static inline int64_t __nc_time_now(void) {')
@@ -2322,6 +2636,25 @@ class CCodeGenerator:
             # OVERLOAD: register both the original name AND the mangled name
             self.func_decls[func.name] = self._func_return_type(func)
             self.func_decls[fname] = self._func_return_type(func)
+            # Param-kind-registratie: welke params zijn pointers in de C-signatuur.
+            # Call-sites casten int64-args dan expliciet naar int64_t* ( uintptr_t-
+            # roundtrip is waarde-besparend en maakt int→ptr legaal C).
+            # NOO-3455 (5dec): een StructType-PARAMETER is geen pointer-param,
+            # ook niet als een van zijn velden een pointer-type is. De
+            # substring-test op str(type) zag `name: i64*` in de struct-dump van
+            # NIROperand en castte de by-value-arg naar (int64_t*) terwijl de
+            # C-signatuur int64_t vraagt (nc_to_nir.nc: cc-faal).
+            def _param_kind(_p) -> str:
+                _pt = getattr(_p, 'type', '')
+                if type(_pt).__name__ == 'StructType':
+                    return 'val'
+                _pts = str(_pt)
+                return 'ptr' if ('*' in _pts or 'PTR' in _pts.upper()) else 'val'
+            _ptypes = [_param_kind(p) for p in func.parameters]
+            if not hasattr(self, 'func_param_kinds'):
+                self.func_param_kinds = {}
+            self.func_param_kinds[func.name] = _ptypes
+            self.func_param_kinds[fname] = _ptypes
             # Track param count for argument padding (use max for overloaded functions)
             cfname = c_safe_name(RENAME_MAP.get(func.name, func.name))
             nparams = len(func.parameters)
@@ -2331,7 +2664,7 @@ class CCodeGenerator:
         # Extern function declarations
         self._emit('// External function declarations')
         # C-Rev2: always declare noodle_alloc (rename target for alloc())
-        # intern fix: emit extern for ALL modules that don't define their own alloc().
+        # internal-ref fix: emit extern for ALL modules that don't define their own alloc().
         # Previously only for non-noodledb modules, causing 'undeclared' in 32 stdlib files.
         # Note: RENAME_MAP renames alloc→noodle_alloc in C output, but the module-level
         # definition from memory.nc is still the implementation. Only skip the extern
@@ -2437,7 +2770,7 @@ static inline float _nc_bits_to_float(int64_t v) {
         inline_lines += 'static inline int64_t set8(int64_t addr, int64_t i, int64_t val) { ((int8_t*)(intptr_t)addr)[i] = (int8_t)val; return 0; }\n'
         # INTENT-PASS kernel: vectorizable sum over raw i64 array (expliciete n).
         # fold-sum rewrite van nc_intent_pass mapt hierop. Raw pointer-layout (zoals
-        # get/set hierboven) — geen header — omdat de transpiler-route raw emitteert.
+        # get/set hierboven) — géén header — omdat de transpiler-route raw emitteert.
         inline_lines += 'static inline int64_t __builtin_array_sum(int64_t addr, int64_t n) {\n    if (!addr || n <= 0) return 0;\n    int64_t s = 0;\n    for (int64_t k = 0; k < n; k++) s += ((int64_t*)(intptr_t)addr)[k];\n    return s;\n}\n'
         self._emit(inline_lines)
         self._emit('''\
@@ -2554,6 +2887,24 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
 }
 ''')
 
+        # internal-ref (F8b lever 3): fused int-append helper, alléén bij
+        # NC_SB_APPEND_INT=1. Format in stack-buffer (max 20 digits + teken,
+        # INT64_MIN-veilig via -(v+1)+1), daarna het bewezen builder-pad:
+        # in-place nc_sb_append bij builder, nc_sb_new bij literal.
+        if self._sb_append_int_enabled():
+            self._emit('// internal-ref (F8b): int-append peephole helper (geen malloc)')
+            self._emit('static inline int64_t nc_strcat_int(int64_t a, int64_t v) {')
+            self._emit('    char tmp[24]; int64_t len = 0; unsigned long long u;')
+            self._emit('    if (v < 0) { tmp[len++] = 0x2D; u = (unsigned long long)(-(v + 1)) + 1ULL; }')
+            self._emit('    else { u = (unsigned long long)v; }')
+            self._emit('    char rev[24]; int64_t rn = 0;')
+            self._emit('    do { rev[rn++] = (char)(0x30 + (u % 10ULL)); u /= 10ULL; } while (u);')
+            self._emit('    while (rn) tmp[len++] = rev[--rn];')
+            self._emit('    if (nc_sb_is_builder(a)) return nc_sb_append(a, tmp, len);')
+            self._emit('    { const char* sa = (const char*)(intptr_t)a; if (!sa) sa = "";')
+            self._emit('      return nc_sb_append(nc_sb_new(sa), tmp, len); }')
+            self._emit('}')
+
         self._emit_runtime_declarations(module)
         self._emit('')
 
@@ -2580,7 +2931,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     safe = f'_g_{safe}_{_g_counter}'
                     _g_counter += 1
                 self.global_var_names.add(safe)
-                # intern/P20 BUG A: float-global constants kunnen tuple-
+                # internal-ref/P20 BUG A: float-global constants kunnen tuple-
                 # vormen zijn ('float_bits', ieee754, orig) of
                 # ('float_bits_from_int', v) — emit dan correcte bits.
                 if isinstance(cval, tuple) and len(cval) >= 2 and cval[0] in ('float_bits', 'float_bits_from_int'):
@@ -2602,6 +2953,17 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         # Global array init function — always emit (even if empty) so the
         # main wrapper can call it unconditionally
         self._emit('// Global array initialization (constructor: runs before main/dlopen)')
+        # NOO-3455: top-level lets met runtime-initializer (nc_to_nir
+        # _create_global_expr_init) worden in dezelfde constructor toegekend.
+        # Prototype met dezelfde visibility-regel als de forward-decl-ronde
+        # hieronder (static zodra de module pub-functies heeft).
+        _has_expr_init = any(getattr(f, 'name', '') == '__nc_global_expr_init'
+                             for f in module.functions)
+        _expr_init_vis = ''
+        if _has_expr_init and any(bool(getattr(f, 'is_pub', False)) for f in module.functions):
+            _expr_init_vis = 'static '
+        if _has_expr_init:
+            self._emit(f'{_expr_init_vis}int64_t __nc_global_expr_init(void);')
         self._emit('__attribute__((constructor)) static void _nc_init_globals(void) {')
         if hasattr(self, '_global_array_inits') and self._global_array_inits:
             for gvar_name, elements in self._global_array_inits:
@@ -2616,6 +2978,8 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                         self._emit(f'    ((int64_t*){gvar_name})[{idx + 2}] = (int64_t){bits}ULL;  /* {eval} */')
                     else:
                         self._emit(f'    ((int64_t*){gvar_name})[{idx + 2}] = {eval};')
+        if _has_expr_init:
+            self._emit('    __nc_global_expr_init();')
         self._emit('}')
         self._emit('')
 
@@ -2626,20 +2990,44 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         self._module_func_names: Set[str] = set()
         for func in module.functions:
             self._module_func_names.add(self._overload_fname(func))
-        # intern fase-1: legacy-regel — alleen static-marking toepassen als de
+        # internal-ref (F8a): module-global-namen — escape-doelen die de
+        # functie overleven; een arena-waarde die in een global landt
+        # (store/set) dempt de kandidaat (dangling na return).
+        self._module_global_names: Set[str] = set()
+        for _gk, _gv in (getattr(module, 'global_variables', None) or {}).items():
+            # internal-ref: global_variables is een dict — de NAAM zit in de key;
+            # de value is een (init-str, align, type)-tuple zonder .name.
+            # De oorspronkelijke loop las _gv.name/_gv.register.name (altijd
+            # None hier) -> _module_global_names bleef leeg -> global-stores
+            # dempten nóóit (arena-waarde in module-global = dangling na
+            # return + noodle_free elders: ndb357_cache_fill ctbuf/nb ->
+            # _g_g_noo958_coltypes/_g_g_noo250_nullbuf, bewezen internal-ref).
+            _gn = _gk if isinstance(_gk, str) else (
+                getattr(_gv, 'name', None)
+                or (getattr(_gv, 'register', None) and getattr(_gv.register, 'name', None)))
+            if _gn:
+                self._module_global_names.add(c_safe_name(_gn))
+        for _gk, _gv in (getattr(module, 'global_constants', None) or {}).items():
+            _gn = _gk if isinstance(_gk, str) else (
+                getattr(_gv, 'name', None)
+                or (getattr(_gv, 'register', None) and getattr(_gv.register, 'name', None)))
+            if _gn:
+                self._module_global_names.add(c_safe_name(_gn))
+        # internal-ref fase-1: legacy-regel — alleen static-marking toepassen als de
         # module expliciet pub gebruikt (anders legacy: alles extern, 0 regressie).
-        # intern fase-2: export_all (legacy NDB-modules) wint van de flip
+        # internal-ref fase-2: export_all (legacy NDB-modules) wint van de flip
         self._module_has_pub: bool = any(bool(getattr(f, 'is_pub', False)) for f in module.functions) \
-            and not getattr(self, '_export_all', False)
+            and not getattr(self, '_export_all', False) \
+            and not getattr(self, '_mixed_mode', False)  # internal-ref Gat A
         self._pub_func_names: Set[str] = set()
         for func in module.functions:
             if bool(getattr(func, 'is_pub', False)):
                 self._pub_func_names.add(self._overload_fname(func))
-        # intern: pub(crate)-set — publiek binnen de crate, verborgen voor
+        # internal-ref: pub(crate)-set — publiek binnen de crate, verborgen voor
         # gebruikerscode. In C: __attribute__((visibility("hidden"))) op decl
-        # en definitie. De symbol blijft linkbaar binnen een binary (use-route
+        # én definitie. De symbol blijft linkbaar binnen één binary (use-route
         # = 1 unit) maar lekt NIET naar buiten in een dylib/obj (separate
-        # compilation, intern-patroon).
+        # compilation, internal-ref-patroon).
         self._crate_export_names: Set[str] = set()
         for _cn in (getattr(module, 'crate_exports', None) or set()):
             self._crate_export_names.add(_cn)
@@ -2679,26 +3067,43 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 param_types.append('int64_t')
             # Cache for call-site type checking (Fase C arg casting)
             self._func_ptr_params[fname] = ptr_indices
-            # intern: f64-param indices per callee — call-sites casten int-expressies
-            # naar _nc_to_float zodat een callee met float-param niet raw int-bits
-            # als double leest.
+            # internal-ref: f64-param indices per callee — call-sites casten int-expressies
+            # naar _nc_to_float zodat rpg_char(n:int) niet raw int-bits als double leest.
             f64_idx = set()
             for i, param in enumerate(func.parameters):
                 pty = str(getattr(param, 'type', '') or '')
-                # intern: *f32/*f64-POINTER-params NIET meenemen — call-sites
+                # internal-ref: *f32/*f64-POINTER-params NIET meenemen — call-sites
                 # geven dan pointers, geen float-waarden (geen _nc_to_float-wrap).
                 from noodlecore.nir.ast import PointerType as _PT
                 if isinstance(getattr(param, 'type', None), _PT):
                     continue
-                if 'f64' in pty or 'f32' in pty or 'float' in pty or 'double' in pty:
+                # internal-ref: structureel typen i.p.v. substring op str(type).
+                # str() van een StructType bevat ALLE veldnamen — een veld of
+                # methode die toevallig 'double'/'float' heet (bv. method
+                # Calculator.double als veld in de struct-dump) type-de alors
+                # de HELE self-param als f64 → call-site wrapte de pointer in
+                # _nc_to_float() → garbage-pointer → SEGV. Alleen een echte
+                # primitive f32/f64-param is een float-param.
+                from noodlecore.nir.ast import PrimitiveTypeNode as _PTN
+                from noodlecore.nir.ast import PrimitiveType as _PTE
+                from noodlecore.nir.ast import StructType as _StructT
+                from noodlecore.nir.ast import TensorType as _TensorT
+                _ptnode = getattr(param, 'type', None)
+                if isinstance(_ptnode, _PTN) and _ptnode.primitive in (_PTE.F32, _PTE.F64):
+                    f64_idx.add(i)
+                elif (not isinstance(_ptnode, (_PTN, _StructT, _TensorT))
+                      and ('f64' in pty or 'f32' in pty or 'float' in pty or 'double' in pty)):
+                    # fallback: alleen voor onbekende/primitieve-achtige nodes;
+                    # struct/tensor/array-dumps bevatten veldnamen die 'double'
+                    # heten zonder dat de param zelf float is (internal-ref).
                     f64_idx.add(i)
             if f64_idx:
                 self._func_f64_params[fname] = f64_idx
             self._func_ptr_param_types[fname] = param_types
             params = ', '.join(param_types) if param_types else 'void'
-            # intern fase-1: forward decl zelfde visibility als definitie
-            # intern: pub(crate)-fns krijgen hidden-visibility-attribuut op
-            # de decl ( definitie krijgt hem ook, zie functie-header hieronder)
+            # internal-ref fase-1: forward decl zelfde visibility als definitie
+            # internal-ref: pub(crate)-fns krijgen hidden-visibility-attribuut op
+            # de decl ( définitie krijgt hem ook, zie functie-header hieronder)
             _fwd_vis = ''
             if getattr(self, '_module_has_pub', False) and fname not in getattr(self, '_pub_func_names', set()) \
                     and fname not in ('main', '_noodle_main'):
@@ -2758,6 +3163,11 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                                  'vec_add', 'vec_mul', 'vec_scale', 'vec_dot', 'vec_sum'}
             for fn_name in sorted(self._unknown_extern_fns):
                 safe_name = c_safe_name(fn_name)
+                # internal-ref (F4): nc_rel_* staat hierboven al als static-inline
+                # (alleen bij NC_RELPTR=1) — geen tweede declaratie, anders
+                # 'redefinition'-conflict.
+                if safe_name.startswith('nc_rel_') and self._relptr_enabled():
+                    continue
                 if safe_name not in already_declared:
                     arity = self._unknown_extern_arity.get(fn_name, 0)
                     if arity == 0:
@@ -2765,8 +3175,16 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     else:
                         params = ', '.join(['int64_t'] * arity)
                         ext_lines.append(f'extern int64_t {safe_name}({params});')
-                    # intern: register so undeclared-reg pass doesn't shadow it with a local var
+                        # NOO-3455 (5dec): variadische fmt-functies (println/printf/..) kregen
+                        # een VASTE arity (max args gezien in de TU) -> elke call met
+                        # minder args = 'too few arguments, expected 6, have N'
+                        # (interpreter.nc 20x). Zelfde variadic-contract als bij
+                        # module-externs hierboven en nc_link_stubs.c (int64_t, ...).
+                        if safe_name in _Noo3455Variadic:
+                            ext_lines[-1] = f'extern int64_t {safe_name}(int64_t, ...);'
+                    # internal-ref: register so undeclared-reg pass doesn't shadow it with a local var
                     self.declared_externs.add(safe_name)
+                    self._int64_param_externs.add(safe_name)
             ext_lines.append('')
             # Insert after the existing external declarations section
             # Find the marker line and insert after it
@@ -2822,7 +3240,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             new_lines.append(line)
         self.output_lines = new_lines
 
-        # intern: Fix closure scope — Python decorator pattern generates
+        # internal-ref: Fix closure scope — Python decorator pattern generates
         # functions that reference 'decorated' from a different function's scope.
         # Detect '&varname' patterns and promote ONLY truly cross-scope refs.
         import re as _re_closure
@@ -2845,10 +3263,10 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 # Insert file-scope static before first function definition
                 for i, line in enumerate(self.output_lines):
                     if line.startswith('int64_t ') and '{' in line and '//' not in line:
-                        self.output_lines.insert(i, 'static int64_t decorated = 0;  // intern: promoted from local (closure scope)')
+                        self.output_lines.insert(i, 'static int64_t decorated = 0;  // internal-ref: promoted from local (closure scope)')
                         break
 
-        # intern: Pre-declare sc_NNNN variables that are used before their declaration
+        # internal-ref: Pre-declare sc_NNNN variables that are used before their declaration
         # (basic block ordering issue with short-circuit evaluation merge blocks)
         import re as _re_sc
         full_code_sc = '\n'.join(self.output_lines)
@@ -2875,12 +3293,12 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     for m in _re_sc.finditer(r'\b(sc_\d+)\b', line):
                         var = m.group(1)
                         if var not in current_func_sc_decls and f'int64_t {var}' not in line:
-                            new_output.append(f'    int64_t {var} = 0;  // intern: pre-declared (used before bb_merge)')
+                            new_output.append(f'    int64_t {var} = 0;  // internal-ref: pre-declared (used before bb_merge)')
                             current_func_sc_decls.add(var)
                 new_output.append(line)
             self.output_lines = new_output
 
-        # intern: Fix calls with too few arguments — pad with trailing 0s
+        # internal-ref: Fix calls with too few arguments — pad with trailing 0s
         # Only target the specific known-problematic functions
         import re as _re_pad
         _pad_targets = {
@@ -2888,8 +3306,8 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             'FirewallBackupTab__after': 4,
             'SwitchBackupTab__after': 4,
             'FirewallManager': 1,
-            'NetworkInventoryTab__after': 9,  # intern: defined w/ 9 params, called w/ fewer
-            '_post_menu': 2,  # intern: declared w/ 2 params, some calls use 1
+            'NetworkInventoryTab__after': 9,  # internal-ref: defined w/ 9 params, called w/ fewer
+            '_post_menu': 2,  # internal-ref: declared w/ 2 params, some calls use 1
         }
         def _extract_balanced_args(line, fname):
             """Find fname(...) respecting nested parens. Returns [(full_match, args_str)]."""
@@ -2936,7 +3354,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             new_output.append(line)
         self.output_lines = new_output
 
-        # intern: Also fix extern declarations for _pad_targets functions.
+        # internal-ref: Also fix extern declarations for _pad_targets functions.
         # The padding pass above adds args to CALL sites, but the extern declaration
         # may still say (void). Fix the declaration to match the padded arity.
         for fname, arity in _pad_targets.items():
@@ -2948,7 +3366,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 for line in self.output_lines
             ]
 
-        # intern/intern: Strip leaked NC source that the NIR converter couldn't translate.
+        # internal-ref/internal-ref: Strip leaked NC source that the NIR converter couldn't translate.
         # py_to_nc_v2 generates NC code for pandas/CSV/comprehensions that the NC parser
         # partially understands — the NIR converter dumps the unhandled parts as raw text
         # into the instruction stream. These show up as:
@@ -2970,14 +3388,14 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         _nc_bare_continue = re.compile(r'^\s*continue\s*$')
         _nc_else_re = re.compile(r'^\s*\}\s*else\s*\{')
         _nc_incomplete_set = re.compile(r'^\s*set\s*\([^,]+,\s*\d+\s*,\s*$')
-        # intern: Additional raw NC patterns that leak into C output
+        # internal-ref: Additional raw NC patterns that leak into C output
         _nc_bare_set = re.compile(r'^\s*set\s*\([^)]+\)\s*$')  # set() without semicolon
         _nc_bare_return = re.compile(r'^\s*return\s+.*[^;{}]\s*$')  # return without semicolon
         _nc_nc_fn = re.compile(r'^\s*fn\s+\w+\s*\(')  # NC function definition (fn name( )
         _nc_alloc_assign = re.compile(r'^(\s*)int64_t\s+(\w+)\s*=\s*alloc\((\d+)\)\s*$')  # alloc without ;
         _nc_dict_construct = re.compile(r'^\s*int64_t\s+__dict_\d+\s*=\s*alloc\(\d+\)\s*$')
 
-        # intern: Some output_lines entries contain embedded newlines (multi-line blocks
+        # internal-ref: Some output_lines entries contain embedded newlines (multi-line blocks
         # emitted by instruction generators). We need to process each subline within these
         # multi-line entries, then re-join them.
         expanded_lines = []
@@ -2989,11 +3407,11 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         self.output_lines = expanded_lines
 
         new_lines = []
-        _skip_depth = 0  # intern: brace depth tracker for skipping raw NC for-in bodies
+        _skip_depth = 0  # internal-ref: brace depth tracker for skipping raw NC for-in bodies
         for line in self.output_lines:
             stripped = line.rstrip()
 
-            # intern: Skip body of raw NC for-in loops that were stripped
+            # internal-ref: Skip body of raw NC for-in loops that were stripped
             if _skip_depth > 0:
                 _skip_depth += stripped.count('{') - stripped.count('}')
                 if _skip_depth <= 0:
@@ -3019,7 +3437,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             # Comment out raw NC for-in loops — strip entire block (header + body)
             if _nc_for_in_re.match(stripped):
                 brace_depth = stripped.count('{') - stripped.count('}')
-                new_lines.append(f'// intern: stripped raw NC for-in: {stripped.strip()[:80]}')
+                new_lines.append(f'// internal-ref: stripped raw NC for-in: {stripped.strip()[:80]}')
                 if brace_depth > 0:
                     _skip_depth = brace_depth
                 continue
@@ -3031,7 +3449,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
 
             # NC function definitions in body — comment out
             if _nc_nc_fn.match(stripped):
-                new_lines.append(f'// intern: stripped NC definition: {stripped.strip()[:80]}')
+                new_lines.append(f'// internal-ref: stripped NC definition: {stripped.strip()[:80]}')
                 continue
 
             # Bare set() calls without semicolons — only in NC-generated code (not runtime)
@@ -3067,12 +3485,12 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     if prev == '}' or prev.endswith('}'):
                         break
                 if is_nc_context:
-                    new_lines.append(f'// intern: stripped orphaned else: {stripped.strip()[:80]}')
+                    new_lines.append(f'// internal-ref: stripped orphaned else: {stripped.strip()[:80]}')
                     continue
 
             # Comment out incomplete set() calls (missing value argument)
             if _nc_incomplete_set.match(stripped):
-                new_lines.append(f'// intern: stripped incomplete set: {stripped.strip()[:80]}')
+                new_lines.append(f'// internal-ref: stripped incomplete set: {stripped.strip()[:80]}')
                 continue
 
             # Neutralize csv.QUOTE_MINIMAL anywhere it appears
@@ -3083,7 +3501,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
 
         self.output_lines = new_lines
 
-        # intern: Fix missing labels — when raw NC blocks get stripped/commented,
+        # internal-ref: Fix missing labels — when raw NC blocks get stripped/commented,
         # goto targets may reference labels that don't exist. Insert empty label
         # definitions right before the function's closing brace.
         _goto_label_re = re.compile(r'goto\s+(bb_\w+)')
@@ -3119,7 +3537,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 if not inserted:
                     self.output_lines.append(f'{label}:')
 
-        # intern: Strip conflicting extern declarations for functions that
+        # internal-ref: Strip conflicting extern declarations for functions that
         # are already defined as static inline in nc_runtime_builtins.h.
         # The codegen emits extern declarations based on call arity, but the
         # header implementations may have different arity (e.g. __array_any
@@ -3131,13 +3549,13 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             '__nc_string_length', '__nc_int_to_string', 'noodle_alloc',
             'list', '__array_filter', '__array_map', '__array_reduce',
             'string_find', 'string_substring', 'string_reverse',
-            '_post_menu',  # intern: declared in nc_runtime_builtins.h, strip codegen extern
-            # intern Cat A+D: Python builtins + NC runtime — implemented in header
+            '_post_menu',  # internal-ref: declared in nc_runtime_builtins.h, strip codegen extern
+            # internal-ref Cat A+D: Python builtins + NC runtime — implemented in header
             '__abs', '__chr', '__max', '__min', '__pow', '__round',
             '__array_all', '__array_sum', '__nc_string_index_of',
             '_dict', '_bytes', 'print_int', 'print_str', 'print_nl',
             'ndb_db_sort_hybrid',
-            # intern Cat B: External library stubs
+            # internal-ref Cat B: External library stubs
             'Workbook', 'load_workbook', 'get_column_letter', 'PatternFill',
             'Font', 'Alignment', 'Table', 'TableStyleInfo',
             'Fernet',
@@ -3145,16 +3563,16 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             'url_for', 'urlparse',
             'check_password_hash', 'generate_password_hash',
             'FormParser', 'dataframe_to_rows',
-            # intern Cat D: Python stdlib types
+            # internal-ref Cat D: Python stdlib types
             'Counter', 'Lock', 'Mock', 'Path', 'ThreadPoolExecutor',
             'as_completed', 'iter', 'tuple',
-            # intern Cat D extras + utility stubs
+            # internal-ref Cat D extras + utility stubs
             'bytearray', 'defaultdict',
             'create_popup', 'log_func', 'on_success_callback',
             'run_full_population_process', 'is_huawei_file',
             'extract_menu_items', 'extract_submenu_items',
             'get_menus', 'post_menu',
-            # intern: double-underscore variants (codegen __ prefix)
+            # internal-ref: double-underscore variants (codegen __ prefix)
             '__extract_menu_items', '__extract_submenu_items',
             '__get_menus', '__post_menu',
         }
@@ -3169,7 +3587,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 _new.append(line)
             self.output_lines = _new
 
-        # intern Cat2: Fix unbalanced braces — single-pass top-down.
+        # internal-ref Cat2: Fix unbalanced braces — single-pass top-down.
         # When a user function definition starts at depth > 0, it means the
         # previous function didn't close properly. Insert } to fix nesting.
         if hasattr(self, 'output_lines'):
@@ -3185,7 +3603,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 )
                 if is_user_fn and depth > 0:
                     # Previous function didn't close. Insert } to bring depth to 0.
-                    fixed.append('} // intern: auto-close leaked brace')
+                    fixed.append('} // internal-ref: auto-close leaked brace')
                     depth -= 1
 
                 fixed.append(line)
@@ -3216,7 +3634,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     i += 1
             self.output_lines = fixed
 
-            # intern Cat2: Fix stranded labels.
+            # internal-ref Cat2: Fix stranded labels.
             # Some NIR blocks emit labels after the function's closing },
             # causing "use of undeclared label" errors.
             # Strategy: identify each function's scope [start..end], find
@@ -3290,14 +3708,14 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     _result_lines.append(_line)
                 self.output_lines = _result_lines
 
-        # intern Bug 2: Fix lines with unbalanced parentheses (more '(' than ')').
+        # internal-ref Bug 2: Fix lines with unbalanced parentheses (more '(' than ')').
         # Some complex nested Python expressions aren't fully translated by the
         # NIR converter, leaving truncated C like:
         #   int64_t json_part = string_trim(get(string_split(custom_fields_str,;
         # Detect these (C-aware, skipping strings/chars/comments) and replace the
         # RHS with 0 to make the line valid C.
         #
-        # intern FIX (14 okt): the pass was line-by-line, so a VALID multi-line
+        # internal-ref FIX (14 okt): the pass was line-by-line, so a VALID multi-line
         # if-condition (nc_runtime_builtins.h pyre VM, e.g. I_EOL) got mangled:
         # line 1 ends with paren-depth > 0 because the condition continues on
         # the next line. New rule set:
@@ -3392,7 +3810,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             for _idx, _line in enumerate(self.output_lines):
                 if _idx in _ub_paren_lines:
                     # Replace RHS after the assignment '=' with 0.
-                    # intern [3]: an '=' directly preceded by an operator
+                    # internal-ref [3]: an '=' directly preceded by an operator
                     # char is a comparison (==, <=, >=, !=) — never a cut
                     # point. Fall back to the old naive find if none matches.
                     _op_chars = set('=<>,!+-*/%&|^~?:')
@@ -3406,11 +3824,11 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                         _eq = _line.find('= ')  # old behaviour as fallback
                     if _eq >= 0:
                         _indent = _line[:_eq + 2]
-                        _line = f'{_indent}0; // intern: unbalanced expr'
+                        _line = f'{_indent}0; // internal-ref: unbalanced expr'
                 _result.append(_line)
             self.output_lines = _result
 
-        # intern Bug 3: Strip stranded labels after the last function closing brace.
+        # internal-ref Bug 3: Strip stranded labels after the last function closing brace.
         # These labels are goto targets from inside the last function but the codegen
         # places them after the '}' instead of before it.
         import re as _re_labels
@@ -3434,7 +3852,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     if _all_labels:
                         self.output_lines = self.output_lines[:_last_close + 1]
 
-        # intern Bug 1: Predeclare t_NNN temporaries per function.
+        # internal-ref Bug 1: Predeclare t_NNN temporaries per function.
         # The codegen emits instructions in basic-block order, not declaration
         # order, so a t_NNN may be used before its 'int64_t t_NNN = expr;' line.
         # Fix: for each function scope, find all 'int64_t t_NNN = ...;' decls,
@@ -3488,9 +3906,9 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                             _ptr_tvars = _fn_ptr_tvars.get(_fs, set())
                             for _tv in sorted(set(_tvars)):
                                 if _tv in _ptr_tvars:
-                                    _result.append(f'    int64_t* {_tv} = 0;  // intern: pre-declared pointer temporary')
+                                    _result.append(f'    int64_t* {_tv} = 0;  // internal-ref: pre-declared pointer temporary')
                                 else:
-                                    _result.append(f'    int64_t {_tv} = 0;  // intern: pre-declared temporary')
+                                    _result.append(f'    int64_t {_tv} = 0;  // internal-ref: pre-declared temporary')
                             _inserted_for.add(_fs)
                             break
                     # Strip 'int64_t ' and 'int64_t* ' from t_NNN declaration lines so
@@ -3508,13 +3926,13 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     _result.append(_line)
                 self.output_lines = _result
 
-        # intern: Make known duplicate functions static (file-local).
+        # internal-ref: Make known duplicate functions static (file-local).
         # ONLY applied when generating for separate compilation (multi-file linking).
         # When compiling a single file (-fsyntax-only), skip this to avoid
         # "static follows non-static" conflicts with extern declarations.
         if getattr(self, '_separate_compilation', False):
             import re as _re_static
-            # intern: ALL locally-defined functions become static in separate compilation.
+            # internal-ref: ALL locally-defined functions become static in separate compilation.
             # This eliminates ALL duplicate symbols. Cross-file calls work via extern decls
             # that the codegen already emits for undefined functions.
             _local_funcs = set(_defined) if '_defined' in dir() else set()
@@ -3522,7 +3940,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             _always_static = {'_noodle_main', '___user_main',
                              '_nc_init_globals', '_nc_argc', '_nc_argv'}
             _func_def_re = _re_static.compile(r'^(int64_t|void|double|int32_t|float)\s+([a-zA-Z_]\w*)\s*\(')
-            # intern Cat C: also make _g_* global vars static (duplicated in every file)
+            # internal-ref Cat C: also make _g_* global vars static (duplicated in every file)
             _global_var_re = _re_static.compile(r'^(int64_t)\s+(_g_\w+)\s*=')
             # Pre-scan: collect ALL function names that have a definition (body) in this file
             _defined_here = set()
@@ -3540,12 +3958,12 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 if stripped.startswith('//') or stripped.startswith('#') or stripped.startswith('static'):
                     _new_lines.append(_line)
                     continue
-                # intern Cat C: make _g_* global vars static (duplicated in every file)
+                # internal-ref Cat C: make _g_* global vars static (duplicated in every file)
                 mvar = _global_var_re.match(stripped)
                 if mvar:
                     _new_lines.append('static ' + stripped)
                     continue
-                # intern: strip extern forward declarations for local functions
+                # internal-ref: strip extern forward declarations for local functions
                 # (they will be defined as static later in this file).
                 # KEEP externs for truly external functions (not defined in this file).
                 if stripped.startswith('extern'):
@@ -3557,7 +3975,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                             continue
                     _new_lines.append(_line)
                     continue
-                # intern: make ALL local function definitions static
+                # internal-ref: make ALL local function definitions static
                 m = _func_def_re.match(stripped)
                 if m and '{' in _line:
                     fname = m.group(2)
@@ -3579,7 +3997,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 _new_lines.append(_line)
             self.output_lines = _new_lines
 
-            # intern: Emit a unique global entry point per file.
+            # internal-ref: Emit a unique global entry point per file.
             # All local functions are static, so the .o has 0 exports.
             # This wrapper is the single global symbol that ctypes/dlopen can find.
             # Name: nc_export__<filename> — guaranteed unique per compilation unit.
@@ -3598,7 +4016,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 if _safe_name and _has_main:
                     _init_call = '    _nc_init_globals();\n' if _has_init else ''
                     _export_line = (
-                        '\n// intern: Global entry point (file-local main is static)\n'
+                        '\n// internal-ref: Global entry point (file-local main is static)\n'
                         'int64_t nc_export__%s(void) {\n'
                         '%s'
                         '    return _noodle_main();\n'
@@ -3638,24 +4056,24 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 self.output_lines.pop(_alloc_idx)
                 self.output_lines.insert(_first_func_idx, _alloc_decl)
 
-        # intern: symbol-conflict post-pass (late, na alle emit-sites).
+        # internal-ref: symbol-conflict post-pass (late, ná álle emit-sites).
         # Een module die zelf een fn definieert die naar een runtime-naam
         # rendert (RENAME_MAP 'free'->'noodle_free', 'alloc'->'noodle_alloc',
         # USER-fn '_nc_init_globals', 'list', 're_match', 'nc_exit_impl', ...)
-        # mag geen generieke runtime-extern meer hebben — C zegt conflicting
+        # mag géén generieke runtime-extern meer hebben — C zegt conflicting
         # types. Definitie dient zelf als declaratie; call-sites zien haar
         # via de fwd-decls pass die alle module-fns dekt.
-        # intern p5: exacte naamset uit het NIR — tekst-scans matchen de
+        # internal-ref p5: exacte naamset uit het NIR — tekst-scans matchen de
         # eigen __nc_*-header-stubs (false positives).
         _defined = set()
-        # intern p9: namen uit de geëmitte code zelf — overload-mangling en
+        # internal-ref p9: namen uit de geëmitte code zelf — overload-mangling en
         # RENAME_MAP zitten dan al in de naam (extern heeft dezelfde mapping).
         _hdr_re = re.compile(r'^(?!extern\b|static inline\b|//)[\w\s\*]+?(\w+)\s*\([^;{]*\)\s*\{$')
         for _l in self.output_lines:
             _m = _hdr_re.match(_l.rstrip())
             if _m and _m.group(1) not in ('if', 'while', 'for', 'switch', 'else'):
                 _defined.add(_m.group(1))
-        # intern p7: legacy `func`-syntax defs zitten niet in module.functions
+        # internal-ref p7: legacy `func`-syntax defs zitten niet in module.functions
         # — text-scan op definitie-headers (geen extern/static-inline starts).
         _legacy_def_re = re.compile(r'^(?!extern\b|static inline\b|//)[\w\s\*]+?(\w+)\s*\([^;{]*\)\s*\{$')
         for _l in self.output_lines:
@@ -3668,14 +4086,14 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if '_nc_init_globals(void) {' in _l:
                 _defined.add('_nc_init_globals')
                 break
-        # intern p10: static-inline stub-namen zijn al gedeclareerd —
+        # internal-ref p10: static-inline stub-namen zijn al gedeclareerd —
         # fnptr-cast-externs met die naam (typeconflict) ook onderdrukken.
-        # intern: preprocessor-branch-aware — stubs in een NIET-gekozen
-        # #else-tak (bv. NC_NO_NDB_BRIDGE-guard) zijn geen actieve decls;
+        # internal-ref: preprocessor-branch-aware — stubs in een NIET-gekozen
+        # #else-tak (bv. NC_NO_NDB_BRIDGE-guard) zijn géén actieve decls;
         # ze mogen de bridge-externs niet suppressen (anders implicit-decl).
         _stub_names = set()
         _si_re = re.compile(r'^static inline [\w\s\*]+?(\w+)\s*\(')
-        # intern: preprocessor-aware scannen. Alleen de bekende NC_NO_NDB_
+        # internal-ref: preprocessor-aware scannen. Alleen de bekende NC_NO_NDB_
         # BRIDGE-guard wordt branch-gevolgd; overige #if-vormen onaangetast.
         # _skip_stack: per open #ifndef/#ifdef of de tak gekozen is.
         _skip_stack = []
@@ -3711,20 +4129,40 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 _l = self.output_lines[_i]
                 _m = _drop_re.match(_l)
                 if _m and _m.group(1) in _suppress_extern:
-                    _out.append(f'// intern: extern suppressed (module defines {_m.group(1)})')
+                    # NOO-3455: als de module de fn ZELF definieert, laat hier een
+                    # duplicaat van de module-fwd-decl staan i.p.v. alleen een
+                    # comment. nc_runtime_builtins.h-stubs (hoog in het bestand)
+                    # roepen zulke fns aan VÓÓR de fwd-decls-pass — zonder deze
+                    # decl: implicit declaration (json/pickle array_push).
+                    _nm = _m.group(1)
+                    _fwd_line = None
+                    if _nm in _defined:
+                        _fwd_re = re.compile(
+                            r'^(?!extern\b|static inline\b|//|\s)[\w\s\*]*?' + re.escape(_nm) +
+                            r'\s*\([^;{]*\);\s*$')
+                        for _fl in self.output_lines:
+                            if _fwd_re.match(_fl.rstrip()):
+                                _fwd_line = _fl.rstrip()
+                                break
+                    if _fwd_line:
+                        _out.append('// internal-ref: extern suppressed (module defines ' + _nm +
+                                    ') — fwd-decl duplicaat voor builtins.h-stubs')
+                        _out.append(_fwd_line)
+                    else:
+                        _out.append(f'// internal-ref: extern suppressed (module defines {_nm})')
                     _i += 1
                     continue
                 _ms = _stub_re.match(_l)
                 if _ms and _ms.group(1) in _defined:
                     # Heel stub-blok weg (multi-line): tot sluitende '}' op
-                    # eigen regel, of een-regelige stub die op '}' eindigt.
-                    # intern (F4): niet stoppen bij de EERSTE '}'-regel —
+                    # eigen regel, of één-regelige stub die op '}' eindigt.
+                    # internal-ref (F4): niet stoppen bij de EERSTE '}'-regel —
                     # stubs met geneste blokken (nc_pow_impl: while-lus met
                     # eigen '}') lieten anders een wees-'return' + '}' na
                     # (compile-fout "expected identifier before 'return'",
                     # gevonden op Linux met use "math_ext.nc"). Brace-balans
                     # telt het echte einde van het blok.
-                    _out.append(f'// intern: static inline stub suppressed (module defines {_ms.group(1)})')
+                    _out.append(f'// internal-ref: static inline stub suppressed (module defines {_ms.group(1)})')
                     if _l.rstrip().endswith('}'):
                         _i += 1
                     else:
@@ -3737,7 +4175,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                                 break
                             _i += 1
                         _i += 1  # sluitende '}' ook opeten
-                    # intern (F5): guarded alias-tak (intern-patroon:
+                    # internal-ref (F5): guarded alias-tak (internal-ref-patroon:
                     # '#ifndef __linux__' + alias-fn die de gesuppressede
                     # naam aanroept + '#endif') blijft anders verwijzen naar
                     # de net verwijderde definitie -> implicit-decl op
@@ -3881,7 +4319,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         # NOTE: RUNTIME_RENAME_MAP values are external runtime functions,
         # NOT inline wrappers — they must NOT be skipped.
         skip = set(RENAME_MAP.values())
-        # intern fix: don't skip noodle_alloc and nc_strlen — they need extern declarations
+        # internal-ref fix: don't skip noodle_alloc and nc_strlen — they need extern declarations
         # because the static inline was removed from nc_runtime_builtins.h
         skip.discard('noodle_alloc')
         skip.discard('nc_strlen')
@@ -3890,7 +4328,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         skip |= {'get', 'set', 'mem_write', 'mem_read', 'len', '__len__', 'nc_strcat', 'get8', 'set8',
                  'vec_add', 'vec_mul', 'vec_scale', 'vec_dot', 'vec_sum'}
 
-        # intern fix: force-emit noodle_alloc and nc_strlen declarations.
+        # internal-ref fix: force-emit noodle_alloc and nc_strlen declarations.
         # noodle_alloc: static inline removed from header (conflicted with memory.nc)
         # nc_strlen: strlen rename target, not emitted because string.nc defines strlen
         #            locally, but in separate compilation the definition is absent.
@@ -3905,7 +4343,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 self.declared_externs.add(_fn)
                 declared.add(_fn)
 
-        # intern mixed-mode: functies uit dezelfde module die een andere
+        # internal-ref mixed-mode: functies uit dezelfde module die een andere
         # backend draaien (bv. LLVM) hebben hier geen body, maar de
         # call-sites verwijzen ze als gewone user-func — declareer extern
         # met de JUISTE arity (uit het originele NIR, niet de rename-map).
@@ -3917,8 +4355,9 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if _fname in declared:
                 continue
             _c_params = ', '.join(['int64_t'] * _nparams) if _nparams else 'void'
-            self._emit(f'extern int64_t {_fname}({_c_params});  // cross-backend')
+            self._emit(f'extern int64_t {_fname}({_c_params});  // cross-backend (internal-ref)')
             self.declared_externs.add(_fname)
+            self._int64_param_externs.add(_fname)
             self.func_decls[_fname] = 'int64_t'
             declared.add(_fname)
 
@@ -3935,7 +4374,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             # causes "conflicting types" compile errors.
             if name.startswith('__builtin_'):
                 continue
-            # intern: nc_bi_* = onze static-inline runtime (nc_runtime_builtins.h);
+            # internal-ref: nc_bi_* = onze static-inline runtime (nc_runtime_builtins.h);
             # geen extern-decl emitteren (anders static/non-static clash).
             if name.startswith('nc_bi_'):
                 continue
@@ -3955,6 +4394,8 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 continue
             declared.add(ename)
             self.declared_externs.add(ename)
+            self._int64_param_externs.add(ename)
+            self._int64_param_externs.add(c_safe_name(RENAME_MAP.get(ename, ename)))
             c_name = RENAME_MAP.get(ename, ename)
             ret = ext.get('return_type', 'int64_t')
             c_ret = 'void' if ret == 'void' else 'int64_t'
@@ -3962,7 +4403,9 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             c_params = ', '.join('int64_t' for _ in params) if params else 'void'
             # Variadic extern functions (NC extern fn with ... parameter)
             variadic_externs = {'format', 'eprintln', 'println', 'printf', 'fprintf', 'sprintf', 'snprintf', 'scanf'}
-            if ename in variadic_externs and params:
+            # internal-ref (internal-ref): elke extern-fn mét is_variadic-vlag is
+            # variadic, niet alleen de bekende namen (fmt-aliassen e.d.).
+            if (ename in variadic_externs or ext.get('is_variadic')) and params:
                 c_params += ', ...'
             self._emit(f'extern {c_ret} {c_safe_name(c_name)}({c_params});')
             # Bug #5 fix: register in func_decls so call-site uses direct call, not fnptr cast
@@ -4087,13 +4530,13 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             import struct
             bits = struct.unpack('Q', struct.pack('d', val))[0]
             return f'(int64_t){bits}ULL  /* {val} */'
-        # intern DEFECT 1: bare decimal int literals are C `int` (32-bit).
+        # internal-ref DEFECT 1: bare decimal int literals are C `int` (32-bit).
         # In flat_i64 arithmetic like `t_4 = 65536 * 65536;` both operands
         # evaluate as int -> silent int32 overflow (wrap to 0) BEFORE the
         # int64_t assignment. NC integers are i64 semantics: suffix every
         # int literal with LL so it participates in 64-bit arithmetic from
         # the start, independent of operand magnitudes.
-        return f'{int(val)}LL  /* intern: i64 literal */'
+        return f'{int(val)}LL  /* internal-ref: i64 literal */'
 
     def _resolve_register(self, reg: Register, statements: List[str]) -> str:
         """Resolve a register to C expression using var_types.
@@ -4394,6 +4837,47 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                         var_types[c_safe_name(dest.name)] = 'val'
                 elif isinstance(inst, LoadInst) and inst.dest:
                     var_types[c_safe_name(inst.dest.name)] = 'val'
+        # internal-ref (herinvoering internal-ref fix3): een load uit een 8-byte box
+        # waarvan de AllocInst alloc_type=PointerType draagt, levert een
+        # POINTER-waarde op (de box bevat een pointer; fix3 boxt pointer-lets
+        # in non-entry blocks). Classificeer die load-dests als 'ptr':
+        # - anders verliezen fn-returns via zo'n load hun int64_t*-signatuur
+        #   (83+ fns incl. ndb_exec_select -> ndb_execute_ast, bewezen
+        #   C-diff internal-ref), en
+        # - de reassign-store `param = ld` kiest dan het deref-pad
+        #   (`*(int64_t*)param = ld` — schrijft DOOR de pointer heen,
+        #   stale reads: count(*)=0, lege result-sets, internal-ref-SEGV-klasse).
+        ptr_boxes = set()
+        ptr_box_loads = set()
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, AllocInst) and inst.dest:
+                    at = getattr(inst, 'alloc_type', None)
+                    if at is not None and isinstance(at, PointerType):
+                        ptr_boxes.add(c_safe_name(inst.dest.name))
+        if ptr_boxes:
+            for block in func.blocks:
+                for inst in block.instructions:
+                    if isinstance(inst, LoadInst) and inst.dest:
+                        addr = getattr(inst.address, 'address', None)
+                        if isinstance(addr, Register) and c_safe_name(addr.name) in ptr_boxes:
+                            ldname = c_safe_name(inst.dest.name)
+                            var_types[ldname] = 'ptr'
+                            ptr_box_loads.add(ldname)
+        # Side-channel voor de store-emitter (internal-ref): precies deze
+        # load-dests zijn pointer-waarden uit een fix3-box. Overschreven per
+        # functie; laatste call vóór body-emissie is _infer_types op r.4744.
+        self._ptr_box_loads = ptr_box_loads
+        # internal-ref drager 2: de fix3-boxen zélf (8-byte allocs met
+        # alloc_type=PointerType) mogen NIET als struct-alloc worden
+        # geclassificeerd. Een load moet de box-INHOUD lezen (de pointer),
+        # niet het box-adres teruggeven ('struct addr, not field 0').
+        # Bewezen: ndb_exec_select `table`-box — *table = ndb_find_table(...)
+        # zet de pointer erin, maar load gaf het box-adres door aan
+        # ndb_table_num_rows/num_cols -> n_table_rows=0 (count(*)=0) en
+        # box+24 lezen = internal-ref KERN_INVALID_ADDRESS 0x18/ASAN-overflow.
+        # GEP-base gedrag blijft correct (container-pad dereft al via *base).
+        self._ptr_box_allocs = set(ptr_boxes)
         # Phase 2: GEP bases and store targets are ALWAYS pointers, even if
         # Phase 1 classified them as 'val' (e.g. a small alloc used as GEP base).
         # SELFHOST-MEMMODEL: this is the key fix — a variable used as a GEP base
@@ -4411,7 +4895,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             pname = c_safe_name(param.register.name)
             if pname not in var_types:
                 var_types[pname] = 'val'
-            # intern: expliciet getypeerde pointer-param (*int8 etc.) is ALTIJD ptr —
+            # internal-ref: expliciet getypeerde pointer-param (*int8 etc.) is ALTIJD ptr —
             # ongeacht body-gebruik. _infer_types keek alleen naar GEP/store-gebruik, zodat
             # een fn die z'n ptr-param alleen doorgeeft aan calls (geen eigen GEP) een
             # int64_t-prototype kreeg i.p.v. int64_t* → pointer-bits als call-arg verprutst
@@ -4570,7 +5054,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         return candidates
 
     def _detect_box_cleanup_candidates(self, func) -> set:
-        """intern: Detect 8-byte heap boxen die veilig auto-gefree'd kunnen worden.
+        """internal-ref: Detect 8-byte heap boxen die veilig auto-gefree'd kunnen worden.
 
         Verschil met OPT-006 stack-promotie: deze boxen zijn GEEN promote-kandidaat
         (bijv. GEP-base gebruik, of addr-taken in een MemoryRef), maar hun ADRES
@@ -4618,9 +5102,20 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     for arg in inst.arguments:
                         if isinstance(arg, Register):
                             candidates.discard(c_safe_name(arg.name))
-                        # &box als call-arg (addr-of) — adres ontsnapt
-                        elif isinstance(arg, MemoryRef) and arg.is_addr_of and isinstance(arg.address, Register):
-                            candidates.discard(c_safe_name(arg.address.name))
+                        # &box als call-arg (addr-of) — internal-ref: dit is het
+                        # NC out-param idioom (internal-ref `&var`): de callee
+                        # schrijft door het adres heen en BEHOUDT het niet
+                        # (bewezen write-through voor alle bekende callees:
+                        # ndb697_sub_*, ndb1460_compile_f64_range,
+                        # ndb569_normalize/to_date, ndb806_to_number,
+                        # ndb1108_chain — louter *out= writes). Vóór internal-ref
+                        # werden deze boxen gediscard en lekten ze 8 B per
+                        # call (exec_agg_pure_fn_val: 2x8B x 16375 calls in
+                        # 45 min S10 = ~5,8 kB/min PD-groei). Ze blijven dus
+                        # kandidaat; de overige ontsnappingsvormen (return,
+                        # store, gep) discarden nog steeds hieronder, en de
+                        # reassign-demotie (_demote_box_cleanup) vangt
+                        # false positives op emissie-tijd af.
                 # 2c. adres opgeslagen in geheugen (box-adres weggegeven)
                 elif isinstance(inst, StoreInst):
                     val = inst.value
@@ -4632,11 +5127,11 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
 
         # Pass 2d is vervangen door emissie-tijd demotie (_gen_store roept
         # _demote_box_cleanup aan zodra een reassign-tak wordt genomen).
-        # Pass 2d (NIR-patroon-heuristiek) was of te streng (discardde veilige
-        # `it`-boxen) of te los — de reassign-beslissing van de codegen zelf
+        # Pass 2d (NIR-patroon-heuristiek) was óf te streng (discardde veilige
+        # `it`-boxen) óf te los — de reassign-beslissing van de codegen zelf
         # is de enige autoriteit (ASAN-bewezen: exec_lookup_col_type UAF).
 
-        # Pass 3 (intern, herziene regel): GEP op een 8-byte SCALAIR box is in
+        # Pass 3 (internal-ref, herziene regel): GEP op een 8-byte SCALAIR box is in
         # de codegen een CONTENT-deref (`(int64_t*)*it`) — het box-adres zelf
         # wordt NIET gebruikt. Gevaar bestaat alleen als een GEP-RESULTAAT
         # (transitief gebaseerd op het box) ontsnapt via store/call/return/
@@ -4679,7 +5174,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         return candidates
 
     def _demote_box_cleanup(self, name: str):
-        """intern: box verliest cleanup-status (reassign van foreign ptr).
+        """internal-ref: box verliest cleanup-status (reassign van foreign ptr).
         Verwijdert uit _box_cleanup en markeert voor post-pass: de al
         geëmitte declaratie-regel krijgt het attribuut ontnomen."""
         if name in getattr(self, '_box_cleanup', set()):
@@ -4687,6 +5182,1069 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if not hasattr(self, '_box_cleanup_demoted'):
                 self._box_cleanup_demoted = set()
             self._box_cleanup_demoted.add(name)
+
+    # ------------------------------------------------------------------
+    # internal-ref (F2): scope-bump-arena's achter NC_ARENA=1
+    # ------------------------------------------------------------------
+
+    def _arena_enabled(self) -> bool:
+        """NC_ARENA=1 zet de arena-codegen aan. Bij vlag UIT wordt er
+        letterlijk nul extra werk verricht (vroege env-check, geen extra
+        analysespasses, geen extra emissie)."""
+        import os
+        return os.environ.get("NC_ARENA", "0") == "1"
+
+    # ------------------------------------------------------------------
+    # internal-ref (F3): inline-geneste-layout achter NC_INLINE=1
+    # ------------------------------------------------------------------
+
+    def _inline_enabled(self) -> bool:
+        """NC_INLINE=1 zet de inline-layout-codegen aan. Bij vlag UIT wordt
+        er letterlijk nul extra werk verricht (vroege env-check — geen
+        escape-analyse, geen extra emissie, byte-identieke output)."""
+        import os
+        return os.environ.get("NC_INLINE", "0") == "1"
+
+    # ------------------------------------------------------------------
+    # internal-ref (F4): relative references achter NC_RELPTR=1
+    # ------------------------------------------------------------------
+
+    def _relptr_enabled(self) -> bool:
+        """NC_RELPTR=1 zet de rel-pointer-codegen aan. Bij vlag UIT wordt
+        er letterlijk nul extra werk verricht (vroege env-check)."""
+        import os
+        return os.environ.get("NC_RELPTR", "0") == "1"
+
+    # ------------------------------------------------------------------
+    # internal-ref (F8b): char-boxing-peephole achter NC_PEEPHOLE_CHAR=1
+    # ------------------------------------------------------------------
+
+    def _peephole_char_enabled(self) -> bool:
+        """NC_PEEPHOLE_CHAR=1 zet de char-boxing-peephole aan (F8b).
+        Bij vlag UIT wordt er letterlijk nul extra werk verricht (vroege
+        env-check — byte-identieke output, zelfde regime als F2/F3/F8a)."""
+        import os
+        return os.environ.get("NC_PEEPHOLE_CHAR", "0") == "1"
+
+    def _box_slab_enabled(self) -> bool:
+        """NC_BOX_SLAB=1 zet de construct-box-slab aan (F8b lever 2).
+        Kleine decl-box calloc-sites (<= 128B) -> nc_box_slab_alloc bump
+        (arena-retentie, geen per-box zeroing/free). Bij vlag UIT letterlijk
+        nul extra werk (vroege env-check, byte-identieke output)."""
+        import os
+        return os.environ.get("NC_BOX_SLAB", "0") == "1"
+
+    def _sb_append_int_enabled(self) -> bool:
+        """NC_SB_APPEND_INT=1 zet de int-append-peephole aan (F8b lever 3).
+        string_concat(a, str_from_int(v)) -> nc_strcat_int(a, v): de tussen-
+        stap malloc't een heap-string per int die alléén als concat-input
+        dient (gemeten 30nov: 100k mallocs = 10,2 ms van gen_input 12,4 ms).
+        Bij vlag UIT letterlijk nul extra werk (byte-identieke output)."""
+        import os
+        return os.environ.get("NC_SB_APPEND_INT", "0") == "1"
+
+    def _sb_append_int_targets(self, func):
+        """F8b lever 3: vind (skip_defs, inner_by_outer) voor de
+        int-append-peephole. Zelfde regime als _peephole_char_targets: de NIR
+        flattent string_concat(a, str_from_int(v)) tot TWEE CallInsts — de
+        inner (str_from_int) schrijft een dest-register dat de outer
+        (string_concat, 2 args) als enige leest. Guards: beide helpers NIET
+        user-defined in deze module, inner single-use (def + deze lezer)."""
+        if func is None:
+            return set(), {}
+        if self._sb_int_targets_cache is not None and self._sb_int_targets_cache[0] is func:
+            return self._sb_int_targets_cache[1], self._sb_int_targets_cache[2]
+        from noodlecore.nir.ast import CallInst, Register
+        defs = {}
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, CallInst) and inst.dest is not None:
+                    defs[inst.dest.name] = inst
+        skip = set()
+        inner_by_outer = {}
+        counts = self._reg_use_counts(func)
+        for block in func.blocks:
+            for inst in block.instructions:
+                if not isinstance(inst, CallInst):
+                    continue
+                ifn = getattr(getattr(inst, 'function', None), 'name', '')
+                if (ifn == 'string_concat' and len(inst.arguments) == 2
+                        and isinstance(inst.arguments[1], Register)):
+                    inner = defs.get(inst.arguments[1].name)
+                    if inner is None:
+                        continue
+                    iifn = getattr(getattr(inner, 'function', None), 'name', '')
+                    if (iifn == 'str_from_int' and len(inner.arguments) == 1
+                            and 'string_concat' not in self._module_defined_funcs
+                            and 'str_from_int' not in self._module_defined_funcs
+                            and counts.get(inner.dest.name, 0) == 2):
+                        skip.add(inner.dest.name)
+                        inner_by_outer[inner.dest.name] = inner
+        self._sb_int_targets_cache = (func, skip, inner_by_outer)
+        return skip, inner_by_outer
+
+    def _reg_use_counts(self, func) -> dict:
+        """F8b guard: aantal referenties per Register-naam in heel de
+        functie (dataclass-walk over alle operand-velden)."""
+        import dataclasses
+        from noodlecore.nir.ast import Register
+        counts: dict = {}
+
+        def _walk(v):
+            if isinstance(v, Register):
+                counts[v.name] = counts.get(v.name, 0) + 1
+            elif dataclasses.is_dataclass(v) and not isinstance(v, type):
+                for f in dataclasses.fields(v):
+                    _walk(getattr(v, f.name, None))
+            elif isinstance(v, (list, tuple)):
+                for x in v:
+                    _walk(x)
+
+        for block in func.blocks:
+            for inst in block.instructions:
+                _walk(inst)
+        return counts
+
+    def _peephole_reg_single_use(self, func, reg_name: str) -> bool:
+        """True als reg_name precies 2 referenties heeft (definitie + de
+        enige lezer): de te boxen char-string ontsnapt niet naar een
+        tweede lezer, dus de box mag weg."""
+        if func is None:
+            return False
+        if self._peephole_use_counts is None or self._peephole_use_counts[0] is not func:
+            self._peephole_use_counts = (func, self._reg_use_counts(func))
+        return self._peephole_use_counts[1].get(reg_name, 0) == 2
+
+    def _peephole_char_targets(self, func):
+        """F8b: vind (skip_defs, inner_by_outer) voor de char-boxing-peephole.
+
+        De NIR flattent geneste calls: string_char_code(string_char_at(s,i))
+        staat in de IR als TWEE CallInsts — de inner (string_char_at) schrijft
+        een dest-register die de outer (string_char_code, 1 arg) als enige
+        leest. Retour: (set van inner-dest-namen die NIET geëmitteerd mogen
+        worden, {inner-dest-naam: inner CallInst} voor de outer-emissie).
+        Cache per functie-object (zelfde regime als _peephole_use_counts).
+        """
+        if func is None:
+            return set(), {}
+        if self._peephole_targets_cache is not None and self._peephole_targets_cache[0] is func:
+            return self._peephole_targets_cache[1], self._peephole_targets_cache[2]
+        from noodlecore.nir.ast import CallInst, Register
+        defs = {}
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, CallInst) and inst.dest is not None:
+                    defs[inst.dest.name] = inst
+        skip = set()
+        inner_by_outer = {}
+        counts = self._reg_use_counts(func)
+        for block in func.blocks:
+            for inst in block.instructions:
+                if not isinstance(inst, CallInst):
+                    continue
+                ifn = getattr(getattr(inst, 'function', None), 'name', '')
+                if (ifn == 'string_char_code' and len(inst.arguments) == 1
+                        and isinstance(inst.arguments[0], Register)):
+                    inner = defs.get(inst.arguments[0].name)
+                    if inner is None:
+                        continue
+                    iifn = getattr(getattr(inner, 'function', None), 'name', '')
+                    if (iifn == 'string_char_at' and len(inner.arguments) == 2
+                            and iifn not in self._module_defined_funcs
+                            and ifn not in self._module_defined_funcs
+                            and counts.get(inner.dest.name, 0) == 2):
+                        skip.add(inner.dest.name)
+                        inner_by_outer[inner.dest.name] = inner
+        self._peephole_targets_cache = (func, skip, inner_by_outer)
+        return skip, inner_by_outer
+
+    # ------------------------------------------------------------------
+    # internal-ref (F8b): struct-get-direct decl-box-skip achter NC_STRUCT_GET_DIRECT=1
+    # ------------------------------------------------------------------
+
+    def _struct_get_direct_enabled(self) -> bool:
+        """NC_STRUCT_GET_DIRECT=1 zet de struct-get-direct-box-skip aan.
+        Bij vlag UIT wordt er letterlijk nul extra werk verricht (vroege
+        env-check — byte-identieke output, zelfde regime als F2/F3/F8a)."""
+        import os
+        return os.environ.get("NC_STRUCT_GET_DIRECT", "0") == "1"
+
+    def _struct_get_direct_analyze(self, func, all_allocs) -> None:
+        """internal-ref (F8b): decl-box-skip-analyse.
+
+        Het patroon `let node: SNode = get(pool, idx)` komt in de C uit
+        als een per-call calloc-box (decl) die meteen door de
+        pointer-reassign (store [node], <call-result>) wordt
+        overschreven. De box is bewijsbaar NOOIT gelezen als élke
+        andere reference van de variabele in zín eigen basic block NÁ
+        de reassign komt: binnen een basic block is de C-executie
+        lineair, dus de reassign domineert die uses op elke dynamische
+        pad. Dan volstaat `int64_t* node = 0;` (NULL-init: een
+        gemiste guard valt hard, niet stil-lege velden).
+
+        Guard: alleen struct-allocs (final _struct_alloc_names, dus
+        geen internal-ref boxed vars), en elke store-into-name telt als
+        reassign-def — de emissie van is_struct_alloc-stores is
+        (behalve voor boxed vars) ALTIJD een pointer-reassign. Een
+        CallInst met dest == naam = onbekende emissievorm → ineligible.
+        Resultaat: self._struct_get_direct_names (set van namen)."""
+        import dataclasses
+        from noodlecore.nir.ast import Register as _Reg, StoreInst as _Store, \
+            CallInst as _Call
+
+        self._struct_get_direct_names: set = set()
+        if not self._struct_get_direct_enabled() or func is None:
+            return
+
+        def _rn(r):
+            n = c_safe_name(r.name)
+            return self._var_rename.get(n, n) if hasattr(self, '_var_rename') else n
+
+        alloc_names = set()
+        for alloc in all_allocs:
+            if alloc.dest is not None:
+                alloc_names.add(_rn(alloc.dest))
+        cands = alloc_names & getattr(self, '_struct_alloc_names', set())
+        if not cands:
+            return
+        for name in cands:
+            eligible = True
+            for block in func.blocks:
+                reassigned = False
+                for inst in block.instructions:
+                    d = getattr(inst, 'dest', None)
+                    if isinstance(inst, _Call) and d is not None and _rn(d) == name:
+                        # struct-dest via call: onbekende emissievorm
+                        eligible = False
+                        break
+                    if isinstance(inst, _Store):
+                        a = inst.address
+                        an = None
+                        if isinstance(a, _Reg):
+                            an = _rn(a)
+                        elif hasattr(a, 'address') and isinstance(a.address, _Reg):
+                            an = _rn(a.address)
+                        if an == name:
+                            # store-into-struct-alloc = pointer-reassign (def)
+                            reassigned = True
+                            continue
+                    hit = [False]
+
+                    def _walk(v):
+                        if hit[0]:
+                            return
+                        if isinstance(v, _Reg):
+                            if _rn(v) == name:
+                                hit[0] = True
+                        elif dataclasses.is_dataclass(v) and not isinstance(v, type):
+                            for f in dataclasses.fields(v):
+                                if f.name == 'dest':  # def, geen use
+                                    continue
+                                _walk(getattr(v, f.name, None))
+                        elif isinstance(v, (list, tuple)):
+                            for x in v:
+                                _walk(x)
+
+                    _walk(inst)
+                    if hit[0] and not reassigned:
+                        eligible = False
+                        break
+                if not eligible:
+                    break
+            if eligible:
+                self._struct_get_direct_names.add(name)
+
+    # ------------------------------------------------------------------
+    # internal-ref (F8b) lever 4: pool-inline layout (NC_STRUCT_POOL_INLINE=1)
+    # ------------------------------------------------------------------
+
+    def _pool_inline_enabled(self) -> bool:
+        """NC_STRUCT_POOL_INLINE=1 zet de contiguous-slot-pool-layout aan
+        (F8b lever 4). Een struct-pool die uitsluitend via het
+        get(pool, idx)-/set(pool, idx, box)-patroon benaderd wordt, krijgt
+        een contiguous slot-layout (NSLOT int64-slots per node) i.p.v. een
+        pointer-array naar losse 32-byte boxen: per child-link vervallen 4
+        pointer-load/stores en per construct een slab-box. Guards:
+        vlag-UIT = byte-identieke output; per functie Must-classificatie
+        (elke get/set op de pool-root moet een struct-site zijn), plus een
+        module-brede root-check (zelfde root-naam ergens raw gebruikt ->
+        root overal uit). Bij vlag UIT letterlijk nul extra werk."""
+        import os
+        return os.environ.get("NC_STRUCT_POOL_INLINE", "0") == "1"
+
+    @staticmethod
+    def _pi_alloc_type_name(inst):
+        """Structtype-naam van een AllocInst, of '' als er geen is."""
+        at = getattr(inst, 'alloc_type', None)
+        return getattr(at, 'name', '') if at is not None else ''
+
+    @staticmethod
+    def _pi_store_target_name(inst):
+        """Naam van de var waarnaar een StoreInst schrijft (Reg of MemoryRef), of None."""
+        from noodlecore.nir.ast import MemoryRef as _MR, Register as _Reg
+        a = getattr(inst, 'address', None)
+        if isinstance(a, _Reg):
+            return a.name
+        if isinstance(a, _MR) and isinstance(a.address, _Reg):
+            return a.address.name
+        return None
+
+    def _pi_deref_chain(self, name, defs):
+        """Resolveer een arg-register via LoadInst-kopieën (arg_NN = pool)
+        naar de onderliggende NIR-registernaam."""
+        from noodlecore.nir.ast import LoadInst as _LI, MemoryRef as _MR, Register as _Reg
+        for _ in range(6):
+            d = defs.get(name)
+            if isinstance(d, _LI) and isinstance(d.address, _MR) \
+                    and isinstance(d.address.address, _Reg):
+                name = d.address.address.name
+                continue
+            break
+        return name
+
+    @staticmethod
+    def _pi_load_source_name(inst):
+        """Bron-register van een LoadInst-arg-copy (of None)."""
+        from noodlecore.nir.ast import MemoryRef as _MR, Register as _Reg
+        a = getattr(inst, 'address', None)
+        if isinstance(a, _MR) and isinstance(a.address, _Reg):
+            return a.address.name
+        return None
+
+    def _pool_inline_module_prescan(self, module) -> None:
+        """Module-brede root-classificatie (vóór elke emissie). Voor elke
+        functie: alle get/set-sites op een deref-resolved pool-root
+        classificeren als struct-site (set-val = AllocInst met alloc_type;
+        get-dest opgeslagen in een AllocInst-met-alloc_type var) of niet.
+        Een root met minstens één struct-site EN minstens één niet-struct-
+        site -> bad (lever uit voor die root, alle functies). Ook: nslot
+        per root uit het aantal alloc_type-velden; mismatch -> bad."""
+        from noodlecore.nir.ast import (CallInst as _CI, AllocInst as _AI,
+                                        StoreInst as _SI)
+        self._pool_inline_bad_roots: set = set()
+        self._pool_inline_root_nslot: dict = {}
+        if not self._pool_inline_enabled() or module is None:
+            return
+        root_struct: set = set()
+        root_other: set = set()
+        for func in module.functions:
+            defs: dict = {}
+            stores_by_value: dict = {}
+            for block in func.blocks:
+                for inst in block.instructions:
+                    dn = getattr(inst, 'dest', None)
+                    if dn is not None and getattr(dn, 'name', None):
+                        defs[dn.name] = inst
+                    if isinstance(inst, _SI):
+                        vn = getattr(getattr(inst, 'value', None), 'name', None)
+                        if vn:
+                            stores_by_value.setdefault(vn, []).append(inst)
+            for block in func.blocks:
+                for inst in block.instructions:
+                    if not isinstance(inst, _CI):
+                        continue
+                    fn = getattr(getattr(inst, 'function', None), 'name', '')
+                    args = getattr(inst, 'arguments', [])
+                    if fn == 'set' and len(args) >= 3 and isinstance(args[0], Register):
+                        root = self._pi_deref_chain(args[0].name, defs)
+                        valname = self._pi_deref_chain(args[2].name, defs) \
+                            if isinstance(args[2], Register) else None
+                        vdef = defs.get(valname) if valname else None
+                        if isinstance(vdef, _AI) and self._pi_alloc_type_name(vdef):
+                            root_struct.add(root)
+                            nslot = len(getattr(vdef.alloc_type, 'fields', []) or [])
+                            prev = self._pool_inline_root_nslot.setdefault(root, nslot)
+                            if prev != nslot:
+                                self._pool_inline_bad_roots.add(root)
+                        else:
+                            root_other.add(root)
+                    elif fn == 'get' and len(args) >= 2 and isinstance(args[0], Register):
+                        root = self._pi_deref_chain(args[0].name, defs)
+                        dn = getattr(inst, 'dest', None)
+                        is_struct = False
+                        if dn is not None:
+                            # het get-resultaat wordt door een StoreInst in
+                            # een struct-var gekopieerd (box-reassign)
+                            for inst2 in stores_by_value.get(dn.name, ()):
+                                tdef = defs.get(self._pi_store_target_name(inst2))
+                                if isinstance(tdef, _AI) and self._pi_alloc_type_name(tdef):
+                                    is_struct = True
+                        if is_struct:
+                            root_struct.add(root)
+                        else:
+                            root_other.add(root)
+        self._pool_inline_bad_roots |= (root_struct & root_other)
+
+    def _pool_inline_analyze(self, func, all_allocs) -> None:
+        """Per-functie lever-4-analyse (vlak na _struct_get_direct_analyze,
+        dus _struct_alloc_names is def). Vult self._pool_inline_results
+        {id(func): dict} met: 'get' {get-dest-naam: nslot}, 'noop'
+        {set-dest-naam: nslot}, 'construct' {box-naam: (pool_c, idx_c,
+        nslot)}, 'null' {namen waarvan de decl NULL mag zijn}. Elk
+        niet-classificeerbaar gebruik van een box -> hele functie uit
+        (fail-closed, geen stil-verkeerd)."""
+        from noodlecore.nir.ast import (CallInst as _CI, AllocInst as _AI,
+                                        GEPInst as _GI, StoreInst as _SI,
+                                        LoadInst as _LI, Register as _Reg)
+        import dataclasses as _dc
+        empty = {'get': {}, 'noop': {}, 'construct': {}, 'null': set()}
+        rid = id(func)
+        if not hasattr(self, '_pool_inline_results'):
+            self._pool_inline_results: dict = {}
+        self._pool_inline_results[rid] = empty
+        if func is None or not self._pool_inline_enabled() or self.use_noodledb:
+            return
+
+        def _rn(n):
+            n = c_safe_name(n)
+            return self._var_rename.get(n, n) if hasattr(self, '_var_rename') else n
+
+        defs: dict = {}
+        for block in func.blocks:
+            for inst in block.instructions:
+                dn = getattr(inst, 'dest', None)
+                if dn is not None and getattr(dn, 'name', None):
+                    defs[dn.name] = inst
+
+        def _refs(inst, vname):
+            n = 0
+            def _w(v):
+                nonlocal n
+                if isinstance(v, _Reg) and v.name == vname:
+                    n += 1
+                elif _dc.is_dataclass(v) and not isinstance(v, type):
+                    for f in _dc.fields(v):
+                        if f.name == 'dest':
+                            continue
+                        _w(getattr(v, f.name, None))
+                elif isinstance(v, (list, tuple)):
+                    for x in v:
+                        _w(x)
+            _w(inst)
+            return n
+
+        res = {'get': {}, 'noop': {}, 'construct': {}, 'null': set()}
+        counts = self._reg_use_counts(func)
+        boxes = []  # (vname, vdef)
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, _AI) and inst.dest is not None \
+                        and self._pi_alloc_type_name(inst):
+                    # kandidaat-box: alleen als hij in _struct_alloc_names zit
+                    if _rn(inst.dest.name) in getattr(self, '_struct_alloc_names', set()):
+                        boxes.append((inst.dest.name, inst))
+        # Vooraf: set-sites per box (val-arg kan een LoadInst-arg-copy zijn:
+        # arg_NN = box), plus de arg-copy-namen die bij die sets horen.
+        setsites_by_box: dict = {}
+        argcopy_names: set = set()
+        for block in func.blocks:
+            for inst in block.instructions:
+                if not isinstance(inst, _CI) \
+                        or getattr(getattr(inst, 'function', None), 'name', '') != 'set' \
+                        or len(inst.arguments) < 3 \
+                        or not isinstance(inst.arguments[2], _Reg):
+                    continue
+                valname = self._pi_deref_chain(inst.arguments[2].name, defs)
+                setsites_by_box.setdefault(valname, []).append(inst)
+                argcopy_names.add(inst.arguments[2].name)
+        for vname, vdef in boxes:
+            fields = len(getattr(vdef.alloc_type, 'fields', []) or [])
+            nslot = fields or (self._struct_sizes.get(
+                self._pi_alloc_type_name(vdef), 0) // 8)
+            if nslot <= 0:
+                return  # fail-closed: hele functie uit
+            stores = []    # (store_inst, value_reg_naam)
+            setsites = setsites_by_box.get(vname, [])
+            ok = True
+            for block in func.blocks:
+                for inst in block.instructions:
+                    refs = _refs(inst, vname)
+                    if refs == 0 and not (
+                            isinstance(inst, _CI) and inst in setsites):
+                        continue
+                    if isinstance(inst, _GI) and isinstance(inst.base_ptr, _Reg) \
+                            and inst.base_ptr.name == vname:
+                        continue  # veld-GEP: alle refs zitten in de base
+                    if isinstance(inst, _SI) and self._pi_store_target_name(inst) == vname:
+                        if refs != 1:
+                            ok = False
+                            break
+                        stores.append((inst, getattr(inst.value, 'name', None)))
+                        continue
+                    if isinstance(inst, _CI) and inst in setsites:
+                        # val-arg is de arg-copy (refs 0 op vname zelf); de
+                        # overige args mogen vname niet raken
+                        if refs != 0:
+                            ok = False
+                            break
+                        continue
+                    if isinstance(inst, _AI) and inst.dest is not None \
+                            and inst.dest.name == vname and refs == 1:
+                        continue  # de def zelf
+                    if isinstance(inst, _LI) \
+                            and getattr(inst.dest, 'name', None) in argcopy_names \
+                            and self._pi_load_source_name(inst) == vname and refs == 1:
+                        continue  # arg-copy voor een set-site (accounted)
+                    ok = False
+                    break
+                if not ok:
+                    break
+            if not ok:
+                return  # fail-closed
+            # stores -> get-vars: elke store-value moet een get op een
+            # geenabled root zijn (dest + deze store = 2 refs)
+            for _s, wname in stores:
+                wdef = defs.get(wname) if wname else None
+                if not (isinstance(wdef, _CI)
+                        and getattr(getattr(wdef, 'function', None), 'name', '') == 'get'
+                        and len(wdef.arguments) >= 2
+                        and isinstance(wdef.arguments[0], _Reg)):
+                    return
+                root = self._pi_deref_chain(wdef.arguments[0].name, defs)
+                if root in getattr(self, '_pool_inline_bad_roots', set()):
+                    return
+                if counts.get(wname, 0) != 2:
+                    return
+                res['get'][wdef.dest.name] = nslot
+                if _rn(vname) in getattr(self, '_struct_get_direct_names', set()):
+                    res['null'].add(_rn(vname))
+            # setsites -> noop; bij construct-boxes (geen stores) ook het
+            # slot-adres voor de GEP-prepends afleiden
+            addr = None
+            for scall in setsites:
+                dn = getattr(scall, 'dest', None)
+                if dn is None or counts.get(dn.name, 0) != 1:
+                    return
+                res['noop'][dn.name] = nslot
+                root = self._pi_deref_chain(scall.arguments[0].name, defs)
+                if root in getattr(self, '_pool_inline_bad_roots', set()):
+                    return
+                if not stores:
+                    a0 = scall.arguments[0]
+                    a1 = scall.arguments[1]
+                    if not (isinstance(a0, _Reg) and isinstance(a1, _Reg)):
+                        return
+                    p_c = _rn(self._pi_deref_chain(a0.name, defs))
+                    i_c = _rn(self._pi_deref_chain(a1.name, defs))
+                    if addr is None:
+                        addr = (p_c, i_c, nslot)
+                    elif addr != (p_c, i_c, nslot):
+                        return
+            if not stores and addr is not None:
+                res['construct'][_rn(vname)] = addr
+                res['null'].add(_rn(vname))
+        self._pool_inline_results[rid] = res
+
+    def _pool_inline_cur(self) -> dict:
+        """Lever-4-resultaat voor de functie die nu geëmitteerd wordt
+        (of het lege dict)."""
+        f = getattr(self, '_current_func', None)
+        if f is None:
+            return {'get': {}, 'noop': {}, 'construct': {}, 'null': set()}
+        return getattr(self, '_pool_inline_results', {}).get(
+            id(f), {'get': {}, 'noop': {}, 'construct': {}, 'null': set()})
+
+    # ------------------------------------------------------------------
+    # internal-ref (F5): root-inferentie-lifetime-checks achter NC_LIFETIME=1
+    # ------------------------------------------------------------------
+
+    def _lifetime_enabled(self) -> bool:
+        """NC_LIFETIME=1 zet de Goose-lifetime-checks (6 regels) aan. Bij
+        vlag UIT wordt er letterlijk nul extra werk verricht (vroege
+        env-check, geen analyse-pass, byte-identieke output)."""
+        import os
+        return os.environ.get("NC_LIFETIME", "0") == "1"
+
+    def _run_lifetime_checks(self, module) -> None:
+        """internal-ref (F5) Task 5.1: voer de root-inferentie-pass uit en
+        raiset NCLifetimeError (compileerfout) bij overtredingen."""
+        from passes.root_inference import (check_module as _ri_check,
+                                           raise_on_violations as _ri_raise)
+        _ri_raise(_ri_check(module))
+
+    # ------------------------------------------------------------------
+    # internal-ref (F5) Task 5.2: bounds-Poort achter NC_BOUNDS=1
+    # ------------------------------------------------------------------
+
+    def _bounds_enabled(self) -> bool:
+        """NC_BOUNDS=1 zet gecheckte container-indexering aan (default UIT
+        = byte-identiek huidig gedrag)."""
+        import os
+        return os.environ.get("NC_BOUNDS", "0") == "1"
+
+    def _bounds_elide_proven(self) -> bool:
+        """NC_BOUNDS_ELIDE=proven (B-arm): verwijder de check alléén op
+        bewijsbaar veilige plekken (bounds_gate.py-analyse, S1+S2)."""
+        import os
+        return os.environ.get("NC_BOUNDS_ELIDE", "") == "proven"
+
+    def _emit_bounds_check(self, dest: str, base: str, raw_idx: str) -> List[str]:
+        """internal-ref: emissie van de gecheckte index-toegang.
+
+        raw_idx = de gebruikersindex (0..len-1). De header leeft op
+        [len][cap] vóór de data; de fall-back bij schending is element 0.
+        Een null-base telt als schending (het oude pad zou bij deref ook
+        crashen - de teller maakt het zichtbaar). Geen abort: de poort is
+        een meet-instrument; hard-fail zit in de gate-analyse.
+        """
+        self._bounds_checks_emitted += 1
+        return [
+            f'int64_t {dest} = (int64_t)(((int64_t*)({base})) + ({raw_idx}) + 2); '
+            f'if (!({base}) || (({raw_idx}) < 0) || '
+            f'((({raw_idx})) >= ((int64_t*)({base}))[0])) '
+            f'{{ nc_bounds_violations++; {dest} = (int64_t)(((int64_t*)({base})) + 2); }}'
+            f'  // internal-ref bounds check'
+        ]
+
+    def _detect_arena_candidates(self, func) -> set:
+        """internal-ref (F2): heap-allocs waarvan het ADRES bewijsbaar niet
+        ontsnapt aan de functie. Archetype: de internal-ref box-cleanup
+        detector, uitgebreid van alleen 8-byte boxen naar alle maten
+        (structs, arrays, buffers).
+
+        Arena-kandidaat als ALLES geldt:
+        1. het adres is NOOIT return-waarde, direct call-argument
+           (Register-arg), StoreInst-waarde (adres elders opgeslagen)
+           of &-addr-of in call/store;
+        2. GEP-resultaten (transitief op de alloc gebaseerd) ontsnappen
+           evenmin via return/call-arg/store;
+        3. geen conflict met bestaande emissie-regimes (OPT-006
+           stack-promotie, internal-ref box-cleanup).
+        Conservatief bij twijfel: onbekend = geen kandidaat, realloc-pad
+        blijft default. Geen menging per waarde: een kandidaat krijgt
+        uitsluitend arena-bumps, de rest blijft calloc/realloc."""
+        from noodlecore.nir.ast import (AllocInst, GEPInst, StoreInst,
+            Register, MemoryRef, Literal, CallInst, ReturnInst)
+
+        candidates = {}
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, AllocInst) and inst.dest:
+                    name = c_safe_name(inst.dest.name)
+                    size = 1
+                    if inst.size is not None and isinstance(inst.size, Literal):
+                        size = int(inst.size.value) if inst.size.value else 1
+                    candidates[name] = size
+        if not candidates:
+            return set()
+
+        gep_root = {}
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, GEPInst) and inst.dest:
+                    base = inst.base_ptr
+                    base_name = None
+                    if isinstance(base, Register):
+                        base_name = c_safe_name(base.name)
+                    elif isinstance(base, MemoryRef) and isinstance(base.address, Register):
+                        base_name = c_safe_name(base.address.name)
+                    if base_name is None:
+                        continue
+                    root = gep_root.get(base_name, base_name if base_name in candidates else None)
+                    if root:
+                        gep_root[c_safe_name(inst.dest.name)] = root
+
+        _vr = getattr(self, '_var_rename', {}) or {}
+
+        def _esc(n):
+            return _vr.get(n, n)
+
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, ReturnInst):
+                    val = getattr(inst, 'value', None)
+                    if isinstance(val, Register):
+                        n = _esc(c_safe_name(val.name))
+                        candidates.pop(n, None)
+                        candidates.pop(gep_root.get(n), None)
+                elif isinstance(inst, CallInst):
+                    for arg in inst.arguments:
+                        if isinstance(arg, Register):
+                            n = _esc(c_safe_name(arg.name))
+                            candidates.pop(n, None)
+                            candidates.pop(gep_root.get(n), None)
+                        elif isinstance(arg, MemoryRef):
+                            # &x (is_addr_of) of load-door-x heen: beide
+                            # conservatief ontsnappend (callee kan bewaren).
+                            aa = getattr(arg, 'address', None)
+                            if isinstance(aa, Register):
+                                n = _esc(c_safe_name(aa.name))
+                                candidates.pop(n, None)
+                                candidates.pop(gep_root.get(n), None)
+                elif isinstance(inst, StoreInst):
+                    val = inst.value
+                    if isinstance(val, Register):
+                        n = _esc(c_safe_name(val.name))
+                        candidates.pop(n, None)
+                        candidates.pop(gep_root.get(n), None)
+                    if isinstance(val, MemoryRef):
+                        # MemoryRef-value = "store inhoud/doel van ...":
+                        # is_addr_of -> het adres zelf; anders een load van
+                        # het veld — maar de internal-ref-regel is conservatief:
+                        # elk MemoryRef-address dat een alloc of GEP-resultaat
+                        # is, ontsnapt (de stored waarde verwijst ernaar).
+                        va = getattr(val, 'address', None)
+                        if isinstance(va, Register):
+                            vn = _esc(c_safe_name(va.name))
+                            candidates.pop(vn, None)
+                            candidates.pop(gep_root.get(vn), None)
+
+        # internal-ref-aanvulling (sexp-les, bewezen UAF): een LoadInst waarvan het
+        # address een kandidaat-alloc is, kopieert bij STRUCT-allocs het ADRES
+        # naar de load-dest (SELFHOST-300: load(struct_alloc) = adres, niet
+        # veld 0). Gaat die load-dest naar een call/return/store, dan lekt het
+        # adres van de alloc alsnog. Conservatief dempen.
+        from noodlecore.nir.ast import LoadInst as _LoadInst
+        load_src = {}
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, _LoadInst) and inst.dest \
+                        and isinstance(inst.address, MemoryRef) \
+                        and isinstance(inst.address.address, Register):
+                    src_name = _esc(c_safe_name(inst.address.address.name))
+                    if src_name in candidates:
+                        load_src[c_safe_name(inst.dest.name)] = src_name
+        if load_src:
+            for block in func.blocks:
+                for inst in block.instructions:
+                    if isinstance(inst, ReturnInst):
+                        val = getattr(inst, 'value', None)
+                        if isinstance(val, Register):
+                            candidates.pop(load_src.get(_esc(c_safe_name(val.name))), None)
+                    elif isinstance(inst, CallInst):
+                        for arg in inst.arguments:
+                            if isinstance(arg, Register):
+                                candidates.pop(load_src.get(_esc(c_safe_name(arg.name))), None)
+                            elif isinstance(arg, MemoryRef) and isinstance(arg.address, Register):
+                                candidates.pop(load_src.get(_esc(c_safe_name(arg.address.name))), None)
+                    elif isinstance(inst, StoreInst):
+                        val = inst.value
+                        if isinstance(val, Register):
+                            candidates.pop(load_src.get(_esc(c_safe_name(val.name))), None)
+
+        # internal-ref-aanvulling 2: REASSIGN-menging verbieden — een kandidaat die
+        # ooit een niet-alloc waarde toegewezen krijgt (call-result/foreign ptr)
+        # is geen zuivere arena-waarde (ticket: geen menging per waarde).
+        alloc_names = set(candidates.keys())
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, StoreInst):
+                    addr = inst.address
+                    base = None
+                    if isinstance(addr, Register):
+                        base = _esc(c_safe_name(addr.name))
+                    elif isinstance(addr, MemoryRef) and isinstance(addr.address, Register):
+                        base = _esc(c_safe_name(addr.address.name))
+                    if base in alloc_names and not getattr(addr, 'is_addr_of', False):
+                        val = inst.value
+                        # value=andere alloc = box-init (p -> punt_1): toegestaan;
+                        # value=niet-alloc Register/Literal-expr = reassign -> dempen
+                        if isinstance(val, Register):
+                            vn = _esc(c_safe_name(val.name))
+                            # call-result of param? demp bij twijfel: alles wat
+                            # geen alloc is
+                            vreg_names = set()
+                            from noodlecore.nir.ast import AllocInst as _AI
+                            for blk2 in func.blocks:
+                                for i2 in blk2.instructions:
+                                    if isinstance(i2, _AI) and i2.dest:
+                                        vreg_names.add(_esc(c_safe_name(i2.dest.name)))
+                            if vn not in vreg_names:
+                                candidates.pop(base, None)
+                        elif not isinstance(val, (Literal, type(None))):
+                            candidates.pop(base, None)
+
+        for n in getattr(self, '_scalar_promoted', set()):
+            candidates.pop(n, None)
+        for n in getattr(self, '_box_cleanup', set()):
+            candidates.pop(n, None)
+
+        return set(candidates.keys())
+
+    # internal-ref (F8a): bewezen-pure inline accessors — in de gegenereerde C
+    # zijn dit letterlijk `((int64_t*)(intptr_t)addr)[i] = val` (set) en
+    # `return ((int64_t*)(intptr_t)addr)[i]` (get): geen allocator-aanroep,
+    # geen retentie. Een arena-waarde als set/get-argument is daarom geen
+    # escape, MITS het set-doel zelf dezelfde levensduur heeft (zie de
+    # target-regel hieronder).
+    _ARENA_PURE_CALLS = ("set", "get", "string_len", "string_length")
+
+    def _detect_noodle_alloc_arena_cands(self, func, exclude_sites=()) -> set:
+        """internal-ref (F8a, klasse-A): noodle_alloc-CallInst-dests als F2-arena-
+        kandidaat. De bulk-allocatie van de structuur-scenario's loopt via
+        alloc(n) -> noodle_alloc-CallInst (nc_to_nir lowering) en was daarmee
+        onzichtbaar voor de AllocInst-scan hierboven.
+
+        Zelfde bewijsregels als _detect_arena_candidates, aangevuld met:
+        - PURE-CALL-whitelist: set/get (bewijs: _ARENA_PURE_CALLS hierboven).
+          set-doel (arg0) moet zelf family-lid zijn (arena/carrier) — een
+          arena-waarde in een heap-array of global met langere levensduur
+          dempt (dangling na return).
+        - noodle_free/noodle_realloc op een family-lid = regime-conflict
+          (arena-geheugen mag niet via heap-free vrijkomen): demp.
+        - loop-arena-sites (internal-ref site_map) blijven buiten F2: het
+          per-iteratie regime wint (R6-scheiding, geen menging).
+        - carrier-boxes: de `let x = noodle_alloc(..)`-idiom kopieert de
+          CallInst-dest eerst in een 8-byte box (store [%x], %t) en leest hem
+          daarna via load (arg-temporaries). Boxes die een family-waarde
+          houden tellen als family (zelfde functie-levensduur).
+        Conservatief: bij twijfel dempen; vlag UIT = byte-identiek.
+
+        internal-ref guard-knop: NC_F8A=0 schakelt klasse-A volledig uit (deze
+        detector geeft leeg terug -> geen noodle_alloc-site krijgt
+        function-scope-arena-levensduur). Default "1" = internal-ref-gedrag,
+        byte-identiek. Reden voor de knop: de detector is structureel
+        unsound voor de parser->executor-grens (int64-cast/arithmetic-
+        escape is onzichtbaar voor de alias-flow, bewezen internal-ref:
+        ndb_arena_alloc-SEGV op main-tip onder 4 vlaggen AAN); de NDB-
+        dylib bouwt met NC_F8A=0 totdat cast-escape en cross-TU lifetime
+        bewezen sound zijn. NC_ARENA (F2-AllocInst-pad) blijft onaangetast
+        — dat was op 18nov bewezen gezond.
+        """
+        if os.environ.get("NC_F8A", "1") != "1":
+            return set()
+        from noodlecore.nir.ast import (AllocInst, GEPInst, StoreInst,
+            LoadInst, Register, MemoryRef, Literal, CallInst, ReturnInst)
+
+        vr = getattr(self, '_var_rename', {}) or {}
+
+        def esc(n):
+            return vr.get(n, n)
+
+        def rn(x):
+            if isinstance(x, Register):
+                return esc(c_safe_name(x.name))
+            if isinstance(x, MemoryRef) and isinstance(x.address, Register):
+                return esc(c_safe_name(x.address.name))
+            return None
+
+        # -- verzamel noodle_alloc-dests (klasse-A kandidaten) --------------
+        cands = set()
+        call_fn = {}  # dest-name -> functienaam van de producerende call
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, CallInst) and inst.dest:
+                    fn = getattr(inst.function, "name", "")
+                    dn = esc(c_safe_name(inst.dest.name))
+                    call_fn[dn] = fn
+                    if fn == "noodle_alloc":
+                        nm = esc(c_safe_name(inst.dest.name))
+                        if nm not in set(exclude_sites or ()):
+                            cands.add(nm)
+        if not cands:
+            return set()
+
+        # GEP-roots/transitiviteit + gep-dests, zoals F2
+        gep_root = {}
+        gep_dests = set()
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, GEPInst) and inst.dest:
+                    gep_dests.add(esc(c_safe_name(inst.dest.name)))
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, GEPInst) and inst.dest:
+                    b = rn(inst.base_ptr)
+                    if b is None:
+                        continue
+                    root = gep_root.get(b, b if b in cands else None)
+                    if root:
+                        gep_root[esc(c_safe_name(inst.dest.name))] = root
+
+        params = set()
+        for p in func.parameters:
+            params.add(esc(c_safe_name(p.register.name)))
+        globals_ = set(getattr(self, '_module_global_names', set()) or set())
+        allocinst_dests = set()
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, AllocInst) and inst.dest:
+                    allocinst_dests.add(esc(c_safe_name(inst.dest.name)))
+
+        # family = cands + carriers + aliases; aliases wijzen naar hun root
+        aliases = {}
+        carriers = set()
+
+        def root_of(n, _seen=None):
+            if _seen is None:
+                _seen = set()
+            while n in aliases and n not in _seen:
+                _seen.add(n)
+                n = aliases[n]
+            return n
+
+        def in_family(n):
+            if n is None:
+                return False
+            if n in cands or n in carriers:
+                return True
+            r = root_of(n)
+            return r in cands
+
+        changed = True
+        while changed:
+            changed = False
+            # (a) alias/carrier-groei
+            for block in func.blocks:
+                for inst in block.instructions:
+                    if isinstance(inst, StoreInst):
+                        base = rn(inst.address)
+                        v = inst.value
+                        vn = rn(v) if isinstance(v, Register) else None
+                        if vn is not None and in_family(vn):
+                            # kopieer family-waarde in box/slot; de box wordt
+                            # alias naar de root zodat dempen later bij de
+                            # echte cand uitkomt (arg-temporaries keten)
+                            if base is None:
+                                continue
+                            if base in params or base in globals_:
+                                r = root_of(vn)
+                                if r in cands:
+                                    cands.discard(r)
+                                    changed = True
+                            elif base in gep_dests:
+                                rt = gep_root.get(base)
+                                if rt is None or rt not in cands:
+                                    # heap-structveld van niet-arena alloc:
+                                    # leeft langer dan de arena -> demp
+                                    r = root_of(vn)
+                                    if r in cands:
+                                        cands.discard(r)
+                                        changed = True
+                                else:
+                                    if base not in carriers:
+                                        carriers.add(base)
+                                    changed = True
+                            else:
+                                # 8-byte box of arena-slot: carrier/family
+                                if base not in carriers and base not in cands:
+                                    carriers.add(base)
+                                    changed = True
+                                if base not in aliases and vn in cands:
+                                    aliases[base] = vn
+                                    changed = True
+                                elif base not in aliases:
+                                    aliases[base] = root_of(vn)
+                                    changed = True
+                        elif isinstance(v, MemoryRef):
+                            vb = rn(v)
+                            if vb is not None and in_family(vb):
+                                # adres-of-load van family-waarde lekt
+                                r = root_of(vb)
+                                if r in cands:
+                                    cands.discard(r)
+                                    changed = True
+                    elif isinstance(inst, LoadInst) and inst.dest:
+                        src_b = rn(inst.address)
+                        if src_b is not None and (src_b in carriers or src_b in cands):
+                            dn = esc(c_safe_name(inst.dest.name))
+                            if dn not in aliases and dn not in cands:
+                                aliases[dn] = src_b if src_b in cands else root_of(src_b)
+                                changed = True
+                    elif isinstance(inst, GEPInst) and inst.dest:
+                        b = rn(inst.base_ptr)
+                        if b is not None and in_family(b):
+                            dn = esc(c_safe_name(inst.dest.name))
+                            if dn not in aliases and dn not in cands:
+                                aliases[dn] = root_of(b)
+                                changed = True
+                    elif isinstance(inst, BitcastInst) and inst.dest:
+                        # internal-ref: bitcast kopieert de waarde puur — dest
+                        # is een alias van de source. nc_to_nir verlaagt
+                        # `let x: *T = alloc(..)`-idoemen tot
+                        # noodle_alloc-dest -> BitcastInst -> store-in-box;
+                        # zonder deze tak brak de family-flow op die cast
+                        # (ndb1228_scan_statement sctx: noodle_free(load
+                        # [sctx]) zag geen family-lid -> kandidaat niet
+                        # gedempt -> arena-waarde door noodle_free =
+                        # malloc_vreport abort, bewezen internal-ref/internal-ref).
+                        sv = rn(getattr(inst, "value", None))
+                        if sv is not None and in_family(sv):
+                            dn = esc(c_safe_name(inst.dest.name))
+                            if dn not in aliases and dn not in cands:
+                                aliases[dn] = root_of(sv)
+                                changed = True
+            # (b) escape-checks
+            for block in func.blocks:
+                for inst in block.instructions:
+                    if isinstance(inst, ReturnInst):
+                        rv = rn(getattr(inst, "value", None))
+                        if rv is not None and in_family(rv):
+                            r = root_of(rv)
+                            if r in cands:
+                                cands.discard(r)
+                                changed = True
+                    elif isinstance(inst, CallInst):
+                        fn = getattr(inst.function, "name", "")
+                        dn = esc(c_safe_name(inst.dest.name)) if inst.dest else None
+                        if dn is not None and dn in cands and fn != "noodle_alloc":
+                            # dest hergebruikt door andere call (reassign):
+                            # regime-menging -> demp
+                            cands.discard(dn)
+                            changed = True
+                        if fn in ("noodle_free", "noodle_realloc"):
+                            for arg in (inst.arguments or ()):
+                                an = rn(arg) if isinstance(arg, Register) else None
+                                if an is not None and in_family(an):
+                                    r = root_of(an)
+                                    if r in cands:
+                                        cands.discard(r)
+                                        changed = True
+                            continue
+                        pure = fn in self._ARENA_PURE_CALLS
+                        args = list(inst.arguments or ())
+
+                        # get-resultaat van een family-slot is een alias van
+                        # de slot-waarde (over-approximatie: int-reads tellen
+                        # ook als family -> sound, hoogstens minder optimalisatie)
+                        if fn == "get" and dn is not None and args:
+                            a0 = rn(args[0])
+                            if a0 is not None and in_family(a0) \
+                                    and dn not in aliases and dn not in cands:
+                                aliases[dn] = root_of(a0)
+                                changed = True
+
+                        for k, arg in enumerate(args):
+                            if isinstance(arg, Register):
+                                an = rn(arg)
+                                if an is None or not in_family(an):
+                                    continue
+                                if pure and fn == "set" and k == 0:
+                                    # set-doel: family-lid is prima (zelfde
+                                    # levensduur); escape van de waarde loopt
+                                    # via de val-arg (k>0), niet via het doel
+                                    continue
+                                if pure:
+                                    # set val/idx-arg of get-arg: alleen dempen
+                                    # als de waarde in een NIET-family doel
+                                    # landt (set k>0) — get leest alleen
+                                    if fn == "set":
+                                        a0 = rn(args[0]) if args else None
+                                        if a0 is None or not in_family(a0):
+                                            r = root_of(an)
+                                            if r in cands:
+                                                cands.discard(r)
+                                                changed = True
+                                    continue
+                                r = root_of(an)
+                                if r in cands:
+                                    cands.discard(r)
+                                    changed = True
+                            elif isinstance(arg, MemoryRef):
+                                ab = rn(arg)
+                                if ab is not None and in_family(ab):
+                                    # &family of load-door-family heen:
+                                    # conservatief ontsnappend (ook bij pure)
+                                    r = root_of(ab)
+                                    if r in cands:
+                                        cands.discard(r)
+                                        changed = True
+
+        for n in getattr(self, '_scalar_promoted', set()):
+            cands.discard(n)
+        for n in getattr(self, '_box_cleanup', set()):
+            cands.discard(n)
+        return set(cands)
 
     def _emit_function(self, func: Function):
         """Generate a complete C function."""
@@ -4703,12 +6261,14 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             return
 
         # Reset per-function state
+        self._current_func = func  # internal-ref (F8b): voor peephole single-use-guard
         self.var_types = self._infer_types(func)
-        # intern: expliciet getypeerde pointer-params (*int8 / *int64 etc.) — hun
+        # internal-ref: expliciet getypeerde pointer-params (*int8 / *int64 etc.) — hun
         # VALUE bij call-arg/load is de pointer zelf (bitcast), NOOIT *param (container-
         # semantiek geldt alleen voor allocs). Zonder dit wordt bij doorgeven aan een
         # callee de pointer gederef'd → callee krijgt field-0 als 'buf'.
         self._typed_ptr_params = set()
+        self._typed_ptr_values = set()  # NOO-3455: temps die een getypeerde ptr-param-waarde (adres) houden
         from noodlecore.nir.ast import PrimitiveTypeNode, PrimitiveType
         for p in func.parameters:
             if hasattr(p, 'type') and hasattr(p.type, 'pointee_type'):
@@ -4718,7 +6278,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         self._gep_source = {}  # Phase 5b: reset NoodleDB GEP tracking per function
         self._handle_vars = set()  # C-Rev2: reset handle flow tracking per function
         self._alloc_result_vars = set()  # BUG-1: track alloc return values for memref reassign
-        self._box_cleanup_demoted = set()  # intern: reset demoted boxen per functie
+        self._box_cleanup_demoted = set()  # internal-ref: reset demoted boxen per functie
         # OPT-002: typed array element tracking — map var_name → C element type string
         self._typed_array_elems: dict = {}  # e.g. {'t1': 'double', 't3': 'int32_t'}
         # OPT-002: typed GEP result tracking — map gep_dest → C element type string
@@ -4746,12 +6306,46 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         # (no GEP base, no call arg) are promoted to stack variables.
         # This fixes the OpenMP data race (heap pointers are shared between threads).
         self._scalar_promoted = self._detect_scalar_promotion_candidates(func)
-        # intern: auto-cleanup boxen — 8-byte memref-boxen waarvan het adres
+        # internal-ref: auto-cleanup boxen — 8-byte memref-boxen waarvan het adres
         # nooit ontsnapt (geen GEP-base, geen directe call-arg, geen return,
         # geen &box store) krijgen __attribute__((cleanup)) zodat elke return
         # het box bevrijdt. Dekt de codegen-box-lekken (ASAN 25K-fuzz: ~70KB
         # in ndb_exec_select/exec_static_type_error boxen).
         self._box_cleanup = self._detect_box_cleanup_candidates(func)
+
+        # internal-ref (F2): arena-kandidaten bepalen — alleen bij NC_ARENA=1.
+        # Bij vlag UIT blijft dit veld leeg en draait geen enkele extra
+        # analyse (vroege return in _arena_enabled).
+        if self._arena_enabled():
+            self._arena_cands = self._detect_arena_candidates(func)
+        else:
+            self._arena_cands = set()
+
+        # internal-ref (F3): inline-kandidaten — alleen bij NC_INLINE=1.
+        # Escape-analyse-pass (passes/escape_analysis.py, Task 3.1) bepaalt
+        # per alloc of het adres bewijsbaar binnen de functie blijft.
+        # Bij vlag UIT: geen pass, lege map, byte-identieke output.
+        # Nooit dubbel regime: arena-kandidaten blijven arena (F2 wint),
+        # box-cleanup blijft internal-ref.
+        self._inline_cands: dict = {}
+        if self._inline_enabled():
+            try:
+                from passes.escape_analysis import analyse_function as _ea
+                _ea_res = _ea(func)
+                for _n in _ea_res.non_escaping:
+                    if _n in getattr(self, '_arena_cands', set()):
+                        continue  # F2-regime wint (geen menging per waarde)
+                    if _n in getattr(self, '_box_cleanup', set()):
+                        continue  # internal-ref-regime wint
+                    if _n in getattr(self, '_scalar_promoted', set()):
+                        continue  # al stack-promoted (OPT-006)
+                    _sz = _ea_res.sizes.get(_n, 0)
+                    if _sz > 0 and _sz % 8 == 0 and _sz <= 512:
+                        # stack-array-limiet: 512 B (64 slots) per waarde;
+                        # grotere buffers blijven heap (geen stack-blowup).
+                        self._inline_cands[_n] = _sz
+            except Exception:
+                self._inline_cands = {}  # conservatief: pass mag nooit breken
 
         fname = self._overload_fname(func)
         self.current_func_name = fname
@@ -4778,6 +6372,20 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             _func_name_set.add(c_safe_name(name))
         for name in self._defined_func_names:
             _func_name_set.add(c_safe_name(name))
+        # NOO-3455 (5dec): ook namen die in DEZE functie als callee voorkomen
+        # (reverse.nc `let chars = s.chars()` -> `chars(s)` met fn chars uit een
+        # niet-ge-use module: onbekend extern). De lokale alloc `chars` kreeg geen
+        # _v_-rename -> C-local schaduwde de functie: oud pad castte de local
+        # naar fnptr (compile-groen, aanroep van een niet-geinitialiseerde int64 =
+        # stil runtime-defect), nu 'called object type int64_t'. Met rename is
+        # `chars(..)` de functie en `_v_chars` de lokale.
+        for block in func.blocks:
+            for inst in block.instructions:
+                if isinstance(inst, CallInst):
+                    _fo = getattr(inst, 'function', None)
+                    _cn = _fo.name if isinstance(_fo, (GlobalSymbol, Register)) else (_fo if isinstance(_fo, str) else None)
+                    if _cn:
+                        _func_name_set.add(c_safe_name(_cn))
         
         # Build variable rename map for allocs AND params that shadow function names
         self._var_rename: Dict[str, str] = {}
@@ -4792,6 +6400,32 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if pname in _func_name_set:
                 self._var_rename[pname] = f'_v_{pname}'
                 self._current_func_params.add(f'_v_{pname}')
+        # NOO-3455 (5dec): params/allocs die als WAARDE gelezen worden (load,
+        # call-argument, store-value) — nooit als callee. De NIR is ambigu voor
+        # een naam die zowel functie als param is (`fn sum(t, column: string)` +
+        # `fn column(..)`: `column(t, column)` wordt `call @column` GlobalSymbol,
+        # identiek aan een callback `compare(1,2)` met param `compare`). De
+        # parameter-shadow-heuristiek in _gen_call maakte van de echte
+        # functie-aanroep een fnptr-call via `&column` (de string-param) ->
+        # cc-fout (table.nc 5x) en op runtime een string als functie. Regel: een
+        # param/lokale die ergens in de functie als waarde wordt gebruikt, is
+        # data -> callee is de functie (direct call).
+        self._names_used_as_value: Set[str] = set()
+        for block in func.blocks:
+            for inst in block.instructions:
+                for attr in list(getattr(inst, '__dataclass_fields__', {}).keys()):
+                    if attr in ('function', 'result', 'line', 'no_load'):
+                        continue
+                    if attr == 'address' and type(inst).__name__ == 'StoreInst':
+                        continue  # toewijzing aan de naam is geen waarde-lezing
+                    val = getattr(inst, attr, None)
+                    vals = val if isinstance(val, list) else [val]
+                    for v in vals:
+                        rn = getattr(v, 'name', None) if isinstance(v, Register) else None
+                        if rn is None and isinstance(v, MemoryRef) and isinstance(getattr(v, 'address', None), Register):
+                            rn = v.address.name
+                        if rn:
+                            self._names_used_as_value.add(c_safe_name(rn))
 
         # Clear and populate local variable name set for the current function (local-variable-shadow codegen fix).
         # We track both original c_safe name AND any renamed (_v_ prefixed) variant so that _gen_call can detect
@@ -4816,12 +6450,52 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if orig in self.var_types:
                 self.var_types[renamed] = self.var_types[orig]
 
+        # internal-ref (route A): loop-scope-arena's — alleen bij NC_ARENA=1.
+        # Breidt F2 uit naar noodle_alloc-CallInsts in lustemp met bewezen
+        # iteratie-gebonden levensduur (reset per ronde; scrub-bewijs vereist
+        # voor holder-arrays). Bij vlag UIT: geen pass, byte-identiek.
+        self._loop_arenas = None
+        if self._arena_enabled():
+            try:
+                from passes.loop_arena import analyse as _la
+                self._loop_arenas = _la(
+                    func,
+                    arena_cands=getattr(self, '_arena_cands', set()),
+                    box_cleanup=getattr(self, '_box_cleanup', set()),
+                    rename=self._var_rename,
+                )
+            except Exception:
+                self._loop_arenas = None  # pass mag nooit breken
+
+            # internal-ref (F8a, klasse-A): noodle_alloc-CallInst-dests die de
+            # F2-escape-bewijzen halen worden óók arena-kandidaten (push in
+            # de function-scope __nc_arena, cleanup per return). Sites die de
+            # loop-arena pass al heeft geclaimd (per-iteratie reset) blijven
+            # buiten F2: geen menging, sterkste regime wint.
+            try:
+                _excl = set(getattr(getattr(self, '_loop_arenas', None),
+                                   'site_map', {}) or {})
+                _kl = self._detect_noodle_alloc_arena_cands(
+                    func, exclude_sites=_excl)
+                if _kl:
+                    self._arena_cands = set(
+                        getattr(self, '_arena_cands', set())) | _kl
+                    self._arena_klasse_a = _kl
+            except Exception:
+                pass  # pass mag nooit breken
+
         # Parameters — Fase C: type-aware signatures
         # SELFHOST-041 ORIGINEEL: "always flat int64_t" — maar dat brak array params.
         # Fase C: als een param als array (GEP base) wordt gebruikt, declareer als int64_t*.
         # Dit lost het "incompatible pointer to integer" compile error op.
         param_strs = []
         ptr_param_names = set()  # Track which params are int64_t*
+        # NOO-3455 (5dec, poort-4): NIET opnieuw initialiseren — _emit_function vult
+        # deze set al met ELKE getypeerde pointer-param (PointerType.pointee_type).
+        # De `= set()` hier wiste die, waarna int64*/struct*-params weer via het
+        # container-pad als *param werden gelezen: gc_alloc `obj.type_info = type_info`
+        # -> `ld = *type_info` met type_info == null -> SEGV in ELKE list_new/dict_new.
+        self._typed_ptr_params: Set[str] = getattr(self, '_typed_ptr_params', None) or set()
         for param in func.parameters:
             pname = self._local_var(param.register.name)
             # Fase C: check of deze param een pointer/array is via var_types
@@ -4843,6 +6517,11 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 else:
                     ptype = 'int64_t*'
                 ptr_param_names.add(pname)
+                if ptype != 'int64_t*':
+                    # NOO-3455 (5dec): getypte pointer-param (double* a) die als WAARDE
+                    # wordt opgeslagen (simd_ffi.nc ffi_vec8f_dot: args[i].f[11] = a)
+                    # kreeg geen int64-coercie -> 'assigning to int64_t from double *'.
+                    self._typed_ptr_params.add(pname)
             param_strs.append(f'{ptype} {pname}')
             # SELFHOST-046 FIX: register params as declared locals
             self._declared_locals.add(pname)
@@ -4860,8 +6539,8 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             param_strs.append(f'int64_t _dummy_{dummy_idx}')
 
         params = ', '.join(param_strs) if param_strs else 'void'
-        # intern fase-1: niet-pub fn's worden static in pub-modules (main altijd pub)
-        # intern: pub(crate)-fns: hidden visibility i.p.v. static — het
+        # internal-ref fase-1: niet-pub fn's worden static in pub-modules (main altijd pub)
+        # internal-ref: pub(crate)-fns: hidden visibility i.p.v. static — het
         # symbool blijft binnen de crate linkbaar (use-route, 1 unit; separate
         # units met -fvisibility=hidden dylibs), maar wordt niet geëxporteerd.
         _vis_prefix = ''
@@ -4871,6 +6550,31 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         elif fname in getattr(self, '_crate_export_names', set()):
             _vis_prefix = '__attribute__((visibility("hidden"))) '
         self._emit(f'{_vis_prefix}{ret_type} {fname}({params}) {{')
+
+        # internal-ref (F2): bij NC_ARENA=1 én arena-kandidaten in deze functie
+        # openen we een scope-arena met cleanup-attribuut: elke return-pad
+        # (ook early returns) geeft de scope vrij. Reset = bump-terug, geen
+        # per-waarde free. Bij vlag UIT of geen kandidaten: nul emissie.
+        self._arena_used = bool(getattr(self, '_arena_cands', set()))
+        if self._arena_used:
+            self._emit('    nc_arena __nc_arena;  // internal-ref scope-arena')
+            self._emit('    nc_arena_init(&__nc_arena, 0);')
+            self._emit('    nc_arena* __nc_arena_p __attribute__((cleanup(nc_arena_destroy_p))) = &__nc_arena;  // elke return geeft de blokken vrij')
+            self._emit('    (void)__nc_arena_p;')
+
+        # internal-ref (route A): loop-scope-arena's — per bewezen lus een
+        # eigen arena, geïnitialiseerd op cap 0 (lazy eerste blok) en
+        # vrijgegeven via cleanup bij elke return. Reset per ronde staat
+        # vooraan in het header-blok (eerste iteratie: no-op na init).
+        self._loop_arena_hdr: dict = {}  # header-label -> arena-naam
+        _lap = getattr(self, '_loop_arenas', None)
+        if _lap is not None and getattr(_lap, 'arenas', None):
+            for _lname, _linfo in sorted(_lap.arenas.items()):
+                self._emit(f'    nc_arena {_lname};  // internal-ref loop-scope-arena (header {_linfo["header_label"]})')
+                self._emit(f'    nc_arena_init(&{_lname}, 0);')
+                self._emit(f'    nc_arena* {_lname}_p __attribute__((cleanup(nc_arena_destroy_p))) = &{_lname};')
+                self._emit(f'    (void){_lname}_p;')
+                self._loop_arena_hdr[self._bb_label(_linfo['header_label'])] = _lname
 
         # Pre-pass: detect "return load(struct_alloc_var)" pattern
         # In flat_i64 C, *alloc_var reads field 0 (not the pointer itself).
@@ -4968,7 +6672,14 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     type(alloc.alloc_type).__name__ == 'StructType'
                 if size >= 8 and aname in gep_base_allocs and \
                    (has_struct_type or aname not in _container_allocs):
-                    self._struct_alloc_names.add(aname)
+                    # internal-ref drager 2: 8-byte PointerType-allocs (fix3
+                    # pointer-let-boxen) zijn géén struct-allocs. Ze houden een
+                    # pointer in de box; load moet de inhoud lezen (zie
+                    # _gen_load internal-ref-tak), niet het adres teruggeven.
+                    if aname in getattr(self, '_ptr_box_allocs', set()):
+                        pass
+                    else:
+                        self._struct_alloc_names.add(aname)
 
         # Pass 1c: track allocs that are "sources" for struct vars.
         # Pattern: StoreInst(struct_var, source_alloc) where struct_var is a GEP base.
@@ -5019,13 +6730,17 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 # SELFHOST-300: accept size >= 8 OF als source al herkend is als struct alloc
                 is_struct_source = (src_size >= 8 or src_name in self._struct_alloc_names)
                 if is_struct_source:
+                    # internal-ref drager 2: fix3 pointer-let-boxen zijn geen
+                    # struct-sources (load moet box-inhoud lezen, niet adres).
+                    if src_name in getattr(self, '_ptr_box_allocs', set()):
+                        continue
                     for d in dests:
                         if d in gep_base_allocs:  # Dest is used as GEP base → struct pointer
                             self._struct_source_allocs.add(src_name)
                             break
 
         # Pass 1d (SELFHOST-300): herken allocs die een struct pointer ontvangen van een
-        # struct source/alloc en zelf als GEP base worden gebruikt.
+        # struct source/alloc en zélf als GEP base worden gebruikt.
         # Patroon: store(let_alloc, struct_source_alloc), dan GEP(let_alloc).
         # Deze let_allocs moeten in _struct_alloc_names omdat load(let_alloc) de
         # pointer moet teruggeven, niet field 0.
@@ -5033,9 +6748,12 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if src_name in self._struct_source_allocs or src_name in self._struct_alloc_names:
                 for d in dests:
                     if d in gep_base_allocs and d not in _container_allocs:
+                        # internal-ref drager 2: fix3 pointer-boxen geen struct-alloc
+                        if d in getattr(self, '_ptr_box_allocs', set()):
+                            continue
                         self._struct_alloc_names.add(d)
 
-        # Pass 1f: herken "boxed struct vars" — allocs (size 8) die een
+        # Pass 1f (internal-ref): herken "boxed struct vars" — allocs (size 8) die een
         # pointer naar een struct-BUFFER vasthouden:  store [p1], %point_1
         # (init) en copy-stores  store [p2], %p1  (p1 zelf boxed).
         # Deze vars bevatten de buffer-pointer in hun box: load/GEP/store moeten
@@ -5089,6 +6807,12 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         # Boxed vars zijn GEEN directe struct-allocs: load/GEP moeten deref'en.
         self._struct_alloc_names -= _boxed
         self._struct_source_allocs -= _boxed
+
+        # internal-ref (F8b): struct-get-direct decl-box-skip (NC_STRUCT_GET_DIRECT=1)
+        self._struct_get_direct_analyze(func, all_allocs)
+
+        # internal-ref (F8b) lever 4: pool-inline slot-layout (NC_STRUCT_POOL_INLINE=1)
+        self._pool_inline_analyze(func, all_allocs)
 
         # Pass 2: parameters used as GEP base are struct pointers
         # In NIR/LLVM: load(struct_ptr_param) means "pass the pointer", not "read field 0"
@@ -5228,13 +6952,19 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     self._emit(f'{name} = 0;  // re-decl')
                 elif self.use_noodledb:
                     self._emit(f'{name} = 0;  // re-decl (NDB handle slot)')
-                elif name in getattr(self, '_box_cleanup', set()):
-                    # intern: re-decl van een cleanup-box: oude calloc eerst
+                if name in getattr(self, '_box_cleanup', set()):
+                    # internal-ref: re-decl van een cleanup-box: oude calloc eerst
                     # bevrijden, anders lekt de eerste en free't cleanup de
                     # tweede (of dubbel bij zelfde adres). Safe: detector
                     # garandeert dat het adres niet ontsnapt.
-                    self._emit(f'if ({name}) free((void*){name});  // intern re-decl free')
+                    self._emit(f'if ({name}) free((void*){name});  // internal-ref re-decl free')
                     self._emit(f'{name} = (int64_t)calloc(1, {size});  // re-decl')
+                elif name in getattr(self, '_inline_cands', {}):
+                    # internal-ref (F3): re-decl van een inline-waarde: fields
+                    # resetten (stack-array herbruiken, geen nieuwe alloc).
+                    _isz = self._inline_cands.get(name, size)
+                    _n = _isz // 8 if _isz >= 8 else 1
+                    self._emit(f'{{ int64_t _i; for (_i = 0; _i < {_n}; _i++) {name}[_i] = 0; }}  // internal-ref inline re-decl reset')
             else:
                 self._emit_alloc_decl(alloc, renamed=name)
                 seen_alloc_names.add(name)
@@ -5255,12 +6985,12 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     continue
                 if hasattr(inst, 'dest') and inst.dest and isinstance(inst.dest, Register):
                     _dn = c_safe_name(inst.dest.name)
-                    # intern FIX: CallInst dests naar VOID runtime-functies
+                    # internal-ref FIX: CallInst dests naar VOID runtime-functies
                     # (print_str, print_int, ...) worden pas in _gen_call
                     # gedeclareerd ('int64_t dest = 0; // void-call result'),
                     # GUARDED op dest not in _declared_locals. Als we ze hier
                     # al in declared_names zetten, merge 4605 ze in
-                    # _declared_locals voordat _gen_call draait → de guard
+                    # _declared_locals vóórdat _gen_call draait → de guard
                     # slaat de declaratie over → 'return t_N;' verwijst naar
                     # een undeclared identifier (cc error). Typisch getriggerd
                     # via parser-fusie: bare `return` + volgende expressie.
@@ -5280,7 +7010,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                                 continue  # laat declaratie over aan _gen_call
                     declared_names.add(_dn)
 
-        # NOO-1468: sizeof(T)-type-argumenten zijn GEEN value-registers —
+        # internal-ref: sizeof(T)-type-argumenten zijn GEEN value-registers —
         # NIR legt de typenaam als Register(arguments[0]) vast en de
         # SIZEOF INTERCEPT (_gen_call) resolved hem tegen struct-sizes/
         # primitives. Niet vooraf declareren als null-register (bewezen
@@ -5301,6 +7031,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                         _a0n = getattr(_a0, 'name', None)
                         if _a0n:
                             _sizeof_type_args.add(c_safe_name(_a0n))
+
         # Find undeclared registers used in instructions (StoreInst targets, StoreInst values, etc.)
         # Scan ALL instructions for Register references not in declared_names
         for block in func.blocks:
@@ -5317,7 +7048,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     if isinstance(val, Register):
                         rname = c_safe_name(val.name)
                         if rname not in declared_names:
-                            # NOO-1468: sizeof(T)-type-arg → geen value-register
+                            # internal-ref: sizeof(T)-type-arg → geen value-register
                             if rname in _sizeof_type_args:
                                 declared_names.add(rname)
                                 continue
@@ -5328,7 +7059,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                                 continue
                             dtype = 'int64_t*' if self._is_ptr(rname) else 'int64_t'
                             init = 'NULL' if dtype == 'int64_t*' else '0'
-                            # intern: rename vars that shadow NC builtin functions (set, get, etc.)
+                            # internal-ref: rename vars that shadow NC builtin functions (set, get, etc.)
                             # Also skip if this name is a known extern/function declaration
                             emit_name = rname
                             if rname in _NC_BUILTIN_FUNCS:
@@ -5362,8 +7093,19 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                             if rname in _NC_BUILTIN_FUNCS:
                                 emit_name = f'_nc_var_{rname}'
                             elif rname in self.declared_externs or rname in self.all_func_names:
-                                declared_names.add(rname)
-                                continue
+                                # NOO-3455 (5dec): een lokale MEMREF (store/load-adres
+                                # zonder alloc; `var type_name: *int8 = ...` in
+                                # nir_converter.nc) waarvan de naam een bekende functie
+                                # draagt (types.nc `fn type_name`) werd hier NIET
+                                # gedeclareerd, terwijl de store/load-emissie de kale
+                                # naam gebruikte -> `type_name = ld_N;` wijst de
+                                # FUNCTIE toe ('non-object type ... is not assignable',
+                                # interpreter.nc 20x). Nu: declareren als _v_<naam>
+                                # en hernoemen via _var_rename (zelfde conventie als
+                                # params/allocs die een functie-naam schaduwen).
+                                self._var_rename[rname] = f'_v_{rname}'
+                                emit_name = f'_v_{rname}'
+                                self._declared_as_ptr.discard(emit_name)
                             self._emit(f'{dtype} {emit_name} = {init}; // undeclared memref')
                             declared_names.add(rname)
                     elif isinstance(val, list):
@@ -5376,7 +7118,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                                     if rname in self.global_var_names or gsafe in self.global_var_names:
                                         declared_names.add(rname)
                                         continue
-                                    # NOO-1468: sizeof(T)-type-arg → geen value-register
+                                    # internal-ref: sizeof(T)-type-arg → geen value-register
                                     # (zelfde guard als de Register-tak hierboven; de
                                     # list-tak van CallInst.arguments ontbrak — bewezen
                                     # ruis: 'int64_t SqlColumn = 0; // undeclared reg(list)'
@@ -5404,7 +7146,12 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                                         continue
                                     dtype = 'int64_t*' if self._is_ptr(rname) else 'int64_t'
                                     init = 'NULL' if dtype == 'int64_t*' else '0'
-                                    self._emit(f'{dtype} {rname} = {init}; // undeclared memref(list)')
+                                    emit_name = rname
+                                    if rname in self.declared_externs or rname in self.all_func_names:
+                                        # NOO-3455 (5dec): zelfde regel als de enkele-memref-tak hierboven.
+                                        self._var_rename[rname] = f'_v_{rname}'
+                                        emit_name = f'_v_{rname}'
+                                    self._emit(f'{dtype} {emit_name} = {init}; // undeclared memref(list)')
                                     declared_names.add(rname)
 
         # SELFHOST-046 FIX: merge declared_names into _declared_locals so
@@ -5422,8 +7169,8 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             for block in func.blocks:
                 self._emit_block(block)
 
-        # intern post-pass: tijdens block-emissie gedemote boxen (reassign van
-        # foreign pointer) — hun declaratie is al geëmit voor de blocks. Haal
+        # internal-ref post-pass: tijdens block-emissie gedemote boxen (reassign van
+        # foreign pointer) — hun declaratie is al geëmit vóór de blocks. Haal
         # het cleanup-attribuut uit de geëmitte regel.
         demoted = getattr(self, '_box_cleanup_demoted', None)
         if demoted:
@@ -5472,7 +7219,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
 
         # OPT-006: Stack promotion — 8-byte scalar memrefs become stack variables
         if name in getattr(self, '_scalar_promoted', set()):
-            # intern: Use 'double' for float64-typed variables
+            # internal-ref: Use 'double' for float64-typed variables
             var_type = self._get_var_type(name)
             if var_type and ('f64' in str(var_type).lower() or 'double' in str(var_type).lower() or 'float' in str(var_type).lower()):
                 self._emit(f'double {name} = 0.0;  // OPT-006 stack-promoted (float64)')
@@ -5495,18 +7242,79 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if not hasattr(self, '_alloc_sizes'):
                 self._alloc_sizes = {}
             self._alloc_sizes[name] = alloc_size  # bytes (from NIR)
+            # internal-ref (F8b): bewezen-dode decl-box -> NULL-pointer decl.
+            # De analyse garandeert dat élke use ná de pointer-reassign in
+            # hetzelfde basic block komt; de calloc + zeroing vervalt.
+            if (not self.use_noodledb
+                    and name in getattr(self, '_struct_get_direct_names', set())):
+                self._emit(f'int64_t* {name} = 0;  // internal-ref struct-get-direct: decl-box dead (alle uses na reassign)')
+                return
+            # internal-ref (F8b) lever 4: construct/get-box -> pool-slot-adres.
+            # De pointer wordt bij de eerste GEP (respectievelijk de
+            # herschreven get) op het pool-slot gezet; de box-calloc is
+            # bewijsbaar dood. NULL-init: gemiste guard valt hard.
+            if (not self.use_noodledb
+                    and name in self._pool_inline_cur().get('null', set())):
+                self._emit(f'int64_t* {name} = 0;  // internal-ref pool-inline: box -> pool-slot-adres')
+                return
             if self.use_noodledb:
                 # C-Rev2: scalar int64_t holding NoodleDB handle (no container)
                 self._emit(f'int64_t {name} = 0;  // NoodleDB handle slot')
+                # internal-ref fix4: pointer-let-in-control-flow (nc_to_nir fix3
+                # box) declarent als handle-slot, maar _infer_types markeert
+                # de naam als 'ptr' -> _gen_gep struct-alloc-branch emit
+                # '&slot[idx]' -> C-error 'subscripted value is not an array'
+                # (noodledb_v2store persist_copy src/dst/tbuf; internal-ref
+                # regressie-klasse). Registreer zodat GEP de cast-vorm
+                # ((int64_t*)slot)+idx neemt (zelfde als gep_602, legaal).
+                if not hasattr(self, '_ndb_handle_slot_decls'):
+                    self._ndb_handle_slot_decls = set()
+                self._ndb_handle_slot_decls.add(name)
             else:
                 # alloc_size is in BYTES (from NIR: num_fields × 8).
                 # calloc(1, alloc_size) allocates exactly alloc_size bytes.
                 if name in getattr(self, '_box_cleanup', set()):
-                    # intern: niet-ontsnappend 8B box → auto-free bij scope-exit.
+                    # internal-ref: niet-ontsnappend 8B box → auto-free bij scope-exit.
                     # cleanup-func krijgt &var (int64_t**), free't *var, NULL't.
-                    self._emit(f'int64_t* {name} __attribute__((cleanup(__nc_free_box))) = (int64_t*)calloc(1, {alloc_size});  // intern box-cleanup')
+                    self._emit(f'int64_t* {name} __attribute__((cleanup(__nc_free_box))) = (int64_t*)calloc(1, {alloc_size});  // internal-ref box-cleanup')
+                elif name in getattr(self, '_arena_cands', set()):
+                    # internal-ref (F2): bewijsbaar niet-ontsnappende waarde ->
+                    # arena-bump i.p.v. calloc. Niets verplaatst zich; vrijgeven
+                    # van de scope = 1 store (bump-terug), geen per-waarde free.
+                    # Geen menging: dit alloc krijgt geen enkele calloc/realloc.
+                    self._emit(f'int64_t* {name} = (int64_t*)nc_arena_push(&__nc_arena, {alloc_size});  // internal-ref arena-bump')
+                elif name in getattr(self, '_inline_cands', {}):
+                    # internal-ref (F3): bewijsbaar niet-ontsnappende waarde ->
+                    # stack-array i.p.v. heap-alloc (inline-layout, construct 1).
+                    # Geen calloc op deze waarde; bytes -> stack-maat.
+                    # BEPERKING construct 1: alléén waarden die ook echt
+                    # STRUCT-allocs zijn (GEP-base met veldtoegang). Een
+                    # inline-BOX (internal-ref eigendomsbox, *box = buffer-adres)
+                    # mag níet: de box-semantiek schrijft het adres van een
+                    # ánder object in de box — bij een stack-array zou dat
+                    # een tijdelijk stapeladres laten rondzwerven (de
+                    # buffer blijft immers heap). Die waarde blijft heap.
+                    _is_struct = name in getattr(self, '_struct_alloc_names', set())
+                    _is_boxed = name in getattr(self, '_boxed_struct_vars', set())
+                    _is_container = name in getattr(self, '_container_allocs', set())
+                    if _is_struct and not _is_boxed and not _is_container:
+                        _n = alloc_size // 8 if alloc_size >= 8 else 1
+                        self._emit(f'int64_t {name}[{_n}] = {{0}};  // internal-ref inline-stack (niet-ontsnappend)')
+                        self._declared_as_ptr.add(name)
+                    else:
+                        self._emit_alloc_box(name, alloc_size)
                 else:
-                    self._emit(f'int64_t* {name} = (int64_t*)calloc(1, {alloc_size});')
+                    self._emit_alloc_box(name, alloc_size)
+
+    def _emit_alloc_box(self, name: str, alloc_size: int):
+        """internal-ref (F8b): NC_BOX_SLAB=1 -> kleine construct-box via
+        nc_box_slab_alloc (sizeclass-bump, arena-retentie). Alleen de
+        plain decl-box-route: cleanup-boxes (internal-ref, worden gefreed) en
+        re-decls (freen de oude box) blijven bewust calloc."""
+        if self._box_slab_enabled() and alloc_size <= 128:
+            self._emit(f'int64_t* {name} = (int64_t*)nc_box_slab_alloc({alloc_size});  // internal-ref box-slab')
+        else:
+            self._emit(f'int64_t* {name} = (int64_t*)calloc(1, {alloc_size});')
 
     # -----------------------------------------------------------------------
     # Block generation
@@ -5583,7 +7391,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                         continue
                     omp_groups.append((block, body_b, update_b, exit_b, meta))
 
-        # intern: canonical while-loops (check/body/exit zonder range-
+        # internal-ref: canonical while-loops (check/body/exit zonder range-
         # metadata) → parallel for + reduction. Analyse is puur en faalt
         # soft (lege lijst) bij niet-canonical loops → sequentiële fallback.
         while_infos = []
@@ -5644,7 +7452,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 self._emit_omp_for_loop(check_b, body_b, update_b, exit_b, meta, func)
                 continue
 
-            # intern: block branches into a canonical while-check →
+            # internal-ref: block branches into a canonical while-check →
             # emit block (minus the branch) + parallel for + reduction
             branches_to_while = None
             if block.instructions:
@@ -5674,7 +7482,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         self._omp_loop_vars.clear()
 
     def _emit_while_omp_loop(self, info, func, while_by_check) -> None:
-        """intern: canonical while-loop → OpenMP parallel for + reduction.
+        """internal-ref: canonical while-loop → OpenMP parallel for + reduction.
 
         - private(loop_var): elke thread eigen kopie; write-then-read per
           iteratie race-vrij. Post-loop gebruik is door de analyse
@@ -5684,11 +7492,11 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
           bit-exact t.o.v. sequentieel, ook als INIT != identity.
         - schedule(static): aaneengesloten chunks per thread = cache-bewust
           (L1/L2-hergebruik, geen false sharing tussen chunks).
-        - private(body-temps): intern pre-declared temps (t_N) die de body
+        - private(body-temps): internal-ref pre-declared temps (t_N) die de body
           schrijft zijn SHARED in OpenMP → race + false sharing (elke
           thread hamert op dezelfde cache line). Alle body-schrijftemps
           worden private() — bewezen nodig: zonder dit 3x LANGZAMER
-          dan sequentieel (28ms vs 9ms, workstation Pro 10c).
+          dan sequentieel (28ms vs 9ms, iMac Pro 10c).
         """
         from noodlecore.nir.nc_omp_analysis import _var_of_addr as _wc_var_of_addr
         from noodlecore.nir.ast import BranchInst as _WBranch, \
@@ -5733,7 +7541,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         #   private() nodig: block-lokale `int64_t x = ...` declaraties
         #   in de for-body zijn al thread-lokaal via C-scoping (private()
         #   erop = compile error: undeclared at pragma scope).
-        #   t_N temps (intern, functie-scope) = false sharing zonder
+        #   t_N temps (internal-ref, functie-scope) = false sharing zonder
         #   private() → bewezen 3x slowdown.
         import re as _re
         body_text = '\n'.join(body_lines)
@@ -5741,10 +7549,10 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             r'^\s*int64_t\s+([A-Za-z_]\w*)\s*=', body_text, _re.M))
         assigned_bare = set(_re.findall(
             r'^\s*([A-Za-z_]\w*)\s*=(?!=)', body_text, _re.M))
-        # intern post-pass hoist ALLE t_NNN temps naar functie-scope en
+        # internal-ref post-pass hoist ALLE t_NNN temps naar functie-scope en
         # stript de body-declaratie tot bare assignment. Ze zijn dus
         # SHARED zonder private() → false sharing (bewezen 3x slowdown,
-        # 28ms vs 10ms op workstation Pro 10c, 16M i64 sum). Elke t_NNN die
+        # 28ms vs 10ms op iMac Pro 10c, 16M i64 sum). Elke t_NNN die
         # de body schrijft MOET private() — de write-then-read per
         # iteratie is race-vrij want thread-lokaal.
         t_temps = set(_re.findall(r'\bt_\d+\b', body_text))
@@ -5761,19 +7569,19 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         for r in info.reductions:
             clauses.append(f'reduction({op_map[r.op]}:{c_safe_name(r.acc_var)})')
         clauses.append('schedule(static)')
-        # intern stap 3: CPU-affinity. proc_bind(close) pinnt threads op
+        # internal-ref stap 3: CPU-affinity. proc_bind(close) pinnt threads op
         # dichtbijgelegen cores (cache/NUMA-locality). LibOMP gebruikt dit
         # alleen als OMP_PROC_BIND niet in de env staat; de runtime-setter
         # in cli.py forceert close+cores zodat affinity altijd aan staat.
         clauses.append('proc_bind(close)')
         # OpenMP-val: de for-init leest de loop-var, maar die is PRIVATE
         # (ongeïnitialiseerd per thread). Start eerst in een SHARED temp
-        # voor de pragma (var gedeclareerd buiten de parallel-regio).
+        # vóór de pragma (var gedeclareerd buiten de parallel-regio).
         # Zonder dit: garbage start > n → 0 iteraties → s = 0.
         start_tmp = f'{counter}_start'
         self._emit(f'int64_t {start_tmp} = {loop_var_c};')
         self._emit(f'#pragma omp parallel for {" ".join(clauses)}  '
-                   f'// intern: canonical while {info.loop_var}')
+                   f'// internal-ref: canonical while {info.loop_var}')
         self._emit(f'for (int64_t {counter} = {start_tmp}; '
                    f'{counter} {pred} {stop_c}; {counter} += {info.step}) {{')
         self._emit(f'    {loop_var_c} = {counter};  // thread-private shadow')
@@ -5875,6 +7683,16 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         label = self._bb_label(block.label)
         self._emit(f'{label}:')
 
+        # internal-ref (route A): reset van de loop-scope-arena vooraan in het
+        # header-blok. Positie bewijs: R2 (reads gedomineerd door defs in
+        # de lus) + R4 (scrub vóór elke back-edge) + R5 (back-edge-blokken
+        # zonder AV-reads) garanderen dat geen enkele arena-waarde na de
+        # reset nog gelezen wordt. Eerste iteratie: no-op (arena net
+        # geïnitialiseerd).
+        _larena = getattr(self, '_loop_arena_hdr', {}).get(label)
+        if _larena:
+            self._emit(f'    nc_arena_reset(&{_larena});  // internal-ref lus-reset (per ronde)')
+
         for inst in block.instructions:
             if isinstance(inst, AllocInst):
                 continue  # Already handled in pre-pass
@@ -5967,7 +7785,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         return ''
 
     def _float_arg(self, nir_op, c_expr: str) -> str:
-        """intern FIX 2 (BUG A): ensure a C expression entering a _nc_f*
+        """internal-ref FIX 2 (BUG A): ensure a C expression entering a _nc_f*
         wrapper holds IEEE754 double bits.
 
         POLARITY: wrap only PROVEN-int operands —
@@ -6058,6 +7876,20 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         op2 = self._resolve_value(inst.operand2, stmts)
         dest = c_safe_name(inst.dest.name) if inst.dest else self._new_temp()
 
+        def _as_int64(op: str) -> str:
+            # Pointer-cast temp / gedeclarede pointer (int64_t*) terug naar
+            # int64 voor rekenwerk: NC-pointer-arith is byte-gebaseerd,
+            # C-int64_t*-arith schaalt met sizeof(elem) — zonder deze cast is
+            # dat fout ÉN illegaal C bij toekenning aan int64_t.
+            name = op.strip()
+            if name.isidentifier():
+                decl = f'int64_t* {name} ='
+                if (any(s.strip().startswith(decl) for s in stmts)
+                        or name in getattr(self, '_declared_as_ptr', set())
+                        or name in getattr(self, '_ptr_temporaries', set())):
+                    return f'(int64_t)(uintptr_t)({op})'
+            return op
+
         opcode = inst.opcode
         op_map = {
             'add': '+', 'sub': '-', 'mul': '*', 'div': '/', 'sdiv': '/', 'udiv': '/',
@@ -6069,14 +7901,14 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         }
 
         if opcode == 'mov':
-            stmts.append(f'int64_t {dest} = {op1};')
+            stmts.append(f'int64_t {dest} = {_as_int64(op1)};')
         elif opcode in ('and', 'or') and opcode in inst.opcode:
             # Logical and/or (boolean)
             stmts.append(f'int64_t {dest} = ({op1} != 0) {op_map[opcode]} ({op2} != 0);')
         elif opcode in ('fadd', 'fsub', 'fmul', 'fdiv'):
             # Float arithmetic: use the _nc_f* inline wrappers.
             # These use memcpy type-punning and are inlined by clang -O3.
-            # intern FIX 2 (BUG A): an int-typed operand (int literal, int
+            # internal-ref FIX 2 (BUG A): an int-typed operand (int literal, int
             # var/param) must be converted to IEEE754 double bits before it
             # enters the wrapper — raw int bits would be read as a denormal
             # double. _nc_fadd(1, bits(0.21)) computed 5e-324 + 0.21 instead
@@ -6087,14 +7919,14 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             stmts.append(f'int64_t {dest} = {inline_map[opcode]}({op1}, {op2});  /* float {opcode} */')
         elif opcode in ('add', 'sub', 'mul', 'div') and (self._is_float_value(op1) or self._is_float_value(op2)):
             # Integer opcode but one operand is a float literal → use float runtime.
-            # intern FIX 2 (BUG A): convert the non-float operand to double
+            # internal-ref FIX 2 (BUG A): convert the non-float operand to double
             # bits (see above) — previously the raw int side went in as-is.
             op1 = self._float_arg(inst.operand1, op1)
             op2 = self._float_arg(inst.operand2, op2)
             auto_map = {'add': '_nc_fadd', 'sub': '_nc_fsub', 'mul': '_nc_fmul', 'div': '_nc_fdiv'}
             stmts.append(f'int64_t {dest} = {auto_map[opcode]}({op1}, {op2});  /* auto-float {opcode} */')
         elif opcode in op_map:
-            stmts.append(f'int64_t {dest} = {op1} {op_map[opcode]} {op2};')
+            stmts.append(f'int64_t {dest} = {_as_int64(op1)} {op_map[opcode]} {_as_int64(op2)};')
         else:
             stmts.append(f'int64_t {dest} = {op1}; // unknown opcode: {opcode}')
 
@@ -6135,12 +7967,12 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
 
             # OPT-006: Stack-promoted memref — direct value, no deref
             elif addr_name and addr_name in getattr(self, '_scalar_promoted', set()):
-                # intern: For float64 variables, read raw IEEE754 bits via union
+                # internal-ref: For float64 variables, read raw IEEE754 bits via union
                 # (assigning double to int64_t truncates in C)
                 addr_type = self._get_var_type(addr_name)
                 if addr_type and ('f64' in str(addr_type).lower() or 'double' in str(addr_type).lower() or 'float' in str(addr_type).lower()):
                     # Pre-declare dest, then assign via union in a statement expression
-                    stmts.append(f'int64_t {dest} = 0;  // intern float64 load (pre-decl)')
+                    stmts.append(f'int64_t {dest} = 0;  // internal-ref float64 load (pre-decl)')
                     stmts.append(f'{{ union {{ int64_t i; double d; }} _ul; _ul.d = {addr_name}; {dest} = _ul.i; }}')
                 else:
                     stmts.append(f'int64_t {dest} = {addr_name};  // OPT-006 promoted')
@@ -6160,7 +7992,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     stmts.append(f'int64_t {dest} = (int64_t)(*({etype}*){addr_name});  // OPT-002 typed load')
                 else:
                     stmts.append(f'int64_t {dest} = *(int64_t*){addr_name};  // OPT-002 double-as-int64 load')
-            # intern: GEP result load for nested struct field access.
+            # internal-ref: GEP result load for nested struct field access.
             # When loading from a GEP result that points to a pointer field,
             # we need to dereference to get the stored value (e.g. cursor.conn
             # stores a pointer, GEP gives its address, load must read the pointer).
@@ -6169,11 +8001,33 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                   and addr_name in getattr(self, '_gep_result_names', set())
                   and addr_name not in getattr(self, '_struct_alloc_names', set())
                   and addr_name not in getattr(self, '_struct_source_allocs', set())):
-                # intern: Use correct element size for byte-level GEPs (*int8 arrays)
+                # internal-ref: Use correct element size for byte-level GEPs (*int8 arrays)
                 if addr_name in getattr(self, '_byte_gep_results', set()):
-                    stmts.append(f'int64_t {dest} = (int64_t)*(signed char*){addr_name};  // intern byte GEP load')
+                    stmts.append(f'int64_t {dest} = (int64_t)*(signed char*){addr_name};  // internal-ref byte GEP load')
                 else:
-                    stmts.append(f'int64_t {dest} = *(int64_t*){addr_name};  // intern nested GEP load')
+                    stmts.append(f'int64_t {dest} = *(int64_t*){addr_name};  // internal-ref nested GEP load')
+            # internal-ref drager 2: load uit een fix3 pointer-let-box (8-byte
+            # alloc_type=PointerType). De box bevat een pointer; de load moet
+            # de box-INHOUD lezen, niet het box-adres teruggeven. Zonder deze
+            # tak viel hij in de is_struct-tak ('struct addr, not field 0')
+            # en kreeg bv. ndb_table_num_rows het 8-byte box-adres i.p.v. de
+            # SqlTable* -> n_table_rows=0 (count(*)=0) en box+24 reads =
+            # internal-ref KERN_INVALID_ADDRESS 0x18 / ASAN heap-buffer-overflow.
+            elif addr_name and addr_name in getattr(self, '_ptr_box_allocs', set()):
+                # internal-ref: in use_noodledb-mode declarent de AllocInst een
+                # fix3-pointer-box als HANDLE-SLOT (int64_t m = 0; internal-ref
+                # fix4) — de variabele BEVAT de pointer dan al (store-emitter
+                # doet directe assign, C-Rev2). Een deref hier leest het
+                # EERSTE VELD van het doel i.p.v. de pointer zelf:
+                # NULL-return -> SEGV op 0x0 (internal-ref: ndbv2_ensure_store ->
+                # ndbv2_try_insert op elke niet-whitelisted v2-tabel), en
+                # niet-NULL -> stil veld-0-compare i.p.v. pointer-compare.
+                # Handle-slots: geen deref; dest is een handle-waarde.
+                if self.use_noodledb and addr_name in getattr(self, '_ndb_handle_slot_decls', set()):
+                    stmts.append(f'int64_t {dest} = {addr_name};  // internal-ref handle-slot: var IS de pointer (fix4/1825-consistentie)')
+                    self._handle_vars.add(dest)
+                else:
+                    stmts.append(f'int64_t {dest} = *(int64_t*){addr_name};  // internal-ref ptr-box load (box-inhoud)')
             elif is_struct:
                 stmts.append(f'int64_t {dest} = (int64_t){addr_name};  // struct addr, not field 0')
                 # Deep-copy support: track that this register holds a struct alloc address
@@ -6181,9 +8035,9 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     self._load_struct_src = {}
                 self._load_struct_src[dest] = addr_name
             elif addr_name and addr_name in getattr(self, '_boxed_struct_vars', set()):
-                # intern: boxed struct var — de box bevat de buffer-pointer.
+                # internal-ref: boxed struct var — de box bevat de buffer-pointer.
                 # Load = lees de pointer uit de box (deref), niet het box-adres.
-                stmts.append(f'int64_t {dest} = *(int64_t*){addr_name};  // intern boxed struct load')
+                stmts.append(f'int64_t {dest} = *(int64_t*){addr_name};  // internal-ref boxed struct load')
             elif addr_name and addr_name in getattr(self, '_byte_gep_results', set()):
                 # SELFHOST-042: byte-level GEP result — read 1 byte, cast to int64_t
                 stmts.append(f'int64_t {dest} = (int64_t)(*(char*){addr_name});')
@@ -6201,8 +8055,21 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 # of comparing the pointer address → segfault.
                 stmts.append(f'int64_t {dest} = (int64_t){addr_name};  // BUG-47 memref ptr load')
             elif addr_name and addr_name in getattr(self, '_typed_ptr_params', set()):
-                # intern: getypeerde pointer-param als call-arg/value → de pointer zelf
+                # internal-ref: getypeerde pointer-param als call-arg/value → de pointer zelf
                 stmts.append(f'int64_t {dest} = (int64_t){addr_name};  // typed ptr-param value')
+                # NOO-3455 (test_swap): dit temp HOUDT een adres. Zonder
+                # ptr-classificatie werd de tweede load van `*a` (NIR: twee
+                # loads: pointer uit de variabele, dan waarde uit de pointer)
+                # een gewone waarde-kopie (`deref_2 = ptr_1`) en een store
+                # `*a = v` een toewijzing aan het temp (`ptr_3 = v`) — de
+                # verdween STIL. Alleen markeren als typed-ptr-waarde (GEEN
+                # herclassificatie als 'ptr': dan stroomt de param-waarde als
+                # int64_t* door en breekt ssl.nc cc); de load/store hieronder
+                # herkennen het temp en deref'fen expliciet.
+                self._typed_ptr_values.add(dest)
+            elif addr_name and addr_name in getattr(self, '_typed_ptr_values', set()):
+                # NOO-3455: tweede load van `*a` — waarde uit de pointer lezen
+                stmts.append(f'int64_t {dest} = *(int64_t*){addr_name};  // typed ptr-param deref load')
             elif addr_name and self._is_ptr(addr_name):
                 if addr_name in self._declared_as_ptr:
                     # Declared as int64_t* — direct dereference
@@ -6225,6 +8092,17 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         stmts: List[str] = []
         # Use _resolve_value for the stored value
         value = self._resolve_value(inst.value, stmts)
+        # Pointer-cast temp terug naar int64: een int64-slot (deref-store) wil
+        # het adres als geheel getal. De echte pointer-reassign-sites hieronder
+        # casten zelf naar (int64_t*) — die blijven correct.
+        _vname = value.strip()
+        if _vname.isidentifier():
+            _decl = f'int64_t* {_vname} ='
+            if (any(s.strip().startswith(_decl) for s in stmts)
+                    or _vname in getattr(self, '_declared_as_ptr', set())
+                    or _vname in getattr(self, '_ptr_temporaries', set())
+                    or _vname in getattr(self, '_typed_ptr_params', set())):  # NOO-3455: double*/float*-param
+                value = f'(int64_t)(uintptr_t)({value})'
 
         if inst.address is not None:
             addr_name = ''
@@ -6259,21 +8137,24 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             # BUT: if addr_name is an alloc result (holds a pointer), we must
             # dereference: *(int64_t*)addr = value, not addr = value.
             if addr_name and addr_name in getattr(self, '_scalar_promoted', set()):
-                if addr_name in getattr(self, '_alloc_result_vars', set()):
+                if addr_name in getattr(self, '_alloc_result_vars', set()) \
+                        or addr_name in getattr(self, '_typed_ptr_values', set()):
+                    # NOO-3455: ook een typed-ptr-param-waarde (temp met adres
+                    # uit `*a`) — schrijven betekent door de pointer schrijven.
                     # Pointer variable — write through the pointer
                     stmts.append(f'*(int64_t*){addr_name} = {value};  // deref store (alloc ptr)')
                 else:
-                    # intern: For float64 variables, the value must be stored as double,
+                    # internal-ref: For float64 variables, the value must be stored as double,
                     # not int64. The _resolve_value may emit (int64_t)XULL for float literals.
                     # If the variable is double-typed, we need to bit-cast the int64 to double.
                     addr_type = self._get_var_type(addr_name)
                     is_float_var = addr_type and ('f64' in str(addr_type).lower() or 'double' in str(addr_type).lower() or 'float' in str(addr_type).lower())
                     if is_float_var:
                         # Use union bitcast to write IEEE754 bits into the double variable
-                        # intern/P20: waarde moet double-bits zijn — bewezen-
+                        # internal-ref/P20: waarde moet double-bits zijn — bewezen-
                         # int operanden wrappen met _nc_to_float (polarity).
                         value = self._float_arg(inst.value, value)
-                        stmts.append(f'{{ union {{ int64_t i; double d; }} _u; _u.i = (int64_t)({value}); {addr_name} = _u.d; }}  // intern float64 store')
+                        stmts.append(f'{{ union {{ int64_t i; double d; }} _u; _u.i = (int64_t)({value}); {addr_name} = _u.d; }}  // internal-ref float64 store')
                     else:
                         stmts.append(f'{addr_name} = {value};  // OPT-006 promoted')
                     # SIMD-FIX: Propagate float-ptr tracking when assigning
@@ -6296,8 +8177,14 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     stmts.append(f'*({etype}*){addr_name} = ({etype})({value});  // OPT-002 typed store')
                     return stmts
 
-            # intern: boxed struct var — store via de box, nooit pointer-reassign.
-            if (is_struct_alloc is False and addr_name
+            # internal-ref: boxed struct var — store via de box, nooit pointer-reassign.
+            # NOO-3455 (poort 4): de guard `is_struct_alloc is False` liet een
+            # GEANNOTEERDE struct-let (`let t: P = mk(3)`) die ook in
+            # _struct_alloc_names staat doorvallen naar 'struct ptr reassign'
+            # (t = mk(..)), terwijl load/GEP van een boxed var via *t lezen ->
+            # deref van veld 0 = SEGV. Een boxed var wordt ALTIJD via de box
+            # geschreven (zelfde conventie als de init-store van een literal).
+            if (addr_name
                     and addr_name in getattr(self, '_boxed_struct_vars', set())
                     and not is_gep_result):
                 _val_reg_name = ''
@@ -6310,11 +8197,11 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                                 self._boxed_buf_size.get(_val_reg_name, 16))
                     _cl = self._new_temp()
                     stmts.append(f'int64_t* {_cl} = (int64_t*)calloc(1, {_bsz});')
-                    stmts.append(f'memcpy({_cl}, *(int64_t**){_val_reg_name}, {_bsz});  // intern shallow clone')
-                    stmts.append(f'*{addr_name} = (int64_t){_cl};  // intern box-store (clone)')
+                    stmts.append(f'memcpy({_cl}, *(int64_t**){_val_reg_name}, {_bsz});  // internal-ref shallow clone')
+                    stmts.append(f'*{addr_name} = (int64_t){_cl};  // internal-ref box-store (clone)')
                 else:
                     # Init-store (p1 = Point{...}): box bevat voortaan de buffer.
-                    stmts.append(f'*{addr_name} = ({value});  // intern box-store (init)')
+                    stmts.append(f'*{addr_name} = ({value});  // internal-ref box-store (init)')
                 return stmts
             if is_struct_alloc and not is_gep_result:
                 # Deep-copy fix: if value comes from loading another struct alloc,
@@ -6330,18 +8217,18 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     return stmts
                 elif addr_name in self._declared_as_ptr:
                     if addr_name in getattr(self, '_box_cleanup', set()):
-                        self._demote_box_cleanup(addr_name)  # intern: struct ptr reassign
+                        self._demote_box_cleanup(addr_name)  # internal-ref: struct ptr reassign
                     stmts.append(f'{addr_name} = (int64_t*)({value});  // struct ptr reassign')
                     return stmts
                 else:
                     if addr_name in getattr(self, '_box_cleanup', set()):
-                        self._demote_box_cleanup(addr_name)  # intern: struct ptr reassign
+                        self._demote_box_cleanup(addr_name)  # internal-ref: struct ptr reassign
                     stmts.append(f'{addr_name} = ({value});  // struct ptr reassign')
                     return stmts
             elif addr_name and addr_name in getattr(self, '_byte_gep_results', set()):
                 # SELFHOST-041: byte-level GEP result — write 1 byte, not 8
                 stmts.append(f'*(char*){addr_name} = (char)({value});')
-                # intern (14aug): RETURN — zonder dit viel de emit door naar de
+                # internal-ref (14aug): RETURN — zonder dit viel de emit door naar de
                 # generieke int64 store hieronder, waardoor ELKE byte-store 8
                 # bytes schreef (7 bytes heap overflow). ASAN ving dit in
                 # ndb_store_string (EXPLAIN test): 5-byte alloc, 8-byte write.
@@ -6381,6 +8268,11 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                         val_name = self._local_var(inst.value.address.name)
                     if val_name in getattr(self, '_alloc_result_vars', set()):
                         stmts.append(f'{addr_name} = (int64_t*)({value});  // ptr reassign')
+                    elif val_name in getattr(self, '_ptr_box_loads', set()):
+                        # internal-ref: waarde is een load uit een fix3 pointer-box
+                        # (alloc_type=PointerType) — pointer-waarde, geen scalar.
+                        # Reassign, niet door de pointer heen schrijven.
+                        stmts.append(f'{addr_name} = (int64_t*)({value});  // ptr reassign (box-load, internal-ref)')
                     else:
                         stmts.append(f'*(int64_t*){addr_name} = {value};  // deref store (var)')
                 else:
@@ -6405,7 +8297,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     # the value is a GEP load (pointer from struct field), not
                     # just alloc results.
                     if addr_name in getattr(self, '_box_cleanup', set()):
-                        self._demote_box_cleanup(addr_name)  # intern: reassign = foreign inhoud
+                        self._demote_box_cleanup(addr_name)  # internal-ref: reassign = foreign inhoud
                     stmts.append(f'{addr_name} = (int64_t*)({value});  // memref reassign (NULL-init)')
                 elif self.use_noodledb and self._is_alloc_value(inst.value):
                     # NDB mode: alloc returns int64_t handle — direct reassign
@@ -6424,7 +8316,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     if addr_name in getattr(self, '_alloc_result_vars', set()):
                         # addr IS an alloc result — reassign the pointer, don't deref
                         if addr_name in getattr(self, '_box_cleanup', set()):
-                            self._demote_box_cleanup(addr_name)  # intern: ptr reassign
+                            self._demote_box_cleanup(addr_name)  # internal-ref: ptr reassign
                         stmts.append(f'{addr_name} = (int64_t*)({value});  // ptr reassign (alloc result)')
                     else:
                         # Declared as int64_t* — direct dereference
@@ -6435,16 +8327,20 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     # to avoid corrupting arr[0] when storing pointer values (e.g. set() return)
                     if addr_name in getattr(self, '_alloc_result_vars', set()):
                         if addr_name in getattr(self, '_box_cleanup', set()):
-                            self._demote_box_cleanup(addr_name)  # intern: ptr reassign
+                            self._demote_box_cleanup(addr_name)  # internal-ref: ptr reassign
                         stmts.append(f'{addr_name} = (int64_t*)({value});  // ptr reassign (alloc, not in _declared_as_ptr)')
                     else:
                         stmts.append(f'*(int64_t*){addr_name} = {value};')
+            elif addr_name and addr_name in getattr(self, '_typed_ptr_values', set()):
+                # NOO-3455 (test_swap): store naar het temp dat het adres uit
+                # `*a` houdt = schrijven DOOR de pointer (anders `ptr = v`).
+                stmts.append(f'*(int64_t*){addr_name} = {value};  // typed ptr-param deref store')
             elif addr_name:
-                # intern/P20: store naar float-getypeerde var/global — de
+                # internal-ref/P20: store naar float-getypeerde var/global — de
                 # waarde moet IEEE754 double-bits zijn. _float_arg() wrapt
-                # alleen BEWEZEN-int operanden (polarity-regel, P15-les).
+                # alléén BEWEZEN-int operanden (polarity-regel, P15-les).
                 # NB: float-globals zitten in de var-type-map onder hun
-                # BARE naam (intern seeding), niet onder _g_ prefix.
+                # BARE naam (internal-ref seeding), niet onder _g_ prefix.
                 vt_store = str(self._get_var_type(addr_name) or '').lower()
                 if not vt_store and addr_name.startswith('_g_'):
                     vt_store = str(self._get_var_type(addr_name[3:]) or '').lower()
@@ -6518,8 +8414,10 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             # If function returns int64_t, cast pointers to int64_t
             rval_check = val.strip()
             if getattr(self, '_current_ret_type', '') == 'int64_t*':
-                # Pointer return — no cast needed
-                stmts.append(f'return {val};')
+                # Pointer return — roundtrip via uintptr_t zodat een int64-scalar
+                # (bijv. OPT-006-promoted var) ook hier legaal C is; een echte
+                # pointer behoudt bit-exact zijn waarde.
+                stmts.append(f'return (int64_t*)(uintptr_t)({val});')
             elif rval_check in getattr(self, '_alloc_result_vars', set()):
                 stmts.append(f'return (int64_t){val};  // alloc ptr cast to i64')
             else:
@@ -6527,6 +8425,15 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 # the IEEE 754 bits must be preserved as int64_t — they'll be
                 # reconstructed to double at the call site (e.g. print_float).
                 # Previously _nc_to_int was applied, which corrupted float returns.
+                # Pointer-gecleerde temps (int64_t*) hier terug naar int64:
+                # NC-adressen zijn i64; dit voorkomt illegale C bij int-returns.
+                _rname = val.strip()
+                if _rname.isidentifier():
+                    _rdecl = f'int64_t* {_rname} ='
+                    if (any(s.strip().startswith(_rdecl) for s in stmts)
+                            or _rname in getattr(self, '_declared_as_ptr', set())
+                            or _rname in getattr(self, '_ptr_temporaries', set())):
+                        val = f'(int64_t)(uintptr_t)({val})'
                 stmts.append(f'return {val};')
         else:
             stmts.append(f'return 0;')
@@ -6572,6 +8479,17 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 stmts.append(f'int64_t {dest_name} = {size};  // sizeof({arg_name})')
             return stmts
 
+        # ========== internal-ref (F4) NC_REL_BASE INTERCEPT ==========
+        # nc_rel_base(root) = (u64)root >> 3 — de gedeelde basis voor
+        # rel-offset-wiskunde (slot-index-vorm). Alléén bij NC_RELPTR=1;
+        # bij UIT is de aanroep een gewone onbekende functie.
+        if func_name_raw == 'nc_rel_base' and self._relptr_enabled() and inst.arguments:
+            arg0 = self._resolve_value(inst.arguments[0], stmts)
+            if inst.dest:
+                dest = c_safe_name(inst.dest.name)
+                stmts.append(f'int64_t {dest} = (int64_t)(((uint64_t)(intptr_t)({arg0})) >> 3);  // internal-ref nc_rel_base')
+            return stmts
+
         # ========== NDB_PTR_ADD_BYTES INTERCEPT ==========
         # ndb_ptr_add_bytes(base, offset) is just pointer arithmetic: base + offset.
         # Inline it to avoid function call overhead (91+ calls in executor alone).
@@ -6581,7 +8499,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if inst.dest:
                 dest = c_safe_name(inst.dest.name)
                 # Result is a pointer value stored as int64_t.
-                # intern BUG FIX: arg0 may be a *typed pointer* local (int64_t*)
+                # internal-ref BUG FIX: arg0 may be a *typed pointer* local (int64_t*)
                 # since f5172dd2 added pointer locals. Raw C '+' on a typed
                 # pointer scales by 8, so ndb_ptr_add_bytes(p, i*72) computed
                 # p + i*576 — an 8x heap-buffer-overflow (ASAN-verified in
@@ -6590,31 +8508,136 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 stmts.append(f'int64_t {dest} = (int64_t)((intptr_t)({arg0})) + ({arg1});  // inlined ndb_ptr_add_bytes')
             return stmts
 
+        # ========== internal-ref (F8b) CHAR-BOXING PEEPHOLE INTERCEPT ==========
+        # string_char_code(string_char_at(s, i)) -> directe byte-load.
+        # De tussenstap boxt ELK gelezen teken als 1-char heap-string
+        # (malloc(2)) die uitsluitend dient als char_code-input: op de
+        # sexp-bench is dat de dominante allocatie (2,44M mallocs ->
+        # ~100k gemeten, 28nov meet-commit 15609f81d). De NIR flattent de
+        # geneste call, dus de match loopt via de dest-register-definitie:
+        # de INNER (string_char_at) wordt helemaal niet meer geëmitteerd en
+        # de OUTER (string_char_code) emits de byte-load direct. Guards:
+        # 1. vlag NC_PEEPHOLE_CHAR=1 (vlag-UIT = byte-identieke codegen),
+        # 2. beide helpers NIET user-defined in deze module,
+        # 3. de box is single-use (definitie + deze ene lezer) — anders
+        #    leest een tweede plek de box-string en mag hij niet weg.
+        if self._peephole_char_enabled() and getattr(self, '_current_func', None) is not None:
+            _skip, _inner_by_outer = self._peephole_char_targets(self._current_func)
+            if _skip or _inner_by_outer:
+                if func_name_raw == 'string_char_at' and inst.dest is not None \
+                        and inst.dest.name in _skip:
+                    return stmts  # inner-call: box wordt niet meer gemaakt
+                if func_name_raw == 'string_char_code' and len(inst.arguments) == 1:
+                    from noodlecore.nir.ast import Register as _PeepReg
+                    _arg = inst.arguments[0]
+                    _inner = _inner_by_outer.get(getattr(_arg, 'name', None)) \
+                        if isinstance(_arg, _PeepReg) else None
+                    if _inner is not None:
+                        _s = self._resolve_value(_inner.arguments[0], stmts)
+                        _i = self._resolve_value(_inner.arguments[1], stmts)
+                        if inst.dest:
+                            _dest = c_safe_name(inst.dest.name)
+                            stmts.append(f'int64_t {_dest} = (int64_t)(unsigned char)((const char*)(intptr_t)({_s}))[{_i}];  // internal-ref char-boxing peephole')
+                        return stmts
+
+        # ========== internal-ref (F8b) INT-APPEND PEEPHOLE INTERCEPT ==========
+        # string_concat(a, str_from_int(v)) -> nc_strcat_int(a, v).
+        # De tussenstap malloc't per int een heap-string die alléén als
+        # concat-input dient (micro 30nov: 100k mallocs = 10,2 ms van
+        # gen_input 12,4 ms). Guards: 1. vlag NC_SB_APPEND_INT=1 (vlag-UIT =
+        # byte-identieke codegen), 2. beide helpers NIET user-defined,
+        # 3. inner single-use (def + deze ene lezer).
+        if self._sb_append_int_enabled() and getattr(self, '_current_func', None) is not None:
+            _skip, _inner_by_outer = self._sb_append_int_targets(self._current_func)
+            if _skip or _inner_by_outer:
+                if func_name_raw == 'str_from_int' and inst.dest is not None \
+                        and inst.dest.name in _skip:
+                    return stmts  # inner-call: malloc-string wordt niet meer gemaakt
+                if func_name_raw == 'string_concat' and len(inst.arguments) == 2:
+                    from noodlecore.nir.ast import Register as _PeepReg
+                    _arg = inst.arguments[1]
+                    _inner = _inner_by_outer.get(getattr(_arg, 'name', None)) \
+                        if isinstance(_arg, _PeepReg) else None
+                    if _inner is not None:
+                        _a = self._resolve_value(inst.arguments[0], stmts)
+                        _v = self._resolve_value(_inner.arguments[0], stmts)
+                        if inst.dest:
+                            _dest = c_safe_name(inst.dest.name)
+                            stmts.append(f'int64_t {_dest} = nc_strcat_int({_a}, {_v});  // internal-ref int-append peephole')
+                        return stmts
+
+        # ========== internal-ref (F8b) LEVER 4: POOL-INLINE GET/SET ==========
+        # NC_STRUCT_POOL_INLINE=1: get(pool, idx) op een slot-pool ->
+        # direct het element-adres (pool + idx*NSLOT); de
+        # set(pool, idx, box)-store-back vervalt (de velden staan al
+        # in-place in het slot). Analyse en guards: _pool_inline_analyze.
+        if self._pool_inline_enabled() and getattr(self, '_current_func', None) is not None:
+            _pi = self._pool_inline_cur()
+            if func_name_raw == 'set' and inst.dest is not None \
+                    and inst.dest.name in _pi.get('noop', {}):
+                stmts.append(f'/* internal-ref pool-inline: set-op-slot vervalt (velden al in-place, {inst.dest.name}) */')
+                return stmts
+            if func_name_raw == 'get' and inst.dest is not None \
+                    and inst.dest.name in _pi.get('get', {}) \
+                    and len(inst.arguments) >= 2:
+                _pi_p = self._resolve_value(inst.arguments[0], stmts)
+                _pi_i = self._resolve_value(inst.arguments[1], stmts)
+                _pi_n = _pi['get'][inst.dest.name]
+                _pi_dest = c_safe_name(inst.dest.name)
+                # NSLOT = int64-slots per node: getypte pointer-arithmetic
+                # (schaalt x8) — zelfde vorm als de seam-2 GEP-prepend,
+                # anders mismatch construct (x32B) vs get (x4B).
+                stmts.append(f'int64_t {_pi_dest} = (int64_t)((int64_t*)(intptr_t)({_pi_p}) + ({_pi_i}) * {_pi_n});  // internal-ref pool-inline get -> slot-addr')
+                return stmts
+
         # ========== C STUB INLINE INTERCEPTS ==========
         # These functions are in ndb_fast_stubs.c (separate compilation unit).
         # At -O2 clang can't cross compilation units, so we inline them here.
         _nargs = len(inst.arguments) if inst.arguments else 0
 
-        # noodle_alloc(size) → echte call naar noodle_alloc (intern:
+        # noodle_alloc(size) → echte call naar noodle_alloc (internal-ref:
         # pool-aware voor grote blokken). De vroege inline naar kale calloc
         # omzeilde de lblk-freelist, zodat rs.data (4.8MB) per query
         # zero-refault (843-951 faults/query). calloc is zelf al een call,
-        # dus call-overhead is nihil; de pool-logica zit op een plek.
+        # dus call-overhead is nihil; de pool-logica zit op één plek.
         if func_name_raw == 'noodle_alloc' and _nargs == 1:
             arg0 = self._resolve_value(inst.arguments[0], stmts)
             if inst.dest:
                 dest = c_safe_name(inst.dest.name)
                 self._alloc_result_vars.add(dest)
-                stmts.append(f'int64_t {dest} = noodle_alloc(({arg0}));  // pool-aware alloc')
+                # internal-ref (route A): site met bewezen iteratie-gebonden
+                # levensduur -> bump uit de loop-scope-arena i.p.v. heap.
+                # memset-0 in nc_arena_push houdt calloc-pariteit. De
+                # int64_t-declaratievorm is bewust: de internal-ref-predeclare-
+                # pass herkent en stript hem (zelfde flow als noodle_alloc).
+                _lap = getattr(self, '_loop_arenas', None)
+                if _lap is not None and dest in getattr(_lap, 'site_map', {}):
+                    _ar = _lap.site_map[dest]
+                    stmts.append(f'int64_t {dest} = nc_arena_push(&{_ar}, ({arg0}));  // internal-ref loop-arena bump')
+                    return stmts
+                if dest in getattr(self, '_arena_cands', set()):
+                    # internal-ref (F8a klasse-A): bewezen niet-ontsnappende
+                    # noodle_alloc-call -> bump in de function-scope arena
+                    # (cleanup per return; zelfde regime als internal-ref F2).
+                    stmts.append(f'int64_t {dest} = nc_arena_push(&__nc_arena, ({arg0}));  // internal-ref klasse-A arena-bump')
+                    return stmts
+                stmts.append(f'int64_t {dest} = noodle_alloc(({arg0}));  // pool-aware alloc (internal-ref)')
             return stmts
 
-        # noodle_free(ptr) → echte call naar noodle_free (intern:
-        # lblk-freelist voor grote blokken + intern pool slices). De oude
+        # noodle_free(ptr) → echte call naar noodle_free (internal-ref:
+        # lblk-freelist voor grote blokken + internal-ref pool slices). De oude
         # inline (ndb_pool_release_inline + free) sloeg de lblk-pool over,
         # zodat rs.data-pagina's per query de-fault en zero-refault.
         if func_name_raw == 'noodle_free' and _nargs == 1:
             arg0 = self._resolve_value(inst.arguments[0], stmts)
-            stmts.append(f'noodle_free(({arg0}));  // pool-aware free')
+            # NOO-3455 (4dec): arg kan een int64_t*-declared var of cast-temp zijn —
+            # noodle_free neemt int64 (memory.nc-signatuur), dus coerce naar int64
+            # i.p.v. pointer→int-conversion-error (bewezen executor/raft/security-klasse).
+            _a0 = arg0.strip()
+            if (_a0 in self._declared_as_ptr or _a0 in self._alloc_result_vars
+                    or _a0 in getattr(self, '_ptr_temporaries', set())):
+                arg0 = f'(int64_t)(uintptr_t){_a0}'
+            stmts.append(f'noodle_free(({arg0}));  // pool-aware free (internal-ref)')
             if inst.dest:
                 dest = c_safe_name(inst.dest.name)
                 if dest not in self._declared_locals:
@@ -6753,8 +8776,8 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     if '(int64_t*)' not in arg_expr and '&' not in arg_expr[:3]:
                         arg_expr = f'(int64_t*)({arg_expr})'
             
-            # intern: f64-param van callee + int-arg → converteer naar double-bits.
-            # Zonder cast ging een int-arg 2 als 4.94e-323 door het leven (raw bits).
+            # internal-ref: f64-param van callee + int-arg → converteer naar double-bits.
+            # Zonder cast ging rpg_char(n) met n:int als 2 → 4.94e-323 door het leven.
             if callee_name_for_types in self._func_f64_params:
                 f64p = self._func_f64_params[callee_name_for_types]
                 if i in f64p and not self._is_float_value(arg):
@@ -6804,10 +8827,12 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     _shadow_name = _fn_obj.name
                 elif isinstance(_fn_obj, str):
                     _shadow_name = _fn_obj
-                if _shadow_name and _shadow_name in self._current_func_params:
+                if (_shadow_name and _shadow_name in self._current_func_params
+                        and _shadow_name not in self._names_used_as_value):
                     raw_name = _shadow_name
                     is_fnptr_call = True
-                elif _shadow_name and _shadow_name in self._current_local_vars:
+                elif (_shadow_name and _shadow_name in self._current_local_vars
+                        and _shadow_name not in self._names_used_as_value):
                     # Local-variable-shadow codegen fix: if the callee name matches a local variable
                     # (e.g. random_bytes, chars), emit a fnptr cast call instead of a direct call.
                     raw_name = _shadow_name
@@ -6841,9 +8866,11 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     # fn quick(arr, compare)), emit a fnptr cast call instead of a direct
                     # call — the parameter is an int64_t holding a function address, not a
                     # C function symbol, even if the name collides with a known function.
-                    if raw_name in self._current_func_params:
+                    if (raw_name in self._current_func_params
+                            and raw_name not in self._names_used_as_value):
                         is_fnptr_call = True
-                    elif raw_name in self._current_local_vars:
+                    elif (raw_name in self._current_local_vars
+                          and raw_name not in self._names_used_as_value):
                         # Local-variable-shadow codegen fix: if the register name is a local variable
                         # (e.g. random_bytes, chars), emit a fnptr cast call instead of a direct call.
                         is_fnptr_call = True
@@ -6878,8 +8905,8 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                 return stmts
 
             # Apply renames (only for external functions, not self-defined)
-            # intern: cross-backend funcs (zelfde module, andere backend)
-            # zijn ook self-defined — geen RUNTIME_RENAME_MAP op user-funcs.
+            # internal-ref: cross-backend funcs (zelfde module, andere backend)
+            # zijn ook self-defined — géén RUNTIME_RENAME_MAP op user-funcs.
             if raw_name in self._defined_func_names or \
                     raw_name in getattr(self, '_cross_backend_funcs', {}):
                 # Self-defined: use C-safe name (with RENAME_MAP for C conflicts)
@@ -6953,44 +8980,141 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     return stmts
 
             args_str = ', '.join(arg_exprs)
-
-            # intern FIX C: nc_str(float_bits) — nc_str() formatteert %lld
+            # printf/nc_printf: eerste arg is const char* fmt — cast expliciet.
+            if c_name in ('nc_printf', 'printf') and arg_exprs:
+                if not arg_exprs[0].strip().startswith('(const char*'):
+                    arg_exprs[0] = f'(const char*)(intptr_t)({arg_exprs[0]})'
+                args_str = ', '.join(arg_exprs)
+            # Pointer-params: cast int64-args expliciet naar int64_t* (de callee-
+            # C-signatuur vraagt pointers; uintptr_t-roundtrip is waarde-besparend).
+            _pkinds = getattr(self, 'func_param_kinds', {}).get(c_name)
+            # NOO-3455 (5dec): runtime-functies zonder geregistreerde param-kinds
+            # (STANDARD_RUNTIME, bv. __nc_string_length) krijgen de 'val'-richting
+            # uit hun tabel-signatuur: een int64-param die een pointer-declared
+            # call-temporary krijgt (int64_t* t = all(arr); length(t)) werd raw
+            # doorgegeven -> 'incompatible pointer to integer conversion' (15
+            # stdlib-modules: interpreter/lexer/macros/mode/xlsx/yaml/...).
+            # Alleen de val-richting wordt toegevoegd; de ptr-richting blijft
+            # voorbehouden aan geregistreerde param-kinds (bestaand gedrag).
+            _sr_kinds_noo3455 = None
+            if not _pkinds:
+                for _sr_key in (c_name, raw_name):
+                    _sr = STANDARD_RUNTIME.get(_sr_key) if _sr_key in STANDARD_RUNTIME else None
+                    if _sr and len(_sr) > 1 and isinstance(_sr[1], (list, tuple)):
+                        _sr_kinds_noo3455 = ['ptr' if '*' in str(_t) else 'val' for _t in _sr[1]]
+                        break
+            if _pkinds:
+                for _ai in range(min(len(arg_exprs), len(_pkinds))):
+                    _ae = arg_exprs[_ai].strip()
+                    _is_ident = _ae.isidentifier()
+                    _ptr_arg = _is_ident and (_ae in getattr(self, '_declared_as_ptr', set())
+                                              or _ae in getattr(self, '_ptr_temporaries', set()))
+                    if _pkinds[_ai] == 'ptr':
+                        _already = _ae.startswith('(int64_t*)')
+                        # NOO-3455 (5dec): de `_declared_as_ptr`-shortcut verviel.
+                        # Een pointer-PARAMETER wordt in de body soms als
+                        # int64-waarde geemit (`int64_t arg = (int64_t)dest`),
+                        # terwijl de naam wel in _declared_as_ptr staat ->
+                        # geen cast -> 'passing int64_t to parameter of type
+                        # int64_t*' (contextlib.nc ffi_copy -> copy__3). De
+                        # uintptr_t-roundtrip is waarde-besparend voor een
+                        # echte pointer-local, dus altijd casten is veilig.
+                        if not _already:
+                            arg_exprs[_ai] = f'(int64_t*)(uintptr_t)({arg_exprs[_ai]})'
+                    elif _pkinds[_ai] == 'val' and _ptr_arg:
+                        # NOO-3455 (4dec): inverse richting — val-param (int64_t)
+                        # krijgt pointer-declared arg → coerce naar int64
+                        # (bijv. noodle_free(ptr_var) via de gewone call-site).
+                        arg_exprs[_ai] = f'(int64_t)(uintptr_t)({_ae})'
+                # NOO-3455 (5dec): args_str opbouwen — de arg_exprs-wijzigingen
+                # hierboven gingen verloren omdat args_str vóór dit blok werd
+                # gezet en alléén in dezuster-takken opnieuw werd samengevoegd
+                # (dead cast: contextlib.nc ffi_copy -> copy__3 bleef zonder
+                # cast). Let op: heen-en-weer-casts zijn waarde-bespareend.
+                args_str = ', '.join(arg_exprs)
+            elif _sr_kinds_noo3455:
+                for _ai in range(min(len(arg_exprs), len(_sr_kinds_noo3455))):
+                    _ae = arg_exprs[_ai].strip()
+                    if _sr_kinds_noo3455[_ai] == 'val' and _ae.isidentifier() and (
+                            _ae in getattr(self, '_declared_as_ptr', set())
+                            or _ae in getattr(self, '_ptr_temporaries', set())):
+                        arg_exprs[_ai] = f'(int64_t)(uintptr_t)({_ae})  /* NOO-3455 val-param */'
+                args_str = ', '.join(arg_exprs)
+            elif (raw_name in getattr(self, '_unknown_extern_fns', set())
+                  or raw_name in getattr(self, '_all_known_funcs', set())) \
+                    and raw_name not in _Noo3455Variadic:
+                # NOO-3455 (5dec): generieke val-richting voor extern-callees met
+                # alléén-int64_t-prototype (geen geregistreerde param-kinds, niet in
+                # STANDARD_RUNTIME): `int64_t* t = expand_all(..); append(obj, t)`
+                # (macros.nc/slice.nc/typecheck.nc-klasse). De callee-prototypes
+                # worden door deze generator zelf met int64_t-params geemit, dus de
+                # cast is waarde-besparend (uintptr_t-roundtrip) en altijd juist.
+                # Let op: _int64_param_externs wordt pas in de post-pass gevuld
+                # (extern-regels worden na de functie-body's ingevoegd), daarom
+                # hier de bronverzamelingen zelf (onbekend extern / cross-module
+                # known-funcs); variadische fmt-functies uitgesloten.
+                for _ai in range(len(arg_exprs)):
+                    _ae = arg_exprs[_ai].strip()
+                    if _ae.isidentifier() and (_ae in getattr(self, '_declared_as_ptr', set())
+                                               or _ae in getattr(self, '_ptr_temporaries', set())):
+                        arg_exprs[_ai] = f'(int64_t)(uintptr_t)({_ae})  /* NOO-3455 i64-extern val-param */'
+                args_str = ', '.join(arg_exprs)
+            # NOO-3455 (5dec): functie-designator als argument. Een NC-fn die als
+            # waarde wordt doorgegeven (contextlib.nc `context_manager_with_callbacks(
+            # timer_enter_wrapper, timer_exit_wrapper, data)`) wordt als kale
+            # functie-designator geemit; de callee-prototypes dragen int64_t-params
+            # -> 'incompatible pointer to integer conversion passing
+            # int64_t (int64_t*) to parameter of type int64_t' (contextlib 10x,
+            # threading_module 2x). Oplossing: adres-vorm + uintptr_t-roundtrip
+            # (waarde-besparend, gelijk aan hoe fnptr's al als int64 reizen).
+            # Alleen als de naam GEEN lokale/param van de huidige functie is
+            # (die schaduwen de functie, _current_local_vars/_current_func_params).
+            for _ai in range(len(arg_exprs)):
+                _ae = arg_exprs[_ai].strip()
+                if (_ae.isidentifier()
+                        and _ae not in getattr(self, '_current_local_vars', set())
+                        and _ae not in getattr(self, '_current_func_params', set())
+                        and (_ae in self.all_func_names or _ae in self._defined_func_names
+                             or _ae in getattr(self, '_unknown_extern_fns', set())
+                             or _ae in getattr(self, '_all_known_funcs', set())
+                             or _ae in STANDARD_RUNTIME or _ae in RENAME_MAP)):
+                    arg_exprs[_ai] = f'(int64_t)(uintptr_t)(&{_ae})  /* NOO-3455 fn-designator */'
+            args_str = ', '.join(arg_exprs)
             # (print van de raw bits, stil fout); een float-argument (f64-var,
             # fmul/fadd/... resultaat, f64-return van een call, float-literal)
             # moet als double geformatteerd worden. Redirect naar
-            # __nc_format_f64(bits, NULL) (intern helper: %g via leeg fmt).
+            # __nc_format_f64(bits, NULL) (internal-ref helper: %g via leeg fmt).
             if (c_name == 'nc_str' and len(arg_exprs) == 1
                     and inst.arguments and self._is_float_value(inst.arguments[0])):
                 _fs_arg = arg_exprs[0]
                 if inst.dest:
                     dest = c_safe_name(inst.dest.name)
                     # zelfde emissie-patroon als to_float-intercept hieronder:
-                    # intern pre-pass stript 'int64_t' en pre-declareert bovenin
-                    stmts.append(f'int64_t {dest} = __nc_format_f64({_fs_arg}, 0);  // intern nc_str(f64)')
+                    # internal-ref pre-pass stript 'int64_t' en pre-declareert bovenin
+                    stmts.append(f'int64_t {dest} = __nc_format_f64({_fs_arg}, 0);  // internal-ref nc_str(f64)')
                 else:
-                    stmts.append(f'__nc_format_f64({_fs_arg}, 0);  // intern nc_str(f64)')
+                    stmts.append(f'__nc_format_f64({_fs_arg}, 0);  // internal-ref nc_str(f64)')
                 return stmts
 
             # Intercept to_float/to_int → use static inline versions for zero overhead
+            # internal-ref: ONVOORWAARDELIJK declareren (géén _declared_locals-guard).
+            # De SELFHOST-046 pre-pass zet CallInst-dests vóóruit in
+            # _declared_locals, dus de oude guard emitte een KALE assignment;
+            # de internal-ref pre-declaratiepass matcht alleen 'int64_t t_NNN ='
+            # regels → t_NNN kreeg nooit een declaratie → C-error
+            # 'use of undeclared identifier'. Het generieke call-pad hieronder
+            # (~r7214) emit óók onvoorwaardelijk; internal-ref normaliseert beide.
             if c_name == 'to_float' and len(arg_exprs) == 1:
                 if inst.dest:
                     dest = c_safe_name(inst.dest.name)
-                    if dest not in self._declared_locals:
-                        stmts.append(f'int64_t {dest} = _nc_to_float({args_str});')
-                        self._declared_locals.add(dest)
-                    else:
-                        stmts.append(f'{dest} = _nc_to_float({args_str});')
+                    stmts.append(f'int64_t {dest} = _nc_to_float({args_str});  // internal-ref')
                 else:
                     stmts.append(f'_nc_to_float({args_str});')
                 return stmts
             if c_name == 'to_int' and len(arg_exprs) == 1:
                 if inst.dest:
                     dest = c_safe_name(inst.dest.name)
-                    if dest not in self._declared_locals:
-                        stmts.append(f'int64_t {dest} = _nc_to_int({args_str});')
-                        self._declared_locals.add(dest)
-                    else:
-                        stmts.append(f'{dest} = _nc_to_int({args_str});')
+                    stmts.append(f'int64_t {dest} = _nc_to_int({args_str});  // internal-ref')
                 else:
                     stmts.append(f'_nc_to_int({args_str});')
                 return stmts
@@ -7000,6 +9124,20 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if c_name in self._func_param_counts and raw_name not in self._overload_names:
                 expected = self._func_param_counts[c_name]
                 if len(arg_exprs) < expected:
+                    # internal-ref: stil aanvullen met '0'-literals maakt under-arity
+                    # calls (ndb_api_connect() -> ndb_api_connect(0,0) -> NULL
+                    # deref -> SEGV) onzichtbaar. De NIR-converter checkt dit nu
+                    # op bron-niveau (_check_call_arity); deze padding blijft
+                    # alleen als vangnet voor calls die de NIR-check niet zag
+                    # (externen zonder prescan-signatuur). Emit een warning op
+                    # stderr zodat het nooit meer volledig stil is.
+                    if raw_name in getattr(self, '_defined_func_names', set()):
+                        import sys as _sys1411
+                        print(
+                            f"[WARN] internal-ref: call to '{raw_name}' with "
+                            f"{len(arg_exprs)} arg(s), expected {expected} — "
+                            f"padding with 0 (NIR arity-check missed this site)",
+                            file=_sys1411.stderr)
                     while len(arg_exprs) < expected:
                         arg_exprs.append('0')
                     args_str = ', '.join(arg_exprs)
@@ -7125,6 +9263,15 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         # Container allocs: base holds a pointer in field 0, must dereference first.
         is_struct_alloc = base_name and base_name in self._struct_alloc_names
 
+        # internal-ref (F8b) lever 4: construct-box -> pool-slot-adres. Vóór de
+        # eerste veld-GEP krijgt de box-pointer het slot-adres
+        # (pool + idx*NSLOT); alle veldwrites landen daarmee direct in de
+        # pool. De set(pool, idx, box) store-back vervalt (seam 4).
+        if (self._pool_inline_enabled() and base_name
+                and base_name in self._pool_inline_cur().get('construct', {})):
+            _pi_p, _pi_i, _pi_n = self._pool_inline_cur()['construct'][base_name]
+            stmts.append(f'{base_name} = (int64_t*)(intptr_t)({_pi_p}) + ({_pi_i}) * {_pi_n};  // internal-ref pool-inline slot-addr')
+
         # Resolve base: for ptr vars declared as int64_t*, use name directly.
         # For val params/gep results holding addresses, resolve normally.
         if base_name and self._is_ptr(base_name):
@@ -7132,7 +9279,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             # GEP results and ptr params are int64_t — resolve normally.
             if base_name in self._declared_as_ptr:
                 if base_name in getattr(self, '_boxed_struct_vars', set()):
-                    # intern: box bevat buffer-pointer — GEP op de buffer, via deref.
+                    # internal-ref: box bevat buffer-pointer — GEP op de buffer, via deref.
                     base = f'*{base_name}'
                 elif is_struct_alloc:
                     base = base_name  # Already int64_t*, IS the struct
@@ -7186,37 +9333,45 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     # parameter may be in _declared_as_ptr but is NOT a struct.
                     stmts.append(f'int64_t {dest} = (int64_t)(((char*){base}) + {idx});')
                 elif is_struct_alloc and base_name and base_name in self._declared_as_ptr:
-                    # SIMD-FIX: Even for declared pointer params, check if it's a float array
-                    elem_check = self._typed_array_elems.get(base_name, 'int64_t')
-                    # intern: *T-params (i32/i16/f64/...) — GEP in sizeof(T)-stappen
-                    # via source_type, ook hier (dit branch-schiert params die Pass 2
-                    # als struct-base markeert; *Point-params vallen hier ook).
-                    if elem_check == 'int64_t' and hasattr(inst, 'source_type') and inst.source_type:
-                        _st = inst.source_type
-                        _prim = None
-                        if isinstance(_st, PrimitiveType):
-                            _prim = _st
-                        elif hasattr(_st, 'primitive'):
-                            _prim = _st.primitive
-                        if _prim and _prim != PrimitiveType.I64:
-                            _PMAP = {PrimitiveType.F32: 'float', PrimitiveType.F64: 'double',
-                                     PrimitiveType.I32: 'int32_t', PrimitiveType.I16: 'int16_t',
-                                     PrimitiveType.I8: 'int8_t', PrimitiveType.BOOL: 'bool'}
-                            elem_check = _PMAP.get(_prim, 'int64_t')
-                    if elem_check == 'float':
-                        self._float_ptr_vars.add(dest)
-                        self._typed_gep_elems[dest] = 'float'
-                        stmts.append(f'int64_t {dest} = (int64_t)((((float*){base_name})) + {idx});  // SIMD float GEP')
-                    elif elem_check == 'double':
-                        self._typed_gep_elems[dest] = 'double'
-                        stmts.append(f'int64_t {dest} = (int64_t)(&{base_name}[{idx}]);  // double GEP')
-                    elif elem_check in ('int32_t', 'int16_t', 'int8_t', 'bool'):
-                        # intern: smalle types — element-GEP + typed load/store tracking
-                        self._typed_gep_elems[dest] = elem_check
-                        stmts.append(f'int64_t {dest} = (int64_t)((({elem_check}*){base_name}) + {idx});  // intern typed param GEP')
+                    # internal-ref fix4: in use_noodledb-mode declarent een
+                    # AllocInst als 'int64_t slot = 0' (handle slot), NIET als
+                    # int64_t*. &slot[idx] is dan illegaal ('subscripted value
+                    # is not an array'). Cast-vorm = zelfde semantiek: slot
+                    # bevat het adres; ((int64_t*)slot)+idx stapt in 8B.
+                    if self.use_noodledb and base_name in getattr(self, '_ndb_handle_slot_decls', set()):
+                        stmts.append(f'int64_t {dest} = (int64_t)(((int64_t*){base_name}) + {idx});  // internal-ref handle-slot GEP')
                     else:
-                        # Struct alloc/param base (int64_t*): &base[idx] indexes into struct fields
-                        stmts.append(f'int64_t {dest} = (int64_t)(&{base_name}[{idx}]);')
+                        # SIMD-FIX: Even for declared pointer params, check if it's a float array
+                        elem_check = self._typed_array_elems.get(base_name, 'int64_t')
+                        # internal-ref: *T-params (i32/i16/f64/...) — GEP in sizeof(T)-stappen
+                        # via source_type, ook hier (dit branch-schiert params die Pass 2
+                        # als struct-base markeert; *Point-params vallen hier óók).
+                        if elem_check == 'int64_t' and hasattr(inst, 'source_type') and inst.source_type:
+                            _st = inst.source_type
+                            _prim = None
+                            if isinstance(_st, PrimitiveType):
+                                _prim = _st
+                            elif hasattr(_st, 'primitive'):
+                                _prim = _st.primitive
+                            if _prim and _prim != PrimitiveType.I64:
+                                _PMAP = {PrimitiveType.F32: 'float', PrimitiveType.F64: 'double',
+                                         PrimitiveType.I32: 'int32_t', PrimitiveType.I16: 'int16_t',
+                                         PrimitiveType.I8: 'int8_t', PrimitiveType.BOOL: 'bool'}
+                                elem_check = _PMAP.get(_prim, 'int64_t')
+                        if elem_check == 'float':
+                            self._float_ptr_vars.add(dest)
+                            self._typed_gep_elems[dest] = 'float'
+                            stmts.append(f'int64_t {dest} = (int64_t)((((float*){base_name})) + {idx});  // SIMD float GEP')
+                        elif elem_check == 'double':
+                            self._typed_gep_elems[dest] = 'double'
+                            stmts.append(f'int64_t {dest} = (int64_t)(&{base_name}[{idx}]);  // double GEP')
+                        elif elem_check in ('int32_t', 'int16_t', 'int8_t', 'bool'):
+                            # internal-ref: smalle types — element-GEP + typed load/store tracking
+                            self._typed_gep_elems[dest] = elem_check
+                            stmts.append(f'int64_t {dest} = (int64_t)((({elem_check}*){base_name}) + {idx});  // internal-ref typed param GEP')
+                        else:
+                            # Struct alloc/param base (int64_t*): &base[idx] indexes into struct fields
+                            stmts.append(f'int64_t {dest} = (int64_t)(&{base_name}[{idx}]);')
                 else:
                     # OPT-002: Check for typed array element tracking
                     elem_type = 'int64_t'
@@ -7242,7 +9397,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                                 elem_type = 'float'
                             elif prim == PrimitiveType.F64:
                                 elem_type = 'double'
-                            # intern: ook niet-float smalle types — GEP moet
+                            # internal-ref: ook niet-float smalle types — GEP moet
                             # in sizeof(elem)-stappen stappen, niet i64-slots.
                             elif prim == PrimitiveType.I32:
                                 elem_type = 'int32_t'
@@ -7289,7 +9444,14 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                             stmts.append(f'int64_t {dest} = (int64_t)(((char*){base}) + ({idx}) * {struct_elem_size});  // struct array GEP')
                         else:
                             # Default: int64_t* (8-byte steps)
-                            stmts.append(f'int64_t {dest} = (int64_t)(((int64_t*){base}) + {idx});')
+                            if getattr(inst, "bounds_check", False) and self._bounds_enabled():
+                                # internal-ref (F5): gecheckte container-index.
+                                # idx is de +2-adjusted index; raw i = idx - 2.
+                                stmts.extend(self._emit_bounds_check(
+                                    dest, base,
+                                    f'(({idx}) - 2)'))
+                            else:
+                                stmts.append(f'int64_t {dest} = (int64_t)(((int64_t*){base}) + {idx});')
             else:
                 # Multi-index: accumulate offsets
                 if is_byte_elem:
@@ -7331,6 +9493,20 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         value = self._resolve_operand(inst.value, stmts)
         dest = c_safe_name(inst.dest.name) if inst.dest else self._new_temp()
 
+        # NOO-3455 (5dec): functie-designator als cast-bron (`fn_name as *void`,
+        # log.nc handler.write_fn). De designator is in C een functie, geen int64
+        # -> 'incompatible pointer to integer conversion initializing int64_t with
+        # int64_t (int64_t*)'. Adres-vorm + uintptr_t-roundtrip, gelijk aan de
+        # argument-vorm in _gen_call. Alleen als de naam geen lokale/param is.
+        _v_noo3455 = value.strip()
+        if (_v_noo3455.isidentifier()
+                and _v_noo3455 not in getattr(self, '_current_local_vars', set())
+                and _v_noo3455 not in getattr(self, '_current_func_params', set())
+                and (_v_noo3455 in self.all_func_names or _v_noo3455 in self._defined_func_names
+                     or _v_noo3455 in getattr(self, '_all_known_funcs', set())
+                     or _v_noo3455 in STANDARD_RUNTIME or _v_noo3455 in RENAME_MAP)):
+            value = f'(int64_t)(uintptr_t)(&{_v_noo3455})  /* NOO-3455 fn-designator cast */'
+
         # Check if source is a pointer (alloc result, ptr param, or ptr-typed var)
         src_is_ptr = False
         if isinstance(inst.value, Register):
@@ -7344,6 +9520,16 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             elif self.var_types.get(src_name) == 'ptr':
                 src_is_ptr = True
 
+        # NOO-3455: `ptr as int64` (dst_type i64) = NC-model int: dest is int64_t,
+        # NIET int64_t*. Anders 'incompatible pointer to integer conversion' zodra de
+        # waarde als int-argument wordt gebruikt (ndb_flat_set(arr, i, row as int64)
+        # in noodledb_sql_executor: 25+ stdlib-modules cc-faal). Echte pointer-casts
+        # (dst_type = struct/ptr) volgen ongewijzigd de tak hieronder.
+        _dt_noo3455 = str(getattr(inst, 'dst_type', '') or '')
+        if src_is_ptr and _dt_noo3455 == 'i64':
+            stmts.append(f'int64_t {dest} = (int64_t)(uintptr_t)({value});  // NOO-3455 ptr -> int64')
+            return stmts
+
         if src_is_ptr:
             # Source is pointer: dest inherits int64_t* (preserves pointer type)
             # But if source was declared as plain int64_t (e.g. call result
@@ -7355,8 +9541,11 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     src_name_raw = self._var_rename[src_name_raw]
                 # If source is a plain int64_t (not in declared_as_ptr/alloc_result),
                 # it was declared as int64_t by a CallInst. Cast explicitly.
-                if (src_name_raw not in self._declared_as_ptr and
-                    src_name_raw not in self._alloc_result_vars):
+                # OPT-006-gepromote scalars ÉN call-result allocs (int64_t-
+                # gedeclare) moeten expliciet gecast; alléén een échte
+                # int64_t*-declaratie (in _declared_as_ptr) mag direct.
+                _src_promoted = src_name_raw in getattr(self, '_scalar_promoted', set())
+                if _src_promoted or src_name_raw not in self._declared_as_ptr:
                     stmts.append(f'int64_t* {dest} = (int64_t*)(uintptr_t){value};')
                 else:
                     stmts.append(f'int64_t* {dest} = {value};')
@@ -7366,7 +9555,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             self._alloc_result_vars.add(dest)
         else:
             # Source is not a pointer (int, literal, etc).
-            # intern: If this is an int→float64 cast (`x as float64`),
+            # internal-ref: If this is an int→float64 cast (`x as float64`),
             # use _nc_to_float to get IEEE754 bits, not raw int assignment.
             src_name_bc = ''
             if isinstance(inst.value, Register):
@@ -7379,10 +9568,22 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                     dst_is_float = True
             if src_is_int and dst_is_float:
                 # int64 → float64: convert integer to IEEE754 double bits
-                stmts.append(f'int64_t {dest} = _nc_to_float({value});  // intern int→float64 cast')
+                # NOO-3455: bron = pointer-declared call-temp (int64_t*) -> eerst naar int64
+                # (rate_limit.nc `bucket = dict_remove(..) as float` -> 'incompatible pointer
+                # to integer conversion passing int64_t* to parameter of type int64_t').
+                if (isinstance(inst.value, Register) and c_safe_name(inst.value.name) in self._ptr_temporaries) \
+                        or value.strip().startswith('(int64_t*)'):
+                    value = f'(int64_t)(uintptr_t)({value})'
+                stmts.append(f'int64_t {dest} = _nc_to_float({value});  // internal-ref int→float64 cast')
+            elif isinstance(inst.value, Register) and self._ptr_temporaries and c_safe_name(inst.value.name) in self._ptr_temporaries:
+                # NOO-3455: bron = call-temp van een pointer-returnende fn
+                # (int64_t*-declared, bv. `dict_remove(...) as *CacheEntry`
+                # in cache.nc). NC-model = alles int64: expliciet naar int64,
+                # anders 'incompatible pointer to integer conversion'.
+                stmts.append(f'int64_t {dest} = (int64_t)(uintptr_t)({value});  // NOO-3455 ptr-call-result -> int64')
             elif not src_is_int and not dst_is_float:
                 # float64 → int64: truncate the double to integer
-                stmts.append(f'int64_t {dest} = _nc_to_int({value});  // intern float64→int cast')
+                stmts.append(f'int64_t {dest} = _nc_to_int({value});  // internal-ref float64→int cast')
             else:
                 stmts.append(f'int64_t {dest} = {value};')
         return stmts
@@ -7395,7 +9596,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
         false_val = self._resolve_operand(inst.false_value, stmts)
         dest = c_safe_name(inst.dest.name) if inst.dest else self._new_temp()
         stmts.append(f'int64_t {dest} = ({cond}) ? {true_val} : {false_val};')
-        # intern: registreer dest zodat latere stores de var kennen
+        # internal-ref: registreer dest zodat latere stores de var kennen
         # (zonder dit fallbackt _resolve_register naar string-const)
         if dest not in self._declared_locals:
             self._declared_locals.add(dest)

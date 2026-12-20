@@ -13,7 +13,7 @@
 // Location: .\src\stdlib_nc\benchmark_noodledb.nc
 
 import noodledb
-import time
+use "time.nc"   // NOO-3455: was `import time` (Python-dialect)
 import string
 
 // =============================================================================
@@ -65,7 +65,7 @@ pub fn generate_key(index: i32) -> string {
 
 fn generate_data(size: i32) -> Array<f32> {
     // Generate array of f32 values
-    let mut data = Array<f32>::new();
+    let mut data = [];
     let mut i = 0;
     while i < size {
         data.push(i as f32 * 0.001);
@@ -80,19 +80,19 @@ fn generate_data(size: i32) -> Array<f32> {
 
 fn benchmark_insert_noodledb() -> f64 {
     let mut backend = MemoryBackend_new();
-    let shape = Array<i32>::from([10, 10]);
+    let shape = [10, 10];
     let data = generate_data(100);
     
-    let start = time.now_unix_ms() as f64;
+    let start = time_now_ms() as f64;
     
     let mut i = 0;
     while i < NUM_RECORDS {
         let key = generate_key(i);
-        let _ = MemoryBackend_store(&mut backend, key, shape.clone(), data.clone());
+        let _ = MemoryBackend_store(backend, key, shape, data);
         i += 1;
     }
     
-    let end = time.now_unix_ms() as f64;
+    let end = time_now_ms() as f64;
     return end - start;
 }
 
@@ -102,19 +102,19 @@ fn benchmark_insert_noodledb() -> f64 {
 
 fn benchmark_query_noodledb() -> f64 {
     let mut backend = MemoryBackend_new();
-    let shape = Array<i32>::from([10, 10]);
+    let shape = [10, 10];
     let data = generate_data(100);
     
     // Pre-populate
     let mut i = 0;
     while i < NUM_RECORDS {
         let key = generate_key(i);
-        let _ = MemoryBackend_store(&mut backend, key, shape.clone(), data.clone());
+        let _ = MemoryBackend_store(backend, key, shape, data);
         i += 1;
     }
     
     // Benchmark queries
-    let start = time.now_unix_ms() as f64;
+    let start = time_now_ms() as f64;
     
     let mut j = 0;
     while j < NUM_RECORDS {
@@ -123,7 +123,7 @@ fn benchmark_query_noodledb() -> f64 {
         j += 1;
     }
     
-    let end = time.now_unix_ms() as f64;
+    let end = time_now_ms() as f64;
     return end - start;
 }
 
@@ -133,7 +133,7 @@ fn benchmark_query_noodledb() -> f64 {
 
 fn benchmark_update_noodledb() -> f64 {
     let mut backend = MemoryBackend_new();
-    let shape = Array<i32>::from([10, 10]);
+    let shape = [10, 10];
     let data = generate_data(100);
     let updated_data = generate_data(200);  // Different size
     
@@ -141,21 +141,21 @@ fn benchmark_update_noodledb() -> f64 {
     let mut i = 0;
     while i < NUM_RECORDS {
         let key = generate_key(i);
-        let _ = MemoryBackend_store(&mut backend, key, shape.clone(), data.clone());
+        let _ = MemoryBackend_store(backend, key, shape, data);
         i += 1;
     }
     
     // Benchmark updates (store overwrites existing)
-    let start = time.now_unix_ms() as f64;
+    let start = time_now_ms() as f64;
     
     let mut j = 0;
     while j < NUM_RECORDS {
         let key = generate_key(j);
-        let _ = MemoryBackend_store(&mut backend, key, shape.clone(), updated_data.clone());
+        let _ = MemoryBackend_store(backend, key, shape, updated_data);
         j += 1;
     }
     
-    let end = time.now_unix_ms() as f64;
+    let end = time_now_ms() as f64;
     return end - start;
 }
 
@@ -165,28 +165,28 @@ fn benchmark_update_noodledb() -> f64 {
 
 fn benchmark_delete_noodledb() -> f64 {
     let mut backend = MemoryBackend_new();
-    let shape = Array<i32>::from([10, 10]);
+    let shape = [10, 10];
     let data = generate_data(100);
     
     // Pre-populate
     let mut i = 0;
     while i < NUM_RECORDS {
         let key = generate_key(i);
-        let _ = MemoryBackend_store(&mut backend, key, shape.clone(), data.clone());
+        let _ = MemoryBackend_store(backend, key, shape, data);
         i += 1;
     }
     
     // Benchmark deletes
-    let start = time.now_unix_ms() as f64;
+    let start = time_now_ms() as f64;
     
     let mut j = 0;
     while j < NUM_RECORDS {
         let key = generate_key(j);
-        let _ = MemoryBackend_delete(&mut backend, key);
+        let _ = MemoryBackend_delete(backend, key);
         j += 1;
     }
     
-    let end = time.now_unix_ms() as f64;
+    let end = time_now_ms() as f64;
     return end - start;
 }
 
@@ -204,10 +204,10 @@ fn run_benchmarks() -> i32 {
     print("");
     
     // Run each benchmark multiple times and take average
-    let mut insert_times = Array<f64>::new();
-    let mut query_times = Array<f64>::new();
-    let mut update_times = Array<f64>::new();
-    let mut delete_times = Array<f64>::new();
+    let mut insert_times = [];
+    let mut query_times = [];
+    let mut update_times = [];
+    let mut delete_times = [];
     
     let mut iter = 0;
     while iter < NUM_ITERATIONS {

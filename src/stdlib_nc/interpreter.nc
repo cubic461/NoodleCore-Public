@@ -17,6 +17,7 @@
 use "memory.nc"
 use "types.nc"
 use "errors.nc"
+use "nir_converter.nc"
 
 // ========================================
 // INTERPRETER ERROR CODES

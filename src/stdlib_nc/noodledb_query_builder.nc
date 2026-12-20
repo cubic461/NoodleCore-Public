@@ -1,4 +1,4 @@
-// noodledb_query_builder.nc - intern: NC Native Query API
+// noodledb_query_builder.nc - internal-ref: NC Native Query API
 // Query builder zonder SQL strings - directe AST constructie + executor calls
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 
@@ -182,7 +182,7 @@ extern fn ndb_arena_alloc_for_qb(size: int64) -> int64
 // Uses raw byte offsets because NC codegen cannot resolve AstNode
 // field layout across module boundaries.
 fn ndb_query_build_ast(q: *NdbQuery) -> int64 {
-    // intern: echte field access op *AstNode — de gedeelde struct
+    // internal-ref: echte field access op *AstNode — de gedeelde struct
     // registry resolveert de layout nu cross-module. De oude
     // qb_ast_set_i64 + AST_OFF_* byte-offset workaround is verwijderd.
     let ast_n: *AstNode = sql_ast_alloc(QB_AST_SELECT) as *AstNode
@@ -216,13 +216,13 @@ fn ndb_query_build_ast(q: *NdbQuery) -> int64 {
 
     // ORDER BY: allocate OrderItem {expr, is_desc, nulls_mode} and set ast.order_by pointer
     // The executor reads ast.order_by (field 17) + ast.num_order_by (field 18).
-    // intern: OrderItem layout: {expr: *AstNode (8), is_desc: int64 (8),
+    // internal-ref: OrderItem layout: {expr: *AstNode (8), is_desc: int64 (8),
     // nulls_mode: int64 (8)} = 24 bytes. nulls_mode = 0 (default PG-semantiek;
     // de query_builder API heeft geen NULLS-optie).
     if q.has_order == 1 {
-        // Allocate OrderItem (24 bytes) — intern: via arena (scope-lifetime
+        // Allocate OrderItem (24 bytes) — internal-ref: via arena (scope-lifetime
         // van ndb_query_execute), niet noodle_alloc (leak bij oude flow).
-        // intern: echte field access op *OrderItem.
+        // internal-ref: echte field access op *OrderItem.
         let ob_item: *OrderItem = ndb_arena_alloc_for_qb(24) as *OrderItem
         // expr = a COLUMN AstNode for the sort column
         let sort_expr: *AstNode = sql_ast_alloc(QB_AST_EXPR_COLUMN) as *AstNode
@@ -232,8 +232,8 @@ fn ndb_query_build_ast(q: *NdbQuery) -> int64 {
         ob_item.expr = sort_expr
         // OrderItem.is_desc at offset 8
         ob_item.is_desc = q.order_desc
-        // intern: nulls_mode at offset 16 — expliciet 0 zetten (arena
-        // hergebruikt geheugen zonder zeroing; intern-les).
+        // internal-ref: nulls_mode at offset 16 — expliciet 0 zetten (arena
+        // hergebruikt geheugen zonder zeroing; internal-ref-les).
         ob_item.nulls_mode = 0
         // Set ast.order_by = &OrderItem
         ast_n.order_by = ob_item as *int64
@@ -262,7 +262,7 @@ extern fn ndb_execute_ast(db: int64, ast: int64,
 
 // Execute the query and return the result set directly
 // No SQL string parsing, no tokenization — direct AST to executor
-// intern: build+exec draait in een eigen arena-scope; na exec wordt de
+// internal-ref: build+exec draait in een eigen arena-scope; na exec wordt de
 // scope (AST + OrderItem) als geheel vrijgegeven — de ResultSet is een
 // aparte alloc en overleeft de scope.
 fn ndb_query_execute(q: *NdbQuery) -> int64 {
@@ -270,7 +270,7 @@ fn ndb_query_execute(q: *NdbQuery) -> int64 {
     let ast: int64 = ndb_query_build_ast(q)
     let rs: int64 = ndb_execute_ast(q.db, ast, null_ptr() as int64, 0)
     ndb_arena_pop_free()
-    noodle_free(q as int64)
+    noodle_free(q)
     return rs
 }
 

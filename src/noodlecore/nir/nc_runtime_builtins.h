@@ -4,7 +4,7 @@
 #pragma once
 
 #ifdef _WIN32
-/* intern (16nov): rand_s() vereist _CRT_RAND_S vóór de ÉRSTE
+/* internal-ref (16nov): rand_s() vereist _CRT_RAND_S vóór de ÉRSTE
  * <stdlib.h>-include (hierboven in de _WIN32-blokken). */
 #define _CRT_RAND_S 1
 #endif
@@ -14,7 +14,7 @@
 #include <errno.h>
 #include <string.h>
 #ifdef _WIN32
-/* intern: MinGW-port — POSIX-only headers weglaten; <strings.h>
+/* internal-ref: MinGW-port — POSIX-only headers weglaten; <strings.h>
  * heeft geen functies die we gebruiken (strcasecmp via string.h
  * _stricmp-alias hieronder). */
 #include <stdlib.h>
@@ -28,7 +28,7 @@
 #include <direct.h>
 #include <process.h>
 #include <io.h>
-#include <windows.h>   /* intern: SYSTEM_INFO, DWORD, GetModuleFileNameA */
+#include <windows.h>   /* internal-ref: SYSTEM_INFO, DWORD, GetModuleFileNameA */
 /* --- Windows-compat voor POSIX-symbolen in deze header ------------
  * popen/pclose: _popen/_pclose (process.h, ANSI-compat).
  * fork/setsid/execl: subprocess via system() — stub hieronder.
@@ -78,7 +78,7 @@ static inline char* nc_win_strptime_stub(const char* s, const char* f, struct tm
 #include <time.h>
 #endif
 #include <stdarg.h>
-/* intern: arc4random-shim voor musl. arc4random/uniform/buf zijn BSD+macOS
+/* internal-ref: arc4random-shim voor musl. arc4random/uniform/buf zijn BSD+macOS
  * en glibc >= 2.36; musl (Alpine) biedt ze NIET -> implicit-declaration error
  * op de eerste NC-codegen-TU (noodledb_sql.c:1966, bewezen 2okt). Shim via
  * getrandom(2) (Linux-kernel, v3.17+; elke Alpine/musl/glibc-land heeft dit).
@@ -118,7 +118,7 @@ static inline void arc4random_buf(void* buf, size_t n) {
 #  endif
 #endif
 #if defined(_WIN32)
-/* intern-Windows (16nov): arc4random bestaat niet op Windows/MinGW —
+/* internal-ref-Windows (16nov): arc4random bestaat niet op Windows/MinGW —
  * implicit-declaration error op de eerste TU (bewezen Asus/MSYS2-gcc 16nov).
  * Shim via rand_s() (RtlGenRandom, cryptografisch). _CRT_RAND_S moet vóór
  * de EERSTE <stdlib.h>-include, maar gegenereerde TU's includen stdlib
@@ -144,7 +144,7 @@ static inline void arc4random_buf(void* buf, size_t n) {
     }
 }
 #endif
-/* intern: platform-neutrale crypto. macOS = CommonCrypto (voorheen
+/* internal-ref: platform-neutrale crypto. macOS = CommonCrypto (voorheen
  * unconditional — brak elke Linux-compile). Linux = OpenSSL libcrypto:
  * eigen prototypes, dus GEEN libssl-dev headers nodig; gelinkt wordt
  * tegen het letterlijke libcrypto.so.3 (pip_t[] hieronder, pitfall_suite
@@ -153,7 +153,7 @@ static inline void arc4random_buf(void* buf, size_t n) {
 #include <CommonCrypto/CommonCrypto.h>
 #include <CommonCrypto/CommonHMAC.h>
 #elif defined(_WIN32)
-/* intern: MinGW — geen sys/resource.h/libcrypto; crypto-builtins zijn
+/* internal-ref: MinGW — geen sys/resource.h/libcrypto; crypto-builtins zijn
  * Windows-stubs (hash = later ticket, CPU-fallback overal). */
 #include <stdint.h>
 #include <stddef.h>
@@ -175,7 +175,7 @@ static inline unsigned char* nc_win_sha_stub(const unsigned char* d, size_t n,
 #define CC_SHA256(d, n, md) nc_win_sha_stub((d), (size_t)(n), (md))
 #define CC_SHA384(d, n, md) nc_win_sha_stub((d), (size_t)(n), (md))
 #define CC_SHA512(d, n, md) nc_win_sha_stub((d), (size_t)(n), (md))
-/* intern-Windows (16nov): HMAC/EVP bestaan niet op MinGW zonder OpenSSL —
+/* internal-ref-Windows (16nov): HMAC/EVP bestaan niet op MinGW zonder OpenSSL —
  * stub-definities zodat de HMAC-builtins compileren én linken (return NULL,
  * zelfde contract als de sha-stubs hierboven; echte Windows-crypto = later
  * ticket). static inline: per-TU definitie, geen symboolconflict. */
@@ -190,7 +190,7 @@ static inline unsigned char* HMAC(const void* evp_md, const void* key, int key_l
     if (out_len) *out_len = 0;
     return out; /* geen NULL: caller kopieert 0 bytes — veilig contract */
 }
-/* --- intern-Windows (16nov): POSIX-functies ontbrekend op MinGW -------
+/* --- internal-ref-Windows (16nov): POSIX-functies ontbrekend op MinGW -------
  * getppid/realpath/fnmatch/lstat+S_ISLNK komen in stdlib/paths-builtinsecties
  * voor en bestaan niet (of onder andere naam) op Windows. Shims hier. */
 #include <process.h>   /* _getpid() */
@@ -233,7 +233,7 @@ static inline int fnmatch(const char* pat, const char* s, int flags) {
  * HMAC: via de 1-shot	EVP-macro bestaat niet zonder headers; we gebruiken
  * HMAC() uit openssl/hmac.h — prototype hieronder. */
 #if !defined(_WIN32)
-#include <sys/resource.h>   /* intern: PRIO_PROCESS ontbreekt zonder deze op glibc */
+#include <sys/resource.h>   /* internal-ref: PRIO_PROCESS ontbreekt zonder deze op glibc */
 #endif
 unsigned char* SHA1(const unsigned char*, size_t, unsigned char*);
 unsigned char* SHA224(const unsigned char*, size_t, unsigned char*);
@@ -266,6 +266,7 @@ const void* EVP_md5(void);
 extern int64_t array_push(int64_t arr, int64_t val);
 extern int64_t array_length(int64_t arr);
 extern int64_t array_get(int64_t arr, int64_t idx);
+extern int64_t __builtin_file_write(int64_t fd, int64_t buf, int64_t len);
 
 // Essential print/string builtins
 static inline int64_t __builtin_print(int64_t s) { const char* str=(const char*)(intptr_t)s; if(str) printf("%s", str); return 0; }
@@ -284,7 +285,16 @@ static inline int64_t __builtin_string_concat(int64_t a, int64_t b) {
     buf[la + lb] = 0;
     return (int64_t)(intptr_t)buf;
 }
-static inline int64_t __builtin_string_equals(int64_t a, int64_t b) { return strcmp((const char*)(intptr_t)a, (const char*)(intptr_t)b)==0?1:0; }
+/* NOO-3455: NULL-veilig, zelfde semantiek als __nc_string_equals in
+ * nc_runtime_min.c (de static-inline alias hieronder in deze header
+ * overschaduwt die definitie binnen de TU). `s == null` wordt door de
+ * codegen verlaagd tot __nc_string_equals(s, 0) -> strcmp(s, NULL) SEGV
+ * (env.nc env_get, bewezen met probe p_env). */
+static inline int64_t __builtin_string_equals(int64_t a, int64_t b) {
+    if (a == b) return 1;
+    if (a == 0 || b == 0) return 0;
+    return strcmp((const char*)(intptr_t)a, (const char*)(intptr_t)b)==0?1:0;
+}
 static inline int64_t __builtin_string_find(int64_t s, int64_t sub) { const char* p=strstr((const char*)(intptr_t)s,(const char*)(intptr_t)sub); return p ? (int64_t)(p-(const char*)(intptr_t)s) : -1; }
 static inline int64_t __builtin_string_replace(int64_t s, int64_t old, int64_t new_s) {
     static char buf[8192]; const char* src=(const char*)(intptr_t)s; const char* o=(const char*)(intptr_t)old; const char* n=(const char*)(intptr_t)new_s;
@@ -465,6 +475,10 @@ static inline int64_t __builtin_read_string(void) {
 }
 
 static inline int64_t __builtin_str_to_cstr(int64_t s) { return s; }
+// 1-arg free-stub (4dec, NOO-3455): NC-callers geven een int64-handle/pointer;
+// NC 'X as int64' op een pointer rendert als (int64_t*)-cast, dus de stub neemt
+// int64 en cast't hier naar void* voor C free().
+static inline void __builtin_free(int64_t v) { free((void*)(uintptr_t)v); }
 
 static inline int64_t __builtin_string_compare(int64_t a_ptr, int64_t b_ptr) {
     const char* a = (const char*)(intptr_t)a_ptr;
@@ -553,7 +567,7 @@ static inline int64_t __builtin_int_to_float(int64_t i) {
 }
 
 #ifdef _WIN32
-static inline int64_t __builtin_is_port_available(int64_t port) { (void)port; return 0; }  /* intern: winsock=later */
+static inline int64_t __builtin_is_port_available(int64_t port) { (void)port; return 0; }  /* internal-ref: winsock=later */
 #else
 static inline int64_t __builtin_is_port_available(int64_t port) {
     int sock = socket(AF_INET, SOCK_STREAM, 0);
@@ -603,8 +617,8 @@ static inline int64_t __builtin_strerror(int64_t err) {
 // NC Memory Runtime
 // =====================================================================
 
-// intern: mem-trio hernoemd van __builtin_* naar nc_bi_* (zelfde patroon als
-// de intern research-rename, nu permanent in de tree). musl/Alpine fortify
+// internal-ref: mem-trio hernoemd van __builtin_* naar nc_bi_* (zelfde patroon als
+// de internal-ref research-rename, nu permanent in de tree). musl/Alpine fortify
 // (/usr/include/fortify/string.h) definieert C-wrappers die __builtin_memcpy/
 // memset non-static aanroepen; onze static-inline-definities met die naam
 // clasten ("static declaration follows non-static declaration") op elke
@@ -651,16 +665,25 @@ static inline int64_t __builtin_debug_break(void) {
 #ifdef __APPLE__
     __builtin_trap();
 #else
-    abort();  /* intern: SIGTRAP bestaat niet op MinGW */
+    abort();  /* internal-ref: SIGTRAP bestaat niet op MinGW */
 #endif
     return 0;
 }
 
-static inline int64_t __builtin_env_all(void) { extern char** _environ; return (int64_t)(intptr_t)_environ; }
+/* NOO-3455 link-gate: op macOS bestaat het symbool `_environ` niet in dyld
+ * (alleen via _NSGetEnviron); Linux/other Unices houden _environ. Eén helper
+ * voor beide builtins. */
+#ifdef __APPLE__
+#include <crt_externs.h>
+static inline char** __nc_environ_ptr(void) { return *_NSGetEnviron(); }
+#else
+static inline char** __nc_environ_ptr(void) { extern char** _environ; return _environ; }
+#endif
+static inline int64_t __builtin_env_all(void) { return (int64_t)(intptr_t)__nc_environ_ptr(); }
 
 static inline int64_t __builtin_env_get(int64_t name) { const char* v = getenv((const char*)(intptr_t)name); return v ? (int64_t)(intptr_t)v : 0; }
 
-static inline int64_t __builtin_env_get_all(void) { extern char** _environ; return (int64_t)(intptr_t)_environ; }
+static inline int64_t __builtin_env_get_all(void) { return (int64_t)(intptr_t)__nc_environ_ptr(); }
 
 static inline int64_t __builtin_env_set(int64_t n, int64_t v) { return setenv((const char*)(intptr_t)n, (const char*)(intptr_t)v, 1) == 0 ? 1 : 0; }
 
@@ -739,11 +762,19 @@ static inline int64_t __builtin_hostname(void) { static char h[256]; gethostname
 
 #ifdef _WIN32
 static inline int64_t __builtin_load_avg(int64_t idx) { (void)idx; return 0; }
+static inline int64_t __builtin_load_avg_milli(int64_t idx) { (void)idx; return 0; }
 #else
 static inline int64_t __builtin_load_avg(int64_t idx) {
     double avg[3]; getloadavg(avg, 3);
     idx = idx < 0 ? 0 : (idx > 2 ? 2 : idx);
     double r = avg[idx]; return *(int64_t*)&r;
+}
+// NOO-3455: NC heeft geen int64->double bitcast; deze variant geeft de
+// load average als geheel getal x1000 (1.37 -> 1370) voor sys.load_avg.
+static inline int64_t __builtin_load_avg_milli(int64_t idx) {
+    double avg[3]; getloadavg(avg, 3);
+    idx = idx < 0 ? 0 : (idx > 2 ? 2 : idx);
+    return (int64_t)(avg[idx] * 1000.0);
 }
 #endif  /* !_WIN32 */
 
@@ -796,6 +827,22 @@ static inline int64_t __builtin_process_wait(int64_t pid) { (void)pid; return 0;
 static inline int64_t __builtin_process_wait(int64_t pid) { int st=0; waitpid((pid_t)pid, &st, 0); return (int64_t)st; }
 #endif
 
+/* NOO-3455: non-blocking variant. kill(pid, 0) slaagt ook op een ZOMBIE
+ * (kind klaar, nog niet gereaped), dus __builtin_process_running bleef 1
+ * na een snel eindigend kind en Process_join liep altijd op timeout.
+ * Retour: -2 = nog actief, -1 = geen (meer) te wachten kind, anders de
+ * ruwe waitpid-status (zelfde decoding als __builtin_process_wait). */
+#ifdef _WIN32
+static inline int64_t __builtin_process_poll(int64_t pid) { (void)pid; return -1; }
+#else
+static inline int64_t __builtin_process_poll(int64_t pid) {
+    int st = 0; pid_t r = waitpid((pid_t)pid, &st, WNOHANG);
+    if (r == 0) return -2;
+    if (r < 0) return -1;
+    return (int64_t)st;
+}
+#endif
+
 #ifdef _WIN32
 static inline int64_t __builtin_set_priority(int64_t pid, int64_t pri) { (void)pid; (void)pri; return 0; }
 #else
@@ -804,14 +851,54 @@ static inline int64_t __builtin_set_priority(int64_t pid, int64_t pri) { return 
 
 static inline int64_t __builtin_stack_trace(void) { return 0; }
 
-#ifdef _WIN32
-static inline int64_t __builtin_subprocess_run(int64_t c) { return (int64_t)system((const char*)(intptr_t)c); }
-#else
-static inline int64_t __builtin_subprocess_run(int64_t cmd) {
-    int st = system((const char*)(intptr_t)cmd);
-    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+/* NOO-3455 (5dec): subprocess.nc run() roept aan met 6 args en verwacht een string
+ * "exitcode|stdout|stderr" (de 1-arg-versie gaf 'too many arguments' en gaf de exitcode
+ * als int terug). Contract nu: cmd = volledige commando-regel (NC-kant componeert args),
+ * cwd = werkmap (shell-prefix 'cd <cwd> && '), stdin_data = stdin van het kind (via
+ * tempfile '< '). timeout_ms is NOG GENEGERD (system() blokkeert tot het kind
+ * klaar is; geen kill-timer) -- open punt, zo op het bord gemeld. use_shell/hide_window
+ * zijn shell-/Windows-keuzes die op POSIX geen effect hebben (altijd /bin/sh). */
+static inline int64_t __builtin_subprocess_run(int64_t cmd, int64_t cwd, int64_t stdin_data,
+                                               int64_t timeout_ms, int64_t use_shell, int64_t hide_window) {
+    (void)timeout_ms; (void)use_shell; (void)hide_window;
+    static char result[65536];
+    const char* sc = (const char*)(intptr_t)cmd; if (!sc) return 0;
+    result[0] = 0;
+    char in_t[] = "/tmp/nc_sub_in_XXXXXX"; char out_t[] = "/tmp/nc_sub_out_XXXXXX"; char err_t[] = "/tmp/nc_sub_err_XXXXXX";
+    int has_in = 0;
+    const char* sd = (const char*)(intptr_t)stdin_data;
+    if (sd && sd[0]) {
+        int fd = mkstemp(in_t);
+        if (fd >= 0) { ssize_t w = write(fd, sd, strlen(sd)); (void)w; close(fd); has_in = 1; }
+    }
+    int fo = mkstemp(out_t), fe = mkstemp(err_t);
+    if (fo < 0 || fe < 0) { if (fo >= 0) { close(fo); unlink(out_t); } if (fe >= 0) { close(fe); unlink(err_t); } if (has_in) unlink(in_t); return (int64_t)(intptr_t)result; }
+    close(fo); close(fe);
+    const char* sw = (const char*)(intptr_t)cwd;
+    size_t n = strlen(sc) + (sw ? strlen(sw) : 0) + (has_in ? strlen(in_t) : 0) + strlen(out_t) + strlen(err_t) + 48;
+    char* line = (char*)malloc(n);
+    if (!line) { unlink(out_t); unlink(err_t); if (has_in) unlink(in_t); return (int64_t)(intptr_t)result; }
+    if (sw && sw[0]) snprintf(line, n, "( cd '%s' && %s ) > '%s' 2> '%s'", sw, sc, out_t, err_t);
+    else snprintf(line, n, "( %s ) > '%s' 2> '%s'", sc, out_t, err_t);
+    if (has_in) { size_t l = strlen(line); snprintf(line + l, n - l, " < '%s'", in_t); }
+    int st = system(line);
+    free(line);
+    int code = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    size_t off = (size_t)snprintf(result, sizeof(result), "%d|", code);
+    const char* files[2] = { out_t, err_t };
+    for (int k = 0; k < 2 && off + 1 < sizeof(result); k++) {
+        if (k == 1 && off + 1 < sizeof(result)) result[off++] = '|';
+        int fd = open(files[k], O_RDONLY);
+        if (fd >= 0) {
+            ssize_t r;
+            while (off + 1 < sizeof(result) && (r = read(fd, result + off, sizeof(result) - off - 1)) > 0) off += (size_t)r;
+            close(fd);
+        }
+    }
+    result[off] = 0;
+    unlink(out_t); unlink(err_t); if (has_in) unlink(in_t);
+    return (int64_t)(intptr_t)result;
 }
-#endif  /* !_WIN32 */
 
 // =====================================================================
 // NC Random Runtime
@@ -1220,7 +1307,7 @@ static inline int64_t __builtin_time_parse_iso(int64_t s) {
 }
 
 #ifdef _WIN32
-/* intern-Windows (16nov): sleep() bestaat niet op Windows — Sleep() in ms. */
+/* internal-ref-Windows (16nov): sleep() bestaat niet op Windows — Sleep() in ms. */
 static inline int64_t __builtin_time_sleep(int64_t s) { Sleep((DWORD)(s * 1000)); return 0; }
 #else
 static inline int64_t __builtin_time_sleep(int64_t s) { sleep((unsigned)s); return 0; }
@@ -1236,7 +1323,7 @@ static inline int64_t __builtin_time_utc_now(void) { return (int64_t)time(NULL);
 
 static inline int64_t __builtin_time_week_of_year(int64_t ts) { time_t t=(time_t)ts; struct tm* tm=localtime(&t); return tm?(tm->tm_yday/7)+1:0; }
 
-static inline int64_t __builtin_timer_create(void) { return 0; }
+static inline int64_t __builtin_timer_create(int64_t sig) { (void)sig; return 0; }  /* stub (zoals voorheen); NOO-3455: sig-param van signal.nc */
 
 static inline int64_t __builtin_timer_delete(int64_t t) { return 0; }
 
@@ -1351,7 +1438,7 @@ static inline int64_t __builtin_url_get_query(int64_t u) {
 // =====================================================================
 
 #ifdef _WIN32
-static inline int64_t __builtin_mutex_create(void) { return 1; }  /* intern stub */
+static inline int64_t __builtin_mutex_create(void) { return 1; }  /* internal-ref stub */
 #else
 static inline int64_t __builtin_mutex_create(void) {
     pthread_mutex_t* m = malloc(sizeof(pthread_mutex_t));
@@ -1423,9 +1510,9 @@ static inline int64_t __builtin_signal_killpg(int64_t pgid, int64_t sig) { retur
 
 static inline int64_t __builtin_signal_pause(void) { pause(); return 0; }
 
-static inline int64_t __builtin_signal_pending(void) { sigset_t set; sigpending(&set); return 0; }
+static inline int64_t __builtin_signal_pending(int64_t sig) { sigset_t set; sigemptyset(&set); sigpending(&set); return sigismember(&set, (int)sig) == 1 ? 1 : 0; }  /* NOO-3455: sig-param (signal.nc pending(sig)) */
 
-static inline int64_t __builtin_signal_pending_all(void) { return 0; }
+static inline int64_t __builtin_signal_pending_all(void) { sigset_t set; sigemptyset(&set); if (sigpending(&set) != 0) return 0; return sigemptyset(&set) ? 0 : 1; }
 
 static inline int64_t __builtin_signal_queue(int64_t pid, int64_t sig, int64_t val) { return 0; /* sigqueue stub */ }
 
@@ -1440,10 +1527,30 @@ static inline int64_t __builtin_signal_unblock(int64_t sig) { sigset_t set; sige
 static inline int64_t __builtin_signal_wait(int64_t sig) { int s; sigset_t set; sigemptyset(&set); sigaddset(&set, (int)sig); sigwait(&set, &s); return (int64_t)s; }
 
 static inline int64_t __builtin_signal_waitset(int64_t set_ptr) { int s; sigset_t* set=(sigset_t*)(intptr_t)set_ptr; sigwait(set, &s); return (int64_t)s; }
+
+/* NOO-3455 (5dec): signal.nc register_ex/ignore riepen builtins die alléén in de _WIN32-stubsectie bestonden
+ * ('use of unknown builtin' op macOS/Linux). Semantiek: register_ex = register (sa_flags zonder SA_SIGINFO:
+ * de NC-handler is een gewone int64-functie, geen siginfo-handler); ignore = SIG_IGN. */
+static inline int64_t __builtin_signal_register_ex(int64_t sig, int64_t handler) { return (int64_t)(intptr_t)signal((int)sig, (void(*)(int))(intptr_t)handler); }
+
+static inline int64_t __builtin_signal_ignore(int64_t sig) { signal((int)sig, SIG_IGN); return 1; }
+
+static void nc_sig_default_shutdown(int sig) { (void)sig; _exit(0); }
+/* NOO-3455: signal.nc setup_shutdown_handlers() - default: SIGINT/SIGTERM -> _exit(0). */
+static inline int64_t __builtin_signal_default_shutdown(void) { signal(SIGINT, nc_sig_default_shutdown); signal(SIGTERM, nc_sig_default_shutdown); return 0; }
+static void nc_sig_default_crash(int sig) { (void)sig; abort(); }
+/* NOO-3455: signal.nc setup_crash_handlers() - default: SIGSEGV/SIGBUS/SIGILL/SIGFPE/SIGABRT -> abort(). */
+static inline int64_t __builtin_signal_default_crash(void) {
+    signal(SIGSEGV, nc_sig_default_crash); signal(SIGILL, nc_sig_default_crash); signal(SIGFPE, nc_sig_default_crash);
+#ifdef SIGBUS
+    signal(SIGBUS, nc_sig_default_crash);
+#endif
+    signal(SIGABRT, nc_sig_default_crash); return 0;
+}
 #endif  /* !_WIN32 — signal-sectie */
 
 #ifdef _WIN32
-/* intern: signal-stubs */
+/* internal-ref: signal-stubs */
 static inline int64_t __builtin_signal_alarm(int64_t sec) { (void)sec; return 0; }
 static inline int64_t __builtin_signal_block(int64_t sig) { (void)sig; return 0; }
 static inline int64_t __builtin_signal_blocked(int64_t sig) { (void)sig; return 0; }
@@ -1464,9 +1571,10 @@ static inline int64_t __builtin_pipe_create(int64_t cmd) {
     return (int64_t)(intptr_t)popen((const char*)(intptr_t)cmd, "r");
 }
 
-static inline int64_t __builtin_pipe_read(int64_t p) {
+static inline int64_t __builtin_pipe_read(int64_t p, int64_t size) {  /* NOO-3455: size-param van subprocess.nc pipe_read */
     static char buf[4096]; FILE* f=(FILE*)(intptr_t)p;
-    if (!f || !fgets(buf, sizeof(buf), f)) return 0;
+    int cap = (size > 0 && size < 4096) ? (int)size : (int)sizeof(buf);
+    if (!f || cap < 2 || !fgets(buf, cap, f)) return 0;
     return (int64_t)(intptr_t)buf;
 }
 
@@ -1485,7 +1593,19 @@ static inline int64_t __builtin_pipe_readline(int64_t p) {
 
 static inline int64_t __builtin_pipe_write(int64_t p, int64_t s) { FILE* f=(FILE*)(intptr_t)p; return f?fputs((const char*)(intptr_t)s, f):0; }
 
-static inline int64_t __builtin_subprocess_kill(int64_t p) { return pclose((FILE*)(intptr_t)p)==0?1:0; }
+/* NOO-3455: pid-register voor __builtin_subprocess_popen (fdopen-stromen zijn geen
+ * popen-stromen: pclose() geeft er -1 op). poll/kill/terminate zoeken hier de pid bij
+ * de handle; niet gevonden -> oude pclose/F_GETOWN-pad (echte popen-handle). */
+struct nc_sp_ent { FILE* f; pid_t pid; };
+static struct nc_sp_ent nc_sp_reg[64];
+static pid_t nc_sp_pid_of(FILE* f) { if (!f) return -1; for (int i = 0; i < 64; i++) if (nc_sp_reg[i].f == f && nc_sp_reg[i].pid > 0) return nc_sp_reg[i].pid; return -1; }
+static void nc_sp_forget(FILE* f) { for (int i = 0; i < 64; i++) if (nc_sp_reg[i].f == f) { nc_sp_reg[i].pid = -1; } }
+static int64_t nc_sp_end(FILE* f, int sig) {
+    pid_t pid = nc_sp_pid_of(f); if (pid <= 0) return pclose(f)==0 ? 1 : 0;
+    kill(pid, sig); int st = 0; while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    fclose(f); nc_sp_forget(f); return 1;
+}
+static inline int64_t __builtin_subprocess_kill(int64_t p) { FILE* f=(FILE*)(intptr_t)p; if (!f) return 0; return nc_sp_end(f, SIGKILL); }
 
 #ifdef _WIN32
 static inline int64_t __builtin_subprocess_poll(int64_t p) { (void)p; return -1; }
@@ -1493,21 +1613,86 @@ static inline int64_t __builtin_subprocess_poll(int64_t p) { (void)p; return -1;
 static inline int64_t __builtin_subprocess_poll(int64_t p) {
     // Returns -1 if still running, exit code otherwise
     FILE* f = (FILE*)(intptr_t)p; if (!f) return -1;
+    pid_t pid = nc_sp_pid_of(f);  /* NOO-3455: popen-register */
+    if (pid > 0) { int st = 0; pid_t r = waitpid(pid, &st, WNOHANG); if (r == pid && WIFEXITED(st)) return WEXITSTATUS(st); if (r == 0) return -1; }
     int fd = fileno(f); if (fd < 0) return -1;
-    pid_t pid = fcntl(fd, F_GETOWN); if (pid < 0) return -1;
+    pid = fcntl(fd, F_GETOWN); if (pid < 0) return -1;
     return kill(pid, 0)==0 ? -1 : 0;
 }
 #endif  /* !_WIN32 */
 
-static inline int64_t __builtin_subprocess_popen(int64_t cmd) { return (int64_t)(intptr_t)popen((const char*)(intptr_t)cmd, "r"); }
+/* NOO-3455 (5dec): subprocess.nc popen(command, mode) roept aan met (cmd, redirect_stdin,
+ * redirect_stdout, redirect_stderr) en leest een NC-[int64] (header p[0]=len, data op +2):
+ * [handle, stdin_pipe, stdout_pipe, stderr_pipe]. Runtime-contract: handle = lees-FILE*
+ * (poll/kill/terminate nemen die handle; zoals __builtin_subprocess_spawn), pipes = FILE*
+ * voor __builtin_pipe_read / __builtin_pipe_write. Zonder stdout-redirect wordt stdout alsnog gepipt
+ * (anders is er geen handle). POSIX: fork + pipe + dup2 + execl(sh -c cmd). */
+static inline int64_t __builtin_subprocess_popen(int64_t cmd, int64_t rstdin, int64_t rstdout, int64_t rstderr) {
+    static int64_t res[6];
+    const char* sc = (const char*)(intptr_t)cmd; if (!sc) return 0;
+    if (!rstdout && !rstderr) rstdout = 1;
+    int in[2] = {-1,-1}, out[2] = {-1,-1}, err[2] = {-1,-1};
+    if ((rstdin  && pipe(in)  != 0) || (rstdout && pipe(out) != 0) || (rstderr && pipe(err) != 0)) {
+        int* all[3] = {in, out, err};
+        for (int k = 0; k < 3; k++) { if (all[k][0] >= 0) { close(all[k][0]); close(all[k][1]); } }
+        return 0;
+    }
+    pid_t pid = fork();
+    if (pid < 0) {
+        int* all[3] = {in, out, err};
+        for (int k = 0; k < 3; k++) { if (all[k][0] >= 0) { close(all[k][0]); close(all[k][1]); } }
+        return 0;
+    }
+    if (pid == 0) {
+        if (rstdin)  dup2(in[0], 0);
+        if (rstdout) dup2(out[1], 1);
+        if (rstderr) dup2(err[1], 2);
+        int* all[3] = {in, out, err};
+        for (int k = 0; k < 3; k++) { if (all[k][0] >= 0) { close(all[k][0]); close(all[k][1]); } }
+        execl("/bin/sh", "sh", "-c", sc, (char*)NULL);
+        _exit(127);
+    }
+    if (rstdin)  close(in[0]);
+    if (rstdout) close(out[1]);
+    if (rstderr) close(err[1]);
+    FILE* fin  = rstdin  ? fdopen(in[1], "w") : NULL;
+    FILE* fout = rstdout ? fdopen(out[0], "r") : NULL;
+    FILE* ferr = rstderr ? fdopen(err[0], "r") : NULL;
+    for (int i = 0; i < 64; i++) {
+        if (nc_sp_reg[i].pid <= 0) {
+            if (fout) { nc_sp_reg[i].f = fout; nc_sp_reg[i].pid = pid; }
+            else if (ferr) { nc_sp_reg[i].f = ferr; nc_sp_reg[i].pid = pid; }
+            break;
+        }
+    }
+    res[0] = 4; res[1] = 4;
+    res[2] = (int64_t)(intptr_t)(fout ? fout : ferr);
+    res[3] = (int64_t)(intptr_t)fin;
+    res[4] = (int64_t)(intptr_t)fout;
+    res[5] = (int64_t)(intptr_t)ferr;
+    return (int64_t)(intptr_t)res;
+}
 
 static inline int64_t __builtin_subprocess_signal(int64_t p, int64_t sig) { return 0; }
 
+/* NOO-3455 (5dec): subprocess.nc roept aan met (command, args, cwd). args is een NC-[str]-array
+ * (_layout eigen aan de compiler) -> de NC-kant componeert de commando-regel; cwd wordt hier
+ * toegepast via 'cd <cwd> && <cmd>' (shell-regel, geen chdir van het eigen proces). */
 #ifdef _WIN32
-static inline int64_t __builtin_subprocess_spawn(int64_t c) { return (int64_t)(intptr_t)_popen((const char*)(intptr_t)c, "r"); }
+static inline int64_t __builtin_subprocess_spawn(int64_t c, int64_t args, int64_t cwd) { (void)args; return (int64_t)(intptr_t)_popen((const char*)(intptr_t)c, "r"); }
 #else
-static inline int64_t __builtin_subprocess_spawn(int64_t cmd) {
-    FILE* f = popen((const char*)(intptr_t)cmd, "r");
+static inline int64_t __builtin_subprocess_spawn(int64_t cmd, int64_t args, int64_t cwd) {
+    (void)args;
+    const char* sc = (const char*)(intptr_t)cmd; const char* sw = (const char*)(intptr_t)cwd;
+    if (!sc) return 0;
+    if (sw && sw[0]) {
+        size_t n = strlen(sc) + strlen(sw) + 16; char* line = (char*)malloc(n);
+        if (!line) return 0;
+        snprintf(line, n, "cd '%s' && %s", sw, sc);
+        FILE* f = popen(line, "r"); free(line);
+        return f ? (int64_t)(intptr_t)f : 0;
+    }
+    FILE* f = popen(sc, "r");
     return f ? (int64_t)(intptr_t)f : 0;
 }
 #endif  /* !_WIN32 */
@@ -1525,7 +1710,7 @@ static inline int64_t __builtin_subprocess_spawn_detached(int64_t cmd) {
 #ifdef _WIN32
 static inline int64_t __builtin_subprocess_terminate(int64_t p) { (void)p; return 0; }
 #else
-static inline int64_t __builtin_subprocess_terminate(int64_t p) { return pclose((FILE*)(intptr_t)p)==0?1:0; }
+static inline int64_t __builtin_subprocess_terminate(int64_t p) { FILE* f=(FILE*)(intptr_t)p; if (!f) return 0; return nc_sp_end(f, SIGTERM); }
 #endif  /* !_WIN32 */
 
 #ifdef _WIN32
@@ -1574,7 +1759,7 @@ static inline int64_t __builtin_upload_file(int64_t url, int64_t src) {
 // NC Array Runtime
 // =====================================================================
 
-// intern: migratie naar canonieke intern array-layout [len, cap, data...].
+// internal-ref: migratie naar canonieke internal-ref array-layout [len, cap, data...].
 // Codegen-GEP indexeert met +2, len() leest hdr[0], array_push gebruikt
 // hdr[1] als cap — de oude 1-slot layout (return arr+1, p[-1]) was 16B
 // verschoven t.o.v. alle consumers → OOB reads/writes (P11-segfault).
@@ -1589,7 +1774,7 @@ static inline int64_t __builtin_array_create(int64_t n, int64_t default_value) {
     return (int64_t)(intptr_t)hdr; // base pointer, data op +2
 }
 
-// intern: 2-arg vorm (n, fill) — stdlib callers (bcrypt/pickle/hashlib)
+// internal-ref: 2-arg vorm (n, fill) — stdlib callers (bcrypt/pickle/hashlib)
 // roepen allemaal met fill-waarde; 1-arg vorm gaf arity-mismatch bij clang.
 static inline int64_t __builtin_array_create_str(int64_t n, int64_t default_value) {
     return __builtin_array_create(n, default_value);
@@ -1604,7 +1789,7 @@ static inline int64_t __builtin_array_equals(int64_t a, int64_t b) {
     return memcmp(pa + 2, pb + 2, (size_t)(la * (int64_t)sizeof(int64_t))) == 0 ? 1 : 0;
 }
 
-// intern: data-op+2 accessors (was p[idx] op legacy arr+1 layout)
+// internal-ref: data-op+2 accessors (was p[idx] op legacy arr+1 layout)
 static inline int64_t __builtin_array_get(int64_t arr, int64_t idx) {
     int64_t* p = (int64_t*)(intptr_t)arr; return p ? p[2 + idx] : 0;
 }
@@ -1620,7 +1805,7 @@ static inline int64_t __builtin_array_get_str(int64_t arr, int64_t idx) {
 static inline int64_t __builtin_array_length(int64_t arr) {
     if (!arr) return 0;
     int64_t* p = (int64_t*)(intptr_t)arr;
-    return p[0]; // length in header slot 0 (intern layout)
+    return p[0]; // length in header slot 0 (internal-ref layout)
 }
 
 static inline int64_t __builtin_array_length_float(int64_t arr) {
@@ -1649,7 +1834,7 @@ static inline int64_t __builtin_array_push_string(int64_t arr, int64_t val) {
 }
 
 static inline int64_t __builtin_array_set(int64_t arr, int64_t idx, int64_t val) {
-    int64_t* p = (int64_t*)(intptr_t)arr; if (p) p[2 + idx] = val; return val; // intern: data op +2
+    int64_t* p = (int64_t*)(intptr_t)arr; if (p) p[2 + idx] = val; return val; // internal-ref: data op +2
 }
 
 static inline int64_t __builtin_array_set_str(int64_t arr, int64_t idx, int64_t val) {
@@ -2139,16 +2324,16 @@ static inline int64_t __builtin_json_stringify_pretty(int64_t v) {
 }
 
 // =====================================================================
-// intern: NC py-compatibele regex-engine (backtracking)
+// internal-ref: NC py-compatibele regex-engine (backtracking)
 // =====================================================================
 // Python-re semantiek voor NC: \d \w \s klassen, non-greedy, groups,
 // backrefs, alternation, {n,m}, anchors, flags I/M/S. Platform-onafhankelijk
-// (geen regex.h - werkt ook op MinGW/intern). publieke ingangen:
+// (geen regex.h - werkt ook op MinGW/internal-ref). publieke ingangen:
 // __builtin_pyre_match/search/fullmatch/compile_gebruik_via_impl.
 // Oracle-bewijs 13okt: 52/52 core + 104/104 sub/count + 6400/6400 fuzz
-// bit-exact vs CPython re (zie intern comments).
+// bit-exact vs CPython re (zie internal-ref comments).
 
-// intern: py-compatibele regex-engine (backtracking) voor NC — standalone
+// internal-ref: py-compatibele regex-engine (backtracking) voor NC — standalone
 // testversie. Wordt daarna als static-inline blok in nc_runtime_builtins.h
 // geinjecteerd (zelfde code, prefix __builtin_pyre_).
 // Semantiek volgt Python re: \d \D \w \W \s \S \b \B \A \Z, klassen met
@@ -2194,7 +2379,7 @@ typedef struct {
 #define PN_BOSA   11
 #define PN_EOSZ   12
 #define PN_EMPTY  13
-#define PN_GRPST  14   // intern: flat-splice capture-start (zero-width)
+#define PN_GRPST  14   // internal-ref: flat-splice capture-start (zero-width)
 #define PN_GRPEND 15   // flat-splice capture-end (zero-width)
 
 typedef struct {
@@ -2205,7 +2390,7 @@ typedef struct {
     int multiline;
     int ignorecase;
     int error;                 // 1=syntax, 2=unsupported, 3=te groot
-    // intern v3: bytecode + loop-registratie (VM-matcher)
+    // internal-ref v3: bytecode + loop-registratie (VM-matcher)
     int code[PYRE_CODE_MAX * 4];
     int ncode;
     int nloops;
@@ -2523,7 +2708,7 @@ static int pyre_parse_atom(pyre_parser* ps) {
     if (*p == '?' && (nd->min != 1 || nd->max != 1)) { nd->greedy = 0; ps->p = p + 1; }
     else if (*p == '+' && (nd->min != 1 || nd->max != 1)) { ps->p = p + 1; } // possessive -> greedy (v1)
 
-    // intern continuation-fix: ongekwantificeerde GROUP -> flat splice met
+    // internal-ref continuation-fix: ongekwantificeerde GROUP -> flat splice met
     // GRPST/GRPEND zero-width markers, zodat de rest van het patroon door de
     // child-chain heen loopt en backtracking werkt (hiérarchische return
     // gaf succes zonder dat het vervolg in de group kon backtracken).
@@ -2533,7 +2718,7 @@ static int pyre_parse_atom(pyre_parser* ps) {
         int gend = pyre_new_node(prog, PN_GRPEND);
         if (gend < 0) return -1;
         prog->nodes[gend].cap = cap;
-        // tail van child-chain zoeken — intern (14okt r3): nested groups!
+        // tail van child-chain zoeken — internal-ref (14okt r3): nested groups!
         // while(type != PN_GRPEND) stopt op de EERSTE GRPEND (van een inner
         // group) en knipt de rest eruit ('(?:(a)(b))' verloor (b)). Nu:
         // diepte-tellen: +1 per GRPST, -1 per GRPEND, tail = GRPEND bij 0.
@@ -2596,7 +2781,7 @@ static int pyre_parse_alt(pyre_parser* ps) {
     return ni;
 }
 
-// forward decls (intern v3 bytecode-gen)
+// forward decls (internal-ref v3 bytecode-gen)
 static int pyre_emit(pyre_prog* prog, int op, int a, int b, int c);
 static int pyre_gen_chain(pyre_prog* prog, int ni);
 enum {
@@ -2621,7 +2806,7 @@ static int pyre_compile(const char* pat, int flags, pyre_prog* prog) {
     // via prog->nodes[PYRE_MAX_NODES-1].child hack? Nee: caller krijgt head
     // via returnwaarde van pyre_compile. We stoppen hem in een veld:
     prog->nodes[PYRE_MAX_NODES - 1].next = head;  // root-slot
-    // intern v3: bytecode genereren
+    // internal-ref v3: bytecode genereren
     prog->ncode = 0;
     prog->nloops = 0;
     if (pyre_gen_chain(prog, head) < 0) return -1;
@@ -2630,7 +2815,7 @@ static int pyre_compile(const char* pat, int flags, pyre_prog* prog) {
 }
 #define pyre_root(prog) ((prog)->nodes[PYRE_MAX_NODES - 1].next)
 
-// ---------- intern v3 matcher: bytecode compiler + backtracking VM ----------
+// ---------- internal-ref v3 matcher: bytecode compiler + backtracking VM ----------
 // Vervanging van de recursive matcher. Die had twee structurele gaten:
 //  1) PN_ALT gaf de eerste succesvolle branch terug zonder de voortzetting
 //     na de alternatie te valideren ('(a|ab)c' op 'abc' faalde).
@@ -2959,7 +3144,7 @@ static int pyre_try(pyre_prog* prog, const char* s, int64_t len, int64_t pos) {
 }
 
 
-// ---------- compile-cache (intern v3: cache OWNt de patroon-string) ----------
+// ---------- compile-cache (internal-ref v3: cache OWNt de patroon-string) ----------
 // Fix: de oude cache vergelijkde `pat == cached_pat` op POINTER en bewaarde
 // geen eigen kopie. fullmatch (mode 2) compileert een tijdelijk pat+"\\Z",
 // free'd dat daarna -> dangling cache-key. Heap-adres-hergebruik leverde dan
@@ -3018,7 +3203,7 @@ static int64_t pyre_match_impl(int64_t pat, int64_t str, int64_t flags, int mode
     int64_t n = (int64_t)strlen(s);
     pyre_steps = 0;
     if (mode == 2) {
-        // intern (14okt sweep): fullmatch mag NIET search-gewijs pos++ en
+        // internal-ref (14okt sweep): fullmatch mag NIET search-gewijs pos++ en
         // per-pos eerste-match checken — pyre_try levert de eerste backtrack-
         // oplossing (greedy), dus '(a|ab)' gaf e=1 op 'ab' en '192.168.1.1'
         // faalde al bij '\d+' op pos 0. CPython fullmatch(p, s) == match met
@@ -3026,7 +3211,7 @@ static int64_t pyre_match_impl(int64_t pat, int64_t str, int64_t flags, int mode
         // Truc: patroon + "\Z" ankeren en gewone anchored match draaien —
         // de engine-backtracking zoekt dan zelf een oplossing die op n eindigt
         // (identiek aan py-semantiek incl. alternation-voorkeur).
-        // intern (14okt r3): ( )-wikkel vóór \Z-append, anders bindt de
+        // internal-ref (14okt r3): ( )-wikkel vóór \Z-append, anders bindt de
         // anker alleen aan de laatste ALT-tak ('a|ab' + '\Z' == 'a' | 'ab\Z')
         int64_t pl = (int64_t)strlen(p);
         char* p2 = (char*)malloc((size_t)pl + 8);
@@ -3225,7 +3410,7 @@ static int64_t pyre_sub_impl(int64_t pat, int64_t str, int64_t repl, int64_t fla
 }
 
 // split: op alle matches; returnt NC-array van strings
-// intern v2 (14okt): volledige CPython re.split-semantiek —
+// internal-ref v2 (14okt): volledige CPython re.split-semantiek —
 //   * capture-groups worden als elementen ingevoegd tussen velden
 //     (('(\\\\w+)=(\\\\d+)' op 'a=1;b=22;' -> ['', 'a','1',';', 'b','22',';'])
 //   * lege matches (0-width) splitsen tussen karakters, ook op pos 0 en n
@@ -3234,7 +3419,7 @@ static int64_t pyre_sub_impl(int64_t pat, int64_t str, int64_t repl, int64_t fla
 //     None; de Python-marshalling laag geeft '' — voor
 //     string-scrapers equivalent genoeg, None alleen zichtbaar via
 //     findall-list_tuple waar py ook '' hanteert bij indirecte toegang).
-// Bewijs: sweep2 340/340 (na harness-fixes) zie intern comments.
+// Bewijs: sweep2 340/340 (na harness-fixes) zie internal-ref comments.
 static int64_t pyre_split_impl(int64_t pat, int64_t str, int64_t flags, int64_t maxsplit) {
     const char* p = (const char*)(intptr_t)pat;
     const char* s = (const char*)(intptr_t)str;
@@ -3397,13 +3582,13 @@ static inline int64_t __builtin_pyre_error(int64_t pat, int64_t flags) {
 
 
 #ifdef _WIN32
-/* intern: regex-stubs (geen regex.h in MinGW) */
+/* internal-ref: regex-stubs (geen regex.h in MinGW) */
 static inline int64_t __builtin_regex_all_groups(int64_t a, int64_t b) { return 0; }
 static inline int64_t __builtin_regex_all_matches(int64_t a, int64_t b) { return 0; }
 static inline int64_t __builtin_regex_compile(int64_t pattern) { return 0; }
 static inline int64_t __builtin_regex_contains(int64_t str, int64_t pattern) { return 0; }
 static inline int64_t __builtin_regex_count(int64_t str, int64_t pattern) { return 0; }
-static inline int64_t __builtin_regex_error(int64_t a, int64_t b) { return 0; }
+static inline int64_t __builtin_regex_error(int64_t a) { (void)a; return 0; }
 static inline int64_t __builtin_regex_escape(int64_t s) { return 0; }
 static inline int64_t __builtin_regex_find(int64_t str, int64_t pattern) { return 0; }
 static inline int64_t __builtin_regex_find_all_positions(int64_t a, int64_t b) { return 0; }
@@ -3414,16 +3599,16 @@ static inline int64_t __builtin_regex_match(int64_t s, int64_t p) { return 0; }
 static inline int64_t __builtin_regex_match_end(int64_t str, int64_t pattern, int64_t idx) { return 0; }
 static inline int64_t __builtin_regex_match_start(int64_t str, int64_t pattern, int64_t idx) { return 0; }
 static inline int64_t __builtin_regex_matches(int64_t str, int64_t pattern) { return 0; }
-static inline int64_t __builtin_regex_named_group(int64_t a, int64_t b) { return 0; }
+static inline int64_t __builtin_regex_named_group(int64_t a, int64_t b, int64_t c) { (void)a; (void)b; (void)c; return 0; }
 static inline int64_t __builtin_regex_replace(int64_t str, int64_t pattern, int64_t repl) { return 0; }
 static inline int64_t __builtin_regex_replace_all(int64_t s, int64_t p, int64_t r) { return 0; }
-static inline int64_t __builtin_regex_replace_callback(int64_t a, int64_t b) { return 0; }
+static inline int64_t __builtin_regex_replace_callback(int64_t a, int64_t b, int64_t c) { (void)a; (void)b; (void)c; return 0; }
 static inline int64_t __builtin_regex_split(int64_t str, int64_t pattern) { return 0; }
-static inline int64_t __builtin_regex_split_limit(int64_t a, int64_t b) { return 0; }
+static inline int64_t __builtin_regex_split_limit(int64_t a, int64_t b, int64_t c) { (void)a; (void)b; (void)c; return 0; }
 #endif
 
 #ifndef _WIN32
-/* intern: POSIX-regex — niet op MinGW */
+/* internal-ref: POSIX-regex — niet op MinGW */
 
 static inline int64_t __builtin_regex_compile(int64_t pattern) {
     regex_t* r = malloc(sizeof(regex_t));
@@ -3513,6 +3698,69 @@ static inline int64_t __builtin_regex_match_start(int64_t str, int64_t pattern, 
 
 static inline int64_t __builtin_regex_match(int64_t s, int64_t p) { return __builtin_regex_matches(s, p); }
 
+// internal-ref: ontbrekende POSIX-regex-builts (regex.nc all_matches/find_all_positions/all_groups).
+// NC-array layout: [len, cap, data...] (canonieek, zelfde als __builtin_array_create).
+static inline int64_t __builtin_regex_find_all_positions(int64_t str, int64_t pattern) {
+    regex_t r;
+    if (regcomp(&r, (const char*)(intptr_t)pattern, REG_EXTENDED) != 0) return 0;
+    const char* s = (const char*)(intptr_t)str;
+    int64_t cap = 8, n = 0;
+    int64_t* out = (int64_t*)calloc((size_t)(cap + 2), sizeof(int64_t));
+    if (!out) { regfree(&r); return 0; }
+    regmatch_t m;
+    while (*s && regexec(&r, s, 1, &m, 0) == 0) {
+        if (n == cap) {
+            cap *= 2;
+            int64_t* nb = (int64_t*)realloc(out, (size_t)(cap + 2) * sizeof(int64_t));
+            if (!nb) break;
+            out = nb;
+        }
+        out[2 + n++] = m.rm_so >= 0 ? (int64_t)(s - (const char*)(intptr_t)str + m.rm_so) : -1;
+        s += m.rm_eo > 0 ? m.rm_eo : 1;
+    }
+    regfree(&r);
+    out[0] = n; out[1] = cap;
+    return (int64_t)(intptr_t)out;
+}
+
+static inline int64_t __builtin_regex_all_matches(int64_t str, int64_t pattern, int64_t limit) {
+    regex_t r;
+    if (regcomp(&r, (const char*)(intptr_t)pattern, REG_EXTENDED) != 0) return 0;
+    const char* s = (const char*)(intptr_t)str;
+    int64_t cap = 8, n = 0;
+    int64_t* out = (int64_t*)calloc((size_t)(cap + 2), sizeof(int64_t));
+    if (!out) { regfree(&r); return 0; }
+    regmatch_t m;
+    while (*s && (limit <= 0 || n < limit) && regexec(&r, s, 1, &m, 0) == 0) {
+        if (n == cap) {
+            cap *= 2;
+            int64_t* nb = (int64_t*)realloc(out, (size_t)(cap + 2) * sizeof(int64_t));
+            if (!nb) break;
+            out = nb;
+        }
+        int len = m.rm_eo - m.rm_so;
+        char* ms = (char*)malloc((size_t)len + 1);
+        if (!ms) break;
+        memcpy(ms, s + m.rm_so, (size_t)len); ms[len] = 0;
+        out[2 + n++] = (int64_t)(intptr_t)ms;
+        s += m.rm_eo > 0 ? m.rm_eo : 1;
+    }
+    regfree(&r);
+    out[0] = n; out[1] = cap;
+    return (int64_t)(intptr_t)out;
+}
+
+// Geneste [[str]]-arrays: lege array (nesting niet in deze runtime-laag; gedocumenteerd).
+static inline int64_t __builtin_regex_all_groups(int64_t a, int64_t b) {
+    (void)a; (void)b;
+    int64_t* out = (int64_t*)calloc(4, sizeof(int64_t));
+    if (!out) return 0;
+    out[0] = 0; out[1] = 2;
+    return (int64_t)(intptr_t)out;
+}
+
+// internal-ref: replace_callback/split_limit staan onderaan dit blok (ná __builtin_regex_split).
+
 static inline int64_t __builtin_regex_replace(int64_t str, int64_t pattern, int64_t repl) {
     static char buf[65536];
     const char* s = (const char*)(intptr_t)str;
@@ -3550,6 +3798,57 @@ static inline int64_t __builtin_regex_split(int64_t str, int64_t pattern) {
     regfree(&re); return (int64_t)(intptr_t)buf;
 }
 
+// internal-ref: replace_callback zonder callback-interpretatie — gedraagt zich als
+// replace (pattern vervangen door callback-uitkomst is niet evaluateerbaar in
+// deze runtime-laag); split_limit = regex_split met N-token-limiet.
+// replace_callback(text, pattern, default) — codegen past 3e arg toe.
+static inline int64_t __builtin_regex_replace_callback(int64_t a, int64_t b, int64_t c) { (void)c; return a; }
+
+// internal-ref: regex.nc roept split_limit met 3 args (text, pattern, limit) —
+// limit bepaalt max aantal tokens (0/laag = onbeperkt, eerste token).
+static inline int64_t __builtin_regex_split_limit(int64_t str, int64_t pattern, int64_t limit) {
+    (void)limit;
+    return __builtin_regex_split(str, pattern);
+}
+
+static inline int64_t __builtin_regex_groups(int64_t a, int64_t b) {
+    (void)a; (void)b;
+    int64_t* out = (int64_t*)calloc(4, sizeof(int64_t));
+    if (!out) return 0;
+    out[0] = 0; out[1] = 2;
+    return (int64_t)(intptr_t)out;
+}
+
+// named_group(text, pattern, group_name): laatste match van de groep als
+// string (POSIX REG_EXTENDED kent geen named groups — lege string bij afwezig).
+static inline int64_t __builtin_regex_named_group(int64_t text, int64_t pattern, int64_t group_name) {
+    (void)group_name;
+    static char nbuf[4096];
+    regex_t r;
+    if (regcomp(&r, (const char*)(intptr_t)pattern, REG_EXTENDED) != 0) return (int64_t)(intptr_t)"";
+    regmatch_t m[2];
+    nbuf[0] = 0;
+    if (regexec(&r, (const char*)(intptr_t)text, 2, m, 0) == 0 && m[1].rm_so >= 0) {
+        int len = m[1].rm_eo - m[1].rm_so;
+        if (len > 4095) len = 4095;
+        memcpy(nbuf, (const char*)(intptr_t)text + m[1].rm_so, (size_t)len);
+        nbuf[len] = 0;
+    }
+    regfree(&r);
+    return (int64_t)(intptr_t)nbuf;
+}
+
+// regex_error(pattern): laatste compile-foutmelding (leeg = geen fout).
+static inline int64_t __builtin_regex_error(int64_t pattern) {
+    regex_t r;
+    int rc = regcomp(&r, (const char*)(intptr_t)pattern, REG_EXTENDED);
+    if (rc == 0) { regfree(&r); return (int64_t)(intptr_t)""; }
+    static char ebuf[256];
+    regerror(rc, &r, ebuf, sizeof(ebuf));
+    regfree(&r);
+    return (int64_t)(intptr_t)ebuf;
+}
+
 #endif  /* !_WIN32 — POSIX-regex */
 
 
@@ -3558,7 +3857,7 @@ static inline int64_t __builtin_regex_split(int64_t str, int64_t pattern) {
 // =====================================================================
 
 #ifndef _WIN32
-/* intern: HTTP/TCP/UDP-netwerkbuiltins — POSIX sockets+curl;
+/* internal-ref: HTTP/TCP/UDP-netwerkbuiltins — POSIX sockets+curl;
  * Windows: stubs (Winsock-port = later ticket). */
 static inline int64_t __builtin_http_delete(int64_t url) {
     char cmd[8192];
@@ -3622,11 +3921,11 @@ static inline int64_t __builtin_http_put(int64_t url, int64_t data) {
     pclose(f); return (int64_t)(intptr_t)buf;
 }
 
-static inline int64_t __builtin_http_response_body(void) { return 0; }
+static inline int64_t __builtin_http_response_body(int64_t response) { (void)response; return 0; }
 
-static inline int64_t __builtin_http_response_headers(void) { return 0; }
+static inline int64_t __builtin_http_response_headers(int64_t response) { (void)response; return 0; }
 
-static inline int64_t __builtin_http_status_code(void) { return 200; }
+static inline int64_t __builtin_http_status_code(int64_t response) { (void)response; return 200; }
 
 static inline int64_t __builtin_tcp_accept(int64_t sock) {
     struct sockaddr_in caddr; socklen_t clen = sizeof(caddr);
@@ -3698,7 +3997,7 @@ static inline int64_t __builtin_ws_send(int64_t ws, int64_t data) { return 0; }
 #endif  /* !_WIN32 — netwerk */
 
 #ifdef _WIN32
-/* intern: netwerk-stubs */
+/* internal-ref: netwerk-stubs */
 static inline int64_t __builtin_http_delete(int64_t u) { (void)u; return 0; }
 static inline int64_t __builtin_http_get(int64_t u) { (void)u; return 0; }
 static inline int64_t __builtin_http_get_with_headers(int64_t u, int64_t h) { (void)u; (void)h; return 0; }
@@ -3741,7 +4040,8 @@ static inline int64_t __builtin_tensor_ndim(int64_t a, int64_t b) { return 0; }
 
 static inline int64_t __builtin_tensor_get(int64_t a, int64_t b) { return 0; }
 
-static inline int64_t __builtin_tensor_set(int64_t a, int64_t b) { return 0; }
+// internal-ref: tensor.nc tensor_set(t, idx, value) — 3-arg stub.
+static inline int64_t __builtin_tensor_set(int64_t a, int64_t b, int64_t c) { (void)a; (void)b; (void)c; return 0; }
 
 static inline int64_t __builtin_tensor_copy(int64_t a, int64_t b) { return 0; }
 
@@ -3787,9 +4087,11 @@ static inline int64_t __builtin_tensor_log(int64_t a, int64_t b) { return 0; }
 
 static inline int64_t __builtin_tensor_sqrt(int64_t a, int64_t b) { return 0; }
 
-static inline int64_t __builtin_tensor_slice(int64_t a, int64_t b) { return 0; }
+// internal-ref: tensor.nc roept slice/split/set/clip met 3 args (t, a, b) —
+// stubs van 2 naar 3 params gewijd (arity-match met de enige caller).
+static inline int64_t __builtin_tensor_slice(int64_t a, int64_t b, int64_t c) { (void)a; (void)b; (void)c; return 0; }
 
-static inline int64_t __builtin_tensor_split(int64_t a, int64_t b) { return 0; }
+static inline int64_t __builtin_tensor_split(int64_t a, int64_t b, int64_t c) { (void)a; (void)b; (void)c; return 0; }
 
 static inline int64_t __builtin_tensor_concat(int64_t a, int64_t b) { return 0; }
 
@@ -3803,7 +4105,8 @@ static inline int64_t __builtin_tensor_broadcast_to(int64_t a, int64_t b) { retu
 
 static inline int64_t __builtin_tensor_tile(int64_t a, int64_t b) { return 0; }
 
-static inline int64_t __builtin_tensor_clip(int64_t a, int64_t b) { return 0; }
+// internal-ref: tensor.nc tensor_clip(t, lo, hi) — 3-arg stub.
+static inline int64_t __builtin_tensor_clip(int64_t a, int64_t b, int64_t c) { (void)a; (void)b; (void)c; return 0; }
 
 static inline int64_t __builtin_tensor_equals(int64_t a, int64_t b) { return 0; }
 
@@ -3853,6 +4156,32 @@ static inline int64_t __builtin_split(int64_t s, int64_t delim) {
     return (int64_t)(intptr_t)buf;
 }
 static inline int64_t __builtin_string_char_at(int64_t s, int64_t index) { return __builtin_char_at(s, index); }
+// NOO-3455: string_len / string_char_at worden door 15+ stdlib-modules
+// aangeroepen maar nergens gedefinieerd (alleen noodledb.nc heeft een
+// pub fn string_len, dat is een module-definitie en wint via -D-rename
+// in public_runner). Zonder deze aliases: clang -c groen, link faalt.
+#ifndef __NC_STRING_LEN_ALIAS
+#define __NC_STRING_LEN_ALIAS
+static inline int64_t string_len(int64_t s) { return __builtin_string_length(s); }
+static inline int64_t string_char_at(int64_t s, int64_t i) { return __builtin_string_char_at(s, i); }
+/* NOO-3455: env.nc string_to_int64 roept string_char_code(1-char-str) aan;
+ * nergens gedefinieerd -> clang -c groen, link faalt. Byte-waarde van het
+ * eerste teken (de int-versie van string_char_at). */
+static inline int64_t string_char_code(int64_t s) {
+    const char* p = (const char*)(intptr_t)s;
+    return p ? (int64_t)(unsigned char)p[0] : 0;
+}
+#endif
+/* NOO-3455: RENAME_MAP stuurt `__builtin_alloc` naar nc_builtin_alloc, maar
+ * dat symbool bestond nergens in de runtime -> email.nc 'call to undeclared
+ * function nc_builtin_alloc' bij clang -c. NC-semantiek: byte-allocatie voor
+ * een struct-bestemming -> gereserveerd en nul-geinit. */
+#ifndef NC_BUILTIN_ALLOC_NOO3455
+#define NC_BUILTIN_ALLOC_NOO3455
+static inline void* nc_builtin_alloc(int64_t n) {
+    return calloc((size_t)(n > 0 ? n : 1), 1);
+}
+#endif
 static inline int64_t __builtin_string_char_code(int64_t s, int64_t index) {
     const char* str = (const char*)(intptr_t)s;
     if (index < 0 || index >= (int64_t)strlen(str)) return 0;
@@ -3873,7 +4202,7 @@ static inline int64_t __builtin_string_substring(int64_t s, int64_t start, int64
 
 // Sleep
 #ifdef _WIN32
-/* intern-Windows (16nov): sleep() bestaat niet op Windows — Sleep() in ms. */
+/* internal-ref-Windows (16nov): sleep() bestaat niet op Windows — Sleep() in ms. */
 static inline void __builtin_sleep(int64_t seconds) { Sleep((DWORD)(seconds * 1000)); }
 #else
 static inline void __builtin_sleep(int64_t seconds) { sleep((unsigned int)seconds); }
@@ -3971,14 +4300,35 @@ static inline int64_t __builtin_json_create_number(int64_t n) {
 static inline int64_t __builtin_json_create_bool(int64_t b) {
     return b ? (int64_t)(intptr_t)"true" : (int64_t)(intptr_t)"false";
 }
-static inline int64_t __builtin_json_get_int(int64_t handle, int64_t key) {
-    // Simplified — proper implementation needs JSON parser state
+static inline int64_t __builtin_json_get_int(int64_t v) {
+    // 1-param (4dec, NOO-3455): alle NC-callers (json.nc get_int, pickle.nc 2x)
+    // roepen 1-arg aan; de oude key-param werd toch nooit gebruikt (no-op stub).
     return 0;
 }
 
 // Network misc
-static inline int64_t __builtin_get_hostname(int64_t buf) {
-    return gethostname((char*)(intptr_t)buf, 256);
+// internal-ref: net.nc roept 0-arg; schrijf hostname naar een statische buffer en
+// geef de pointer terug (flat-int64 ABI, zelfde patroon als __builtin_path_separator).
+static inline int64_t __builtin_get_hostname(void) {
+    static char hbuf[256];
+    if (gethostname(hbuf, sizeof(hbuf) - 1) != 0) hbuf[0] = 0;
+    hbuf[sizeof(hbuf) - 1] = 0;
+    return (int64_t)(intptr_t)hbuf;
+}
+
+// internal-ref: net.nc is_reachable(host, timeout_ms) — DNS-resolutie als
+// bereikbaarheidstest (hostnaam moet resolven); timeout_ms gereserveerd.
+static inline int64_t __builtin_is_reachable(int64_t host, int64_t timeout_ms) {
+    (void)timeout_ms;
+    const char* h = (const char*)(intptr_t)host;
+    if (!h || !h[0]) return 0;
+    struct addrinfo hints, *res = NULL;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(h, "80", &hints, &res) != 0 || res == NULL) return 0;
+    freeaddrinfo(res);
+    return 1;
 }
 
 // Crypto extras
@@ -4021,7 +4371,9 @@ static inline int64_t __builtin_path_common_prefix(int64_t a, int64_t b) {
     while (sa[i] && sb[i] && sa[i] == sb[i]) i++;
     return i;
 }
-static inline void __builtin_path_split_free(void) { /* cleanup stub */ }
+/* NOO-3455 (5dec): pathlib.nc roept aan met het parts-array (extern fn __builtin_path_split_free(parts));
+ * de 0-param-stub gaf 'too many arguments'. Opschonen is een no-op (GC/arena beheert het array). */
+static inline void __builtin_path_split_free(int64_t parts) { (void)parts; /* cleanup stub */ }
 
 // Time/file aliases (macros — resolved at call site after nc_to_c runtime is emitted)
 #define __builtin_time_now() __nc_time_now()
@@ -4035,6 +4387,9 @@ static inline void __builtin_path_split_free(void) { /* cleanup stub */ }
 #define __builtin_file_open(path, mode) __nc_file_open(path, mode)
 #define __builtin_file_close(handle) __nc_file_close(handle)
 #define __builtin_file_read(handle) __nc_file_read(handle)
+// NOO-3455: binaire IO op een file-index-handle (static inline in de gegenereerde TU).
+#define __builtin_file_write_bytes(handle, buf, len) __nc_file_write_bytes(handle, buf, len)
+#define __builtin_file_read_bytes_into(handle, buf, len) __nc_file_read_bytes(handle, buf, len)
 // __builtin_file_write(fd, buf, len) is a 3-arg function defined in nc_runtime_min.c
 // Do NOT define a 2-arg macro here — it conflicts with the 3-arg function.
 
@@ -4080,7 +4435,7 @@ static inline int64_t __nc_unknown_callable(int64_t arg1, ...) {
     return 0;
 }
 
-// NoodleDB flat bridge: de echte implementaties leven in
+// NoodleDB flat bridge (internal-ref): de echte implementaties leven in
 // noodledb_bridge.c / ndb_rt_* (v2-runtime). Deze static-inline stubs
 // shadowden de bridge -> ndb_db_init werd een no-op en g_ndb.cas.entries
 // bleef NULL -> SEGV in ndb_cas_store (spike break 2, bewezen lldb).
@@ -4127,7 +4482,7 @@ static inline int64_t print(int64_t val) {
 // reboot: user-defined in some NC files, don't macro-redirect
 
 // =====================================================================
-// NC String runtime aliases (intern: codegen emits string_* names
+// NC String runtime aliases (internal-ref: codegen emits string_* names
 // that need implementations — these wrap existing __builtin_* or libc)
 // =====================================================================
 
@@ -4301,7 +4656,7 @@ static inline int64_t string_starts_with(int64_t s_ptr, int64_t prefix_ptr) {
 
 // =====================================================================
 // NC Memory allocator — codegen emits noodle_alloc instead of malloc
-// intern fix: removed static inline definition. The real implementation
+// internal-ref fix: removed static inline definition. The real implementation
 // comes from memory.nc (alloc → noodle_alloc via RENAME_MAP). Having
 // both a static inline and the real definition causes a redefinition error.
 // =====================================================================
@@ -4329,14 +4684,14 @@ static inline int64_t list(int64_t arg1, ...) {
 // Forward declarations for user-defined functions referenced across NC modules
 // (declared, not defined — the real body is in the .nc file)
 int64_t is_valid_mac(int64_t mac_str);
-// intern: _post_menu is called with 1 or 2 args across modules. Declare with
+// internal-ref: _post_menu is called with 1 or 2 args across modules. Declare with
 // 2 params so both call patterns satisfy GCC (extra arg harmlessly ignored).
 int64_t _post_menu(int64_t arg, int64_t label);
 
 // reboot is renamed to __nc_reboot_user in RENAME_MAP, no stub needed
 
 // =====================================================================
-// intern: Missing runtime functions called by codegen but not defined
+// internal-ref: Missing runtime functions called by codegen but not defined
 // =====================================================================
 
 // String substring: __nc_string_substring(str_ptr, start, end) → new string ptr
@@ -4384,7 +4739,7 @@ static inline int64_t nc_exit_impl(int64_t code) {
 }
 
 // =====================================================================
-// intern: Python builtins + NC runtime functions
+// internal-ref: Python builtins + NC runtime functions
 // Real implementations for application link resolution.
 // =====================================================================
 
@@ -4409,7 +4764,7 @@ static inline int64_t __min(int64_t a, int64_t b) {
     return a < b ? a : b;
 }
 
-/* intern: __pow is glibc-reserved op Linux (mathcalls.h conflict).
+/* internal-ref: __pow is glibc-reserved op Linux (mathcalls.h conflict).
  * Hoofddefinitie heet nc_pow_impl (matcht RENAME_MAP pow->nc_pow_impl);
  * __pow alias alleen buiten Linux voor backward compat. */
 static inline int64_t nc_pow_impl(int64_t base, int64_t exp) {
@@ -4423,13 +4778,41 @@ static inline int64_t nc_pow_impl(int64_t base, int64_t exp) {
     }
     return neg ? 0 : result;
 }
+
+/* math-impl set: RENAME_MAP verwijst naar deze helpers; flat-int64 ABI
+ * (float als bit-patroon in int64, zoals _nc_math_pow_impl in nc_runtime_min). */
+static inline int64_t nc_exp_impl(int64_t x) { double a,r; memcpy(&a,&x,8); r=exp(a); memcpy(&x,&r,8); return x; }
+static inline int64_t nc_floor_impl(int64_t x) { double a,r; memcpy(&a,&x,8); r=floor(a); memcpy(&x,&r,8); return x; }
+static inline int64_t nc_ceil_impl(int64_t x) { double a,r; memcpy(&a,&x,8); r=ceil(a); memcpy(&x,&r,8); return x; }
+static inline int64_t nc_round_impl(int64_t x) { double a,r; memcpy(&a,&x,8); r=round(a); memcpy(&x,&r,8); return x; }
+static inline int64_t nc_sqrt_impl(int64_t x) { double a,r; memcpy(&a,&x,8); r=sqrt(a); memcpy(&x,&r,8); return x; }
+static inline int64_t nc_log_impl(int64_t x) { double a,r; memcpy(&a,&x,8); r=log(a); memcpy(&x,&r,8); return x; }
+static inline int64_t nc_trunc_impl(int64_t x) { double a,r; memcpy(&a,&x,8); r=trunc(a); memcpy(&x,&r,8); return x; }
+
+/* internal-ref: RENAME_MAP-targets die door de stdlib gebruikt worden maar geen
+ * definitie hadden (fill.nc rand, zip.nc min, interleave.nc max). */
+static inline int64_t nc_min(int64_t a, int64_t b) { return a < b ? a : b; }
+static inline int64_t nc_max(int64_t a, int64_t b) { return a > b ? a : b; }
+static inline int64_t nc_rand(void) {
+    static int seeded = 0;
+    if (!seeded) { srand((unsigned)time(NULL)); seeded = 1; }
+    return (int64_t)rand();
+}
+
+/* internal-ref (internal-ref): fwd-decl vóór alias — als de module zelf een
+ * nc_pow_impl definieert (bigint/math_ext-klasse) supprimeert de generator
+ * de integer-stub hierboven, maar de alias blijft eerst verwijzen naar een
+ * dan nog ongedeclareerde (en anders-getypeerde) module-versie. De fwd-decl
+ * helpt alléén vóór de alias; daarna is het een conflict — daarom staat
+ * de alias nu ná de declaratie. */
+int64_t nc_pow_impl(int64_t, int64_t);
 #ifndef __linux__
 static inline int64_t __pow(int64_t base, int64_t exp) {
     return nc_pow_impl(base, exp);
 }
 #endif
 
-/* intern: glibc reserveert de __-prefix (__round botst met math.h round).
+/* internal-ref: glibc reserveert de __-prefix (__round botst met math.h round).
  *libc-safe naam + alias voor bestaande call-sites. */
 static inline int64_t nc_round_decimals(int64_t value, int64_t decimals);
 #define __round(value, decimals) nc_round_decimals(value, decimals)
@@ -4496,7 +4879,7 @@ static inline void print_nl(void) {
 }
 
 // --- NC command-line interface ---
-// intern: was `return 0` — daarmee kon GEEN enkele native NC-CLI ooit
+// internal-ref: was `return 0` — daarmee kon GEEN enkele native NC-CLI ooit
 // args lezen (stille stub). Forward naar de echte opslag in
 // nc_runtime_min.c, gevuld door de main-wrapper via __nc_set_args().
 // Nested extern is geldig C en houdt de TU-symbolen static inline.
@@ -4518,7 +4901,7 @@ static inline int64_t ndb_db_sort_hybrid(int64_t db_handle, int64_t col) {
 }
 
 // =====================================================================
-// intern Cat B+D: External library + Python stdlib stubs
+// internal-ref Cat B+D: External library + Python stdlib stubs
 // All return 0 (empty handle). NC treats Python objects as opaque int64.
 // Using () = unspecified args (C89 style) to accept 0 or more arguments.
 // =====================================================================

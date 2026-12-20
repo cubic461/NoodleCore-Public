@@ -1,4 +1,4 @@
-// noodledb_autoix.nc — intern: Auto-indexing (query pattern detection)
+// noodledb_autoix.nc — internal-ref: Auto-indexing (query pattern detection)
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
 // Query-pattern tracker: logt WHERE col OP literal patronen, telt gebruik
@@ -80,7 +80,7 @@ let g_autoix_index_uses: *AutoIxIndexUse = null_ptr()
 let g_autoix_num_index_uses: int64 = 0
 let g_autoix_created: int64 = 0   // aantal auto-gecreëerde indexen
 
-// intern r8: last-pattern cache — herhaalde queries (zelfde WHERE-patroon)
+// internal-ref r8: last-pattern cache — herhaalde queries (zelfde WHERE-patroon)
 // raken met 1 vergelijking i.p.v. lineaire scan + extra calls.
 let g_autoix_last_tp: int64 = 0 - 1
 let g_autoix_last_col: int64 = 0 - 1
@@ -127,7 +127,7 @@ pub fn ndb_autoix_clear() -> void {
     g_autoix_query_counter = 0
     g_autoix_num_index_uses = 0
     g_autoix_created = 0
-    // intern r8: caches resetten (slots zijn weg)
+    // internal-ref r8: caches resetten (slots zijn weg)
     g_autoix_last_idx = 0 - 1
     g_autoix_last_tp = 0 - 1
     g_autoix_last_col = 0 - 1
@@ -137,7 +137,7 @@ pub fn ndb_autoix_clear() -> void {
     g_autoix_last_use_idx = 0 - 1
 }
 
-// intern r8: vind slot, met last-pattern fast path.
+// internal-ref r8: vind slot, met last-pattern fast path.
 fn ndb_autoix_find_pattern(table_ptr: int64, col_idx: int64, op: int64) -> int64 {
     if g_autoix_patterns == null_ptr() as *AutoIxPattern { return 0 - 1 }
     // Fast path: herhaald patroon (typische workload: zelfde query veelvuldig)
@@ -175,7 +175,7 @@ pub fn ndb_autoix_log_where(table_ptr: int64, col_idx: int64, op: int64) -> void
         p.count = p.count + 1
         return
     }
-    // intern r8 SATURATIE-FIX: bij volle tabel NIET stil droppen maar
+    // internal-ref r8 SATURATIE-FIX: bij volle tabel NIET stil droppen maar
     // evicten: het patroon met de laagste count (of indexed) maakt plaats.
     // Zo blijft mode-2 auto-apply werken bij >128 patronen.
     if g_autoix_num_patterns >= AUTOIX_MAX_PATTERNS {
@@ -215,7 +215,7 @@ pub fn ndb_autoix_log_where(table_ptr: int64, col_idx: int64, op: int64) -> void
     np.op = op
     np.count = 1
     np.indexed = 0
-    // intern r8: nieuw patroon in de cache
+    // internal-ref r8: nieuw patroon in de cache
     g_autoix_last_tp = table_ptr
     g_autoix_last_col = col_idx
     g_autoix_last_op = op
@@ -223,7 +223,7 @@ pub fn ndb_autoix_log_where(table_ptr: int64, col_idx: int64, op: int64) -> void
     g_autoix_num_patterns = g_autoix_num_patterns + 1
 }
 
-// intern r8: merged tick+log — halveert cross-module calls per WHERE-hook.
+// internal-ref r8: merged tick+log — halveert cross-module calls per WHERE-hook.
 // Retourneert 1 als mode==2 EN threshold gehaald EN nog niet geïndexeerd
 // (executor hoeft dan pas de duurdere checks te doen).
 pub fn ndb_autoix_log_where2(table_ptr: int64, col_idx: int64, op: int64) -> int64 {
@@ -344,7 +344,7 @@ fn ndb_autoix_find_use(table_ptr: int64, col_idx: int64) -> int64 {
 }
 
 // Executor hook bij index fast-path hit
-// intern r8: last-use cache — herhaalde hits op zelfde (table,col)
+// internal-ref r8: last-use cache — herhaalde hits op zelfde (table,col)
 // vermijden de lineaire scan over index_uses.
 let g_autoix_last_use_tp: int64 = 0 - 1
 let g_autoix_last_use_col: int64 = 0 - 1
@@ -378,7 +378,7 @@ pub fn ndb_autoix_index_touch(table_ptr: int64, col_idx: int64) -> void {
     nu.col_idx = col_idx
     nu.uses = 1
     nu.last_used_query = g_autoix_query_counter
-    // intern r8: cache bijwerken
+    // internal-ref r8: cache bijwerken
     g_autoix_last_use_tp = table_ptr
     g_autoix_last_use_col = col_idx
     g_autoix_last_use_idx = g_autoix_num_index_uses
@@ -421,7 +421,7 @@ pub fn ndb_autoix_unused_at(i: int64, out_buf: *int64) -> int64 {
     return 1
 }
 
-// intern: DROP TABLE schuift tabel-slots omlaag — alle table_ptr's in de
+// internal-ref: DROP TABLE schuift tabel-slots omlaag — alle table_ptr's in de
 // autoix-tracking (patterns + index-uses + last-cache) die ná het gedropte
 // slot lagen zijn nu -72 kwijt. Eén rekey-call vanaf de executor.
 pub fn ndb_autoix_rekey_ptrs(threshold_addr: int64, upper_bound: int64) -> void {
@@ -486,7 +486,7 @@ pub fn ndb_autoix_unregister_index(table_ptr: int64, col_idx: int64) -> void {
         j = j + 1
     }
     g_autoix_num_index_uses = g_autoix_num_index_uses - 1
-    // intern r8: use-cache ongeldig (shift verplaatst slots)
+    // internal-ref r8: use-cache ongeldig (shift verplaatst slots)
     g_autoix_last_use_idx = 0 - 1
 }
 

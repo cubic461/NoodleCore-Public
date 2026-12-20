@@ -3,7 +3,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
-/* intern: M_PI is niet gegarandeerd onder strict -std; forceer de define
+/* internal-ref: M_PI is niet gegarandeerd onder strict -std; forceer de define
  * (macOS glibc/BSD headers zijn hier-in inconsistent per SDK). */
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -11,10 +11,10 @@
 #include <errno.h>
 #include <unistd.h>
 #include <time.h>
-#include <sys/time.h>  /* intern: gettimeofday voor now()-micros */
-#include <sys/mman.h>  /* intern: msync-gebaseerde readability-probe (vervangt access()-CWD-probe) */
+#include <sys/time.h>  /* internal-ref: gettimeofday voor now()-micros */
+#include <sys/mman.h>  /* internal-ref: msync-gebaseerde readability-probe (vervangt access()-CWD-probe) */
 
-/* intern JIT-3: batch-pool allocator voor INSERT-kernels.
+/* internal-ref JIT-3: batch-pool allocator voor INSERT-kernels.
  * Een gecompileerde batch-INSERT kernel vraagt per rij 2 callocs (row
  * struct + data array) — dat bleek de dominante kost (11M rows/s
  * ceiling). De pool doet EEN calloc per batch en deelt die in slices;
@@ -81,7 +81,7 @@ int ndb_pool_release(int64_t ptr) {
     return 1;
 }
 
-/* intern bugfix: nc_to_c.py inline't noodle_free() voor -O2 cross-CU.
+/* internal-ref bugfix: nc_to_c.py inline't noodle_free() voor -O2 cross-CU.
  * Deze helper geeft de gegenereerde C-code toegang tot dezelfde pool-
  * aware vrijgave-logica (ndb_pool_release) als de echte noodle_free().
  * Return 1 = ptr zat in een pool (al afgehandeld), 0 = gewone free doen. */
@@ -90,13 +90,13 @@ int ndb_pool_release_inline(int64_t ptr) {
     return ndb_pool_release(ptr);
 }
 
-/* intern: noodle_alloc/noodle_free — keep using calloc for NDB compatibility.
+/* internal-ref: noodle_alloc/noodle_free — keep using calloc for NDB compatibility.
  * The arena allocator (nc_slab_alloc.c) is available as a separate option
  * for NC programs that need faster small-object allocation, but it is NOT
  * compatible with NDB's transaction snapshot/restore which uses raw free().
  * The arena makes free() a no-op, which breaks txn_free_tables(). */
 
-/* -- intern: large-block freelist ------------------------------------
+/* -- internal-ref: large-block freelist ------------------------------------
  * Root cause range-scan-vloer: rs.data (miljoenen int64s) en match-arrays
  * worden per query groot-gecalloc'd en weer bevrijd. macOS libmalloc
  * decommit grote blokken onder geheugendruk (20 threads raken 3x zoveel
@@ -151,23 +151,23 @@ static int lblk_pool_push(int64_t ptr) {
     return 0;
 }
 
-/* -- intern: size-class carve pools --------------------------------
- * Audit 19sep: 161 B/rij bij 1M-rijen load; ~30 B/rij is pure
+/* -- internal-ref: size-class carve pools --------------------------------
+ * Audit 19sep (internal-ref): 161 B/rij bij 1M-rijen load; ~30 B/rij is pure
  * allocator-mechanica (nano-malloc quantum-rounding op SqlRow 56 B +
  * data-array + 16 B header per C-side TEXT-strdup). Size-class pools
  * carven EXACT-passende slots (8-byte ladder) uit 64 KB calloc-blokken:
  * geen per-chunk header, geen afronding, geen fragmentatie tussen
  * chunks. Werkt VOLLEDIG op de allocator-laag — geen row-layout-
- * wijziging, geen stride-risico (intern/832-klasse blijft buiten schot).
+ * wijziging, geen stride-risico (internal-ref/832-klasse blijft buiten schot).
  *
  * Correctheids-contract:
  *  - calloc-semantiek: verse blokken komen uit calloc(0-gevuld); bij
  *    hergebruik uit de freelist memset'en we het hele slot.
  *  - veilig mengen met legacy free(): sc_release() range-checkt eerst;
  *    onbekende pointers vallen door naar free() — batch-calloc-rijen
- *    (ndb_batch_insert), intern JIT-blokken, columnar-buffers en alle
+ *    (ndb_batch_insert), internal-ref JIT-blokken, columnar-buffers en alle
  *    eigen malloc/free-paren elders blijven exact zo werkend als nu.
- *  - reclaim (intern DELETE-churn): blok live==0 → memmove-close +
+ *  - reclaim (internal-ref DELETE-churn): blok live==0 → memmove-close +
  *    echt free() — RSS zakt terug, her-insert hergebruikt.
  *  - thread-safety: één mutex (zelfde patroon als g_lblk_mtx).
  *  - kill-switch: NDB_SC_OFF=1 (A/B-diagnose, analoog aan NDB_LBLK_OFF).
@@ -188,7 +188,7 @@ typedef struct {
     uint32_t live;       /* uitstaande slots (0 → blok vrijgeven)       */
     uint32_t free_head;  /* slot-idx LIFO-head, UINT32_MAX = leeg       */
     int32_t  active_next;/* volglijst van blokken mét capaciteit        */
-    uint8_t* state;      /* intern r3: per-slot bitmap 0=FREE 1=ALLOC */
+    uint8_t* state;      /* internal-ref r3: per-slot bitmap 0=FREE 1=ALLOC */
 } ScBlk;
 
 typedef struct {
@@ -202,7 +202,7 @@ static ScClass g_sc[NDB_SC_NCLASS];
 static uint64_t g_sc_active_lo = 0;  /* bitmask: klasse c heeft blokken */
 static pthread_mutex_t g_sc_mtx = PTHREAD_MUTEX_INITIALIZER;
 
-/* -- intern: fork-veiligheid (27sep) --------------------------------
+/* -- internal-ref: fork-veiligheid (27sep) --------------------------------
  * Root cause fork-kant: g_lblk_mtx en g_sc_mtx zijn process-global. Fork()
  * kopiëert alleen het aanroepende thread; kleedt de mutex eventueel locked
  * achter (parent had hem vast tijdens een alloc/free in een andere thread,
@@ -241,7 +241,7 @@ __attribute__((constructor)) static void ndb1194_atfork_register(void) {
                    ndb1194_atfork_child);
 }
 
-/* intern instrumentatie (leesbaar via ctypes/debugger) */
+/* internal-ref instrumentatie (leesbaar via ctypes/debugger) */
 int64_t g_noo1007_pool_allocs = 0, g_noo1007_pool_frees = 0;
 int64_t g_noo1007_blocks_freed = 0, g_noo1007_fallback_raw = 0;
 
@@ -251,7 +251,7 @@ static int sc_off(void) {
     return cached;
 }
 
-/* intern fix8: getenv in de free-hot-path kost ~100ns per op (gemeten
+/* internal-ref fix8: getenv in de free-hot-path kost ~100ns per op (gemeten
  * +32..39% SELECT_WHERE via sample: sc_release_sz dominant). Eénmaal
  * lezen, net als sc_off — debug-guard mag productie niet belasten. */
 static int sc_debug(void) {
@@ -260,7 +260,7 @@ static int sc_debug(void) {
     return cached;
 }
 
-/* intern 2c fix4: NC `extern fn getenv` codegen't naar nc_getenv maar
+/* internal-ref 2c fix4: NC `extern fn getenv` codegen't naar nc_getenv maar
  * de NC-runtime definieert die nergens (silent stub). Hier definiëren:
  * callertijdelijke blijft eigendom van de caller (nc leest alleen). */
 int64_t nc_getenv(int64_t name) {
@@ -268,7 +268,7 @@ int64_t nc_getenv(int64_t name) {
     return v ? (int64_t)(intptr_t)v : 0;
 }
 
-/* intern: testfase voor de raft-net wire suite (env NOO577_ROLE).
+/* internal-ref: testfase voor de raft-net wire suite (env NOO577_ROLE).
  * De host draait dezelfde binary als meerdere processen met verschillende
  * rollen (P1: 1..3, P2: 4..5, P3: 6) — zie noodledb_test_raft_net.nc. */
 int64_t noo577_role(void) {
@@ -318,12 +318,12 @@ static int32_t sc_add_blk(ScClass* cl, uint32_t slot_size) {
     b->bumped = 0; b->live = 0;
     b->free_head = UINT32_MAX;
     b->active_next = -1;
-    /* intern r3: slot-state bitmap (0=FREE, 1=ALLOC). O(1) guards op
+    /* internal-ref r3: slot-state bitmap (0=FREE, 1=ALLOC). O(1) guards op
      * alloc/release vangen freelist-vergiftiging op het moment zelf. */
     b->state = (uint8_t*)calloc(1, (size_t)((nslots + 7) / 8));
     if (!b->state) { free(raw); return -1; }
     cl->nblocks++;
-    /* intern fix: de sorted-insert hierboven schoof blokken op —
+    /* internal-ref fix: de sorted-insert hierboven schoof blokken op —
      * opgeslagen lijst-indices (active_head/active_next) zijn daardoor
      * prijsgegeven. Herbouw de actieve lijst volledig (zelfde contract
      * als sc_drop_blk): elk blok mét capaciteit komt op de lijst. */
@@ -357,7 +357,7 @@ static void sc_drop_blk(ScClass* cl, int32_t bi) {
         }
     }
     free(b->raw);
-    free(b->state);   /* intern r3 */
+    free(b->state);   /* internal-ref r3 */
 #ifdef NOO1007_DROP_LEAK_EXPERIMENT
     /* EXPERIMENT: blok-markeren i.p.v. free'n — als de 2/20 SEGVs
      * verdwijnen is premature sc_drop_blk de dader (live==0 terwijl
@@ -387,7 +387,7 @@ static void sc_drop_blk(ScClass* cl, int32_t bi) {
 }
 
 /* Pool-alloc: return slot-adres of 0 (caller valt terug op calloc).
- * intern fix: g_sc[] is zero-geïnitialiseerd — active_head==0 is dan
+ * internal-ref fix: g_sc[] is zero-geïnitialiseerd — active_head==0 is dan
  * géén geldige blok-index maar de init-toestand. Guard op nblocks. */
 static void* sc_alloc(int64_t size) {
     if (sc_off() || size < 16 || size > NDB_SC_MAXSZ) return NULL;
@@ -403,7 +403,7 @@ static void* sc_alloc(int64_t size) {
     char* slot;
     if (b->free_head != UINT32_MAX) {
         if (b->free_head >= b->nslots) {
-            /* intern: freelist-link corrupt (overschrijver elders) —
+            /* internal-ref: freelist-link corrupt (overschrijver elders) —
              * dit blok niet meer hergebruiken; geef de caller calloc.
              * Vangt de SEGV-klasse (wild base+idx*sz) af.
              * r5: blok ook van de actieve lijst halen — anders kiest de
@@ -427,7 +427,7 @@ static void* sc_alloc(int64_t size) {
             pthread_mutex_unlock(&g_sc_mtx);
             return NULL;
         }
-        /* intern r3: state-guard — een gepopt slot moet FREE zijn.
+        /* internal-ref r3: state-guard — een gepopt slot moet FREE zijn.
          * ALLOC = freelist-vergiftiging (slot 2x op de lijst): hard
          * bewijs-moment i.p.v. stille corruptie + latere SEGV elders. */
         if (b->state && (b->state[b->free_head >> 3] & (1u << (b->free_head & 7)))) {
@@ -442,7 +442,7 @@ static void* sc_alloc(int64_t size) {
         if (b->state) b->state[((uint32_t)(slot - b->base) / b->slot_size) >> 3] |= (uint8_t)(1u << ((((uint32_t)(slot - b->base) / b->slot_size)) & 7));
     } else {
         if (b->bumped >= b->nslots) {
-            /* intern r5 (ROOT CAUSE): vol bump-blok mag NOOIT een slot
+            /* internal-ref r5 (ROOT CAUSE): vol bump-blok mag NOOIT een slot
              * retourneren — slot = base + nslots*sz valt BUITEN het blok
              * (wild pointer). Kon gebeuren omdat de fix7-corruptie-guard
              * bumped=nslots zet maar het blok op de actieve lijst liet
@@ -482,7 +482,7 @@ static void* sc_alloc(int64_t size) {
 }
 
 /* Pool-release: 1 = afgehandeld (ptr zat in een pool), 0 = niet van ons.
- * *out_sz krijgt de slot-size mee (voor de intern-byte-balans).
+ * *out_sz krijgt de slot-size mee (voor de internal-ref-byte-balans).
  * Slot wordt op de blok-freelist gezet; live==0 → blok echt vrijgeven. */
 static int sc_release_sz(void* p, int64_t* out_sz) {
     if (out_sz) *out_sz = 0;
@@ -502,7 +502,7 @@ static int sc_release_sz(void* p, int64_t* out_sz) {
             return 0;
         }
         uint32_t idx = (uint32_t)(off / b->slot_size);
-        /* intern r3: state-guard — free van een FREE slot = de echte
+        /* internal-ref r3: state-guard — free van een FREE slot = de echte
          * boosdoener (pointer 2x gevrijd, of levende pointer ten onrechte
          * de pool in gevrijd). Dit vergiftigt anders de freelist en laat
          * live te snel dalen → blok-drop met levende slots → UAF-crash
@@ -515,7 +515,7 @@ static int sc_release_sz(void* p, int64_t* out_sz) {
             abort();
         }
         if (b->state) b->state[idx >> 3] &= (uint8_t)~(1u << (idx & 7));
-        /* intern debug: vang double-frees vóór ze de freelist vergiftigen.
+        /* internal-ref debug: vang double-frees vóór ze de freelist vergiftigen.
          * Walk de blok-freelist; idx al aanwezig = dezelfde pointer 2x
          * gevrijd. Alleen actief met NDB_SC_DEBUG=1 (O(n) per free). */
         if (sc_debug()) {
@@ -536,12 +536,12 @@ static int sc_release_sz(void* p, int64_t* out_sz) {
         b->live--;
         if (out_sz) *out_sz = (int64_t)b->slot_size;
         if (b->live == 0) {
-            /* intern: hysteresis — houd ÉÉN leeg blok per klasse aan.
+            /* internal-ref: hysteresis — houd ÉÉN leeg blok per klasse aan.
              * Zonder dit viel short-lived churn (SELECT-lookups: 3 allocs
              * per lookup, live==0 na elke free) het hele 64KB-blok terug
              * naar calloc → volgende lookup betaalde 64KB-bzero (+2.2µs/
              * lookup, gate SELECT_WHERE +250%). Met reserve-blok hergebruikt
-             * de churn de freelist (kleine memset); bulk-reclaim
+             * de churn de freelist (kleine memset); bulk-reclaim (internal-ref)
              * convergeert naar max 1 blok per klasse i.p.v. 0. */
             if (cl->nblocks <= 1) {
                 /* enige blok: houd — en terug op de actieve lijst, anders
@@ -551,7 +551,7 @@ static int sc_release_sz(void* p, int64_t* out_sz) {
                 b->active_next = cl->active_head;
                 cl->active_head = bi;
             } else {
-                sc_drop_blk(cl, bi);   /* intern: echte reclaim */
+                sc_drop_blk(cl, bi);   /* internal-ref: echte reclaim */
             }
         } else if (was_full) {
             b->active_next = cl->active_head; /* weer capaciteit */
@@ -567,11 +567,11 @@ static int sc_release_sz(void* p, int64_t* out_sz) {
 
 static int sc_release(void* p) { return sc_release_sz(p, NULL); }
 
-/* intern instrumentatie-globalen (definitie hier; harnesses lezen ze) */
+/* internal-ref instrumentatie-globalen (definitie hier; harnesses lezen ze) */
 int64_t g_noo136_live_bytes = 0;
 int64_t g_noo136_live_allocs = 0;
 
-/* intern stap 3: grote scratch-buffers (>= 1 MiB) via zero-fill mmap i.p.v.
+/* internal-ref stap 3: grote scratch-buffers (>= 1 MiB) via zero-fill mmap i.p.v.
  * calloc. calloc in de MEDIUM-zone memsett het hele blok meteen resident
  * (3x8 MiB match/idx-scratch = 24 MiB dirty bij connect-warmup, bewezen met
  * vmmap + heap 20sep: MALLOC_MEDIUM dirty 26.5 MiB waarvan 8192K[3] live).
@@ -592,7 +592,7 @@ static int noo1028_is_mmap(void* p) {
     return 0;
 }
 static void noo1028_mmap_release(void* p) {
-    /* intern: swap-remove i.p.v. slot-NULLen — de oude code liet
+    /* internal-ref: swap-remove i.p.v. slot-NULLen — de oude code liet
      * g_noo1028_mmap_n monotoon groeien (elke alloc ooit schoof de
      * vul-index op), zodat de tracker na 32 allocs "vol" zat met
      * grotendeels NULL-slots en nieuwe mmaps untracked terugkeerden
@@ -628,11 +628,11 @@ int64_t noodle_alloc(int64_t size) {
         }
     }
     if (size >= NOO1028_MMAP_MIN && g_noo1028_mmap_n < NOO1028_MMAP_MAXN) {
-        /* intern: tracker-vol-guard — mmap alléén wanneer het blok nog
+        /* internal-ref: tracker-vol-guard — mmap alléén wanneer het blok nog
          * geregistreerd kan worden. Een untracked mmap-blok valt bij free
          * door naar lblk/malloc-paden (size-header lezen uit zero-page →
          * abort). Val bij volle tracker terug op calloc (resident, maar
-         * correct); intern-les: correctheid vóór footprint. */
+         * correct); internal-ref-les: correctheid vóór footprint. */
         void* p = mmap(NULL, (size_t)size, PROT_READ | PROT_WRITE,
                        MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (p != MAP_FAILED) {
@@ -664,7 +664,7 @@ int64_t noodle_alloc(int64_t size) {
             g_lblk_hits++;
             pthread_mutex_unlock(&g_lblk_mtx);
             memset(p, 0, (size_t)size);       /* calloc-semantiek */
-            /* intern: pool-reuse telt als alloc (netto heap stijgt niet,
+            /* internal-ref: pool-reuse telt als alloc (netto heap stijgt niet,
              * maar alloc/live-balans van de harness wel). */
             g_noo136_live_allocs += 1;
             return (int64_t)(intptr_t)p;
@@ -678,7 +678,7 @@ int64_t noodle_alloc(int64_t size) {
 }
 
 int64_t noodle_free(int64_t ptr) {
-    /* intern: mmap-blokken (grote scratch) — vóór alle pool-paden. */
+    /* internal-ref: mmap-blokken (grote scratch) — vóór alle pool-paden. */
     if (ptr && noo1028_is_mmap((void*)(intptr_t)ptr)) {
         noo1028_mmap_release((void*)(intptr_t)ptr);
         g_noo136_live_allocs -= 1;   /* bytes lasten we bij release NIET
@@ -687,7 +687,7 @@ int64_t noodle_free(int64_t ptr) {
                                       * is onmogelijk: allocs tellen we wel. */
         return 0;
     }
-    /* intern: SC-slot eerst — bytes zijn bij alloc als slot-size
+    /* internal-ref: SC-slot eerst — bytes zijn bij alloc als slot-size
      * geboekt, hier exact die waarde terug (in==uit-balans). */
     if (ptr) {
         int64_t slot_sz = 0;
@@ -697,10 +697,10 @@ int64_t noodle_free(int64_t ptr) {
             return 0;
         }
     }
-    /* intern: pool-paden RETAINEREN het blok (blijft live in de pool) —
+    /* internal-ref: pool-paden RETAINEREN het blok (blijft live in de pool) —
      * bytes blijven geteld, allocs-balans ook (pool-pop telt weer mee). */
-    if (ptr && ndb_pool_release(ptr)) { return 0; }   /* intern: pool slice */
-    if (ptr && lblk_pool_push(ptr)) { return 0; }     /* intern: grote blokken */
+    if (ptr && ndb_pool_release(ptr)) { return 0; }   /* internal-ref: pool slice */
+    if (ptr && lblk_pool_push(ptr)) { return 0; }     /* internal-ref: grote blokken */
     if (ptr) {
         g_noo136_live_bytes -= NDB_LBLK_SIZEOF(ptr);
         g_noo136_live_allocs -= 1;
@@ -709,11 +709,11 @@ int64_t noodle_free(int64_t ptr) {
     return 0;
 }
 
-/* intern: uniforme C-side vrijgave voor geheugen dat óók uit de
+/* internal-ref: uniforme C-side vrijgave voor geheugen dat óók uit de
  * size-class pool kan komen (rows/data uit noodle_alloc in NC-paden,
  * TEXT-cellen uit string_dup_len / ndb_coerce_text_val / fastpath-dups /
  * ndb_deep_copy_text_cells). Range-check eerst; onbekende pointers
- * (batch-calloc-rijen, JIT-intern-blokken, spool-structs, eigen
+ * (batch-calloc-rijen, JIT-internal-ref-blokken, spool-structs, eigen
  * malloc-paren) vallen exact als voorheen door naar free(). */
 void ndb7_free(int64_t ptr) {
     if (!ptr) return;
@@ -727,13 +727,13 @@ void ndb7_free(int64_t ptr) {
 int64_t nc_strlen(int64_t s) { return s ? (int64_t)strlen((const char*)(intptr_t)s) : 0; }
 int64_t null_ptr() { return 0; }
 
-/* intern ronde 3: gedefinieerd in noodledb_stensor.c (zelfde dylib) */
+/* internal-ref ronde 3: gedefinieerd in noodledb_stensor.c (zelfde dylib) */
 int64_t ndb_stensor_parse_c128(const char* text, int64_t text_len);
 
-// intern: Byte-level access primitives for NC string functions
+// internal-ref: Byte-level access primitives for NC string functions
 int64_t ndb_byte_get(int64_t s, int64_t idx) { return ((int8_t*)(intptr_t)s)[idx]; }
 void ndb_byte_set(int64_t s, int64_t idx, int64_t val) { ((int8_t*)(intptr_t)s)[idx] = (int8_t)val; }
-/* intern: string-dup via de size-class pool — per-rij TEXT-cellen
+/* internal-ref: string-dup via de size-class pool — per-rij TEXT-cellen
  * (audit: ~31 B/rij = 27 B payload + malloc-mechanica) verliezen hun
  * per-chunk header. string_dup_len-paren leven deels C-side (raw free
  * via ndb7_free), deels NC-side (noodle_free) — sc_release_sz is in
@@ -753,21 +753,21 @@ int64_t string_dup_len(int64_t src, int64_t len) {
     return (int64_t)(intptr_t)d;
 }
 int64_t string_n_equals(int64_t a, int64_t b, int64_t len) { if (!a || !b) return 0; const char* pa = (const char*)(intptr_t)a; const char* pb = (const char*)(intptr_t)b; for (int64_t i = 0; i < len; i++) { if (pa[i] != pb[i]) return 0; } return 1; }
-/* intern: REAL/FLOAT parsing — NC compiler compiles float64 as int64,
+/* internal-ref: REAL/FLOAT parsing — NC compiler compiles float64 as int64,
  * so we implement this in C to get correct IEEE754 doubles. */
-/* intern: Convert double bits to int64 for storage. NC reads float64 struct
+/* internal-ref: Convert double bits to int64 for storage. NC reads float64 struct
  * fields as int64, so we need a way to get the raw IEEE754 bits. */
 int64_t ndb_d2i(double d) { int64_t out; memcpy(&out, &d, 8); return out; }
 int64_t ndb_parse_real(int64_t s_ptr, int64_t len) {
-    /* intern: was double-return — NC-executor declareert deze fn als
+    /* internal-ref: was double-return — NC-executor declareert deze fn als
      * extern fn -> int64 en leest RAX, terwijl C-double-return in XMM0
      * aankomt -> stil 0.0 bij elke TEXT->REAL cast (CAST('1.5' AS REAL)
-     * -> 0.0, live :5433, intern-opvolger). Nu IEEE754-bits als int64,
+     * -> 0.0, live :5433, internal-ref-opvolger). Nu IEEE754-bits als int64,
      * zelfde conventie als ndb_i64_to_f64/ndb_f64_to_i64. */
-    /* intern: bit-exact — gebruik strtod op een NUL-terminated kopie.
+    /* internal-ref: bit-exact — gebruik strtod op een NUL-terminated kopie.
      * De oude digit-accumulatie gaf 100.125 -> 100.12499999999999. */
     const char* s = (const char*)(intptr_t)s_ptr;
-    /* intern: skip leading/trailing whitespace — de NC-validatoren
+    /* internal-ref: skip leading/trailing whitespace — de NC-validatoren
      * (exec_text_is_real) aanvaarden ws-gepaddingde input al; de C-
      * charfilter hier brak op de eerste spatie -> CAST(' 12 ' AS REAL)
      * gaf 0.0. */
@@ -791,7 +791,7 @@ int64_t ndb_parse_real(int64_t s_ptr, int64_t len) {
         }
         return ndb_d2i(neg ? -result : result);
     }
-    /* intern E-5: '_' digit-separator strippen bij de kopie (PG18.1
+    /* internal-ref E-5: '_' digit-separator strippen bij de kopie (PG18.1
      * orakel: '1_0.5_0'::numeric = 10.50); alleen strtod-tekens
      * doorlaten, rest breekt de scan. */
     int64_t w771 = 0;
@@ -818,7 +818,7 @@ int64_t ndb_i64_to_f64_cmp(int64_t a, int64_t b) {
     if (da > db) return 1;
     return 0;
 }
-/* intern r4 BUGFIX: compare an int64 (used as plain integer) against an
+/* internal-ref r4 BUGFIX: compare an int64 (used as plain integer) against an
  * IEEE754 double stored as int64 bits. The old code path compared raw bits
  * when one side was an INT literal (5 -> bits of 2.47e-324), so
  * WHERE x > 5 on a REAL column returned wrong results. */
@@ -831,7 +831,7 @@ int64_t ndb_int_vs_f64_cmp(int64_t int_side, int64_t f64_bits_side) {
     if (di > d) return 1;
     return 0;
 }
-/* intern: Float arithmetic helpers for REAL column expressions.
+/* internal-ref: Float arithmetic helpers for REAL column expressions.
  * NC stores float64 as int64 (IEEE754 bits). These wrappers do
  * proper float arithmetic and return the result as int64 bits. */
 int64_t ndb_fadd(int64_t a, int64_t b) {
@@ -851,24 +851,24 @@ int64_t ndb_fdiv(int64_t a, int64_t b) {
     if (db == 0.0) return 0;
     dr = da / db; int64_t out; memcpy(&out, &dr, 8); return out;
 }
-/* intern: Convert int64 to float64 bits (for mixing int/float in arithmetic) */
+/* internal-ref: Convert int64 to float64 bits (for mixing int/float in arithmetic) */
 int64_t ndb_i64_to_f64(int64_t v) {
     double d = (double)v; int64_t out; memcpy(&out, &d, 8); return out;
 }
-/* intern: Convert float64 bits to int64 (truncate towards zero) */
+/* internal-ref: Convert float64 bits to int64 (truncate towards zero) */
 int64_t ndb_f64_to_i64(int64_t bits) {
     double d; memcpy(&d, &bits, 8); return (int64_t)d;
 }
-/* intern: f64-bits -> int64 met PG-afronding (float8::int8 = half away
+/* internal-ref: f64-bits -> int64 met PG-afronding (float8::int8 = half away
  * from zero, orakelgemeten PG 18.1: LIMIT 6/4.0 = 1.5 -> 2 rijen).
  * Aparte naam i.p.v. hergebruik van ndb_f64_to_i64 (die truncatieert en
- * zit al in andere productiepaden). Zelfde intern ABI: bits, geen double. */
+ * zit al in andere productiepaden). Zelfde internal-ref ABI: bits, geen double. */
 int64_t ndb_f64_to_i64_round(int64_t bits) {
     double d; memcpy(&d, &bits, 8);
     d = round(d);
     return (int64_t)d;
 }
-/* intern: f64-bits -> int64 met PG float->int afronding = round-half-to-even
+/* internal-ref: f64-bits -> int64 met PG float->int afronding = round-half-to-even
  * (IEEE roundTiesToEven; orakel PG 18.1 :54330 9sep: 0.5->0, 2.5->2, 3.5->4,
  * -2.5->-2). nearbyint = default rounding-mode, geen inexact-exception.
  * vlag: 1 = NaN/Inf, 2 = finite maar buiten int64-bereik (C-cast van
@@ -885,18 +885,18 @@ int64_t ndb_f64_to_i64_halfeven(int64_t bits) {
     return (int64_t)d;
 }
 
-/* intern: pg-math builtin helpers. Zelfde conventie als de intern-familie:
- * alles is int64 — doubles reizen als IEEE754-bits (intern ABI-regel:
+/* internal-ref: pg-math builtin helpers. Zelfde conventie als de internal-ref-familie:
+ * alles is int64 — doubles reizen als IEEE754-bits (internal-ref ABI-regel:
  * nooit een C-double-return over de NC-grens, altijd ndb_d2i-bits). */
 int64_t ndb_fsqrt(int64_t a) {
     double d; memcpy(&d, &a, 8); d = sqrt(d); int64_t out; memcpy(&out, &d, 8); return out;
 }
-/* intern: cube root (PG ||/ en cbrt()) — cbrt(-8) = -2 (echt teken-
+/* internal-ref: cube root (PG ||/ en cbrt()) — cbrt(-8) = -2 (echt teken-
  * behoudend, anders dan pow(x, 1/3)).
  * glibc 2.39 cbrt(27) = 3.0000000000000004 (+1 ULP) maar PG geeft
  * exact 3.0; één Newton-stap in cube-ruimte herstelt beide (27→3,
  * 10→2.154434690031884 = PG-bitpatroon, 64/125 blijven exact).
- * Gemeten 28aug (probe9). */
+ * Gemeten Dell 28aug (probe9) + PG-orakel :54329. */
 int64_t ndb_fcbrt(int64_t a) {
     double d; memcpy(&d, &a, 8);
     double y;
@@ -928,12 +928,12 @@ int64_t ndb_fround_half_away(int64_t a) {
     double r = (d >= 0.0) ? floor(d + 0.5) : ceil(d - 0.5);
     int64_t out; memcpy(&out, &r, 8); return out;
 }
-/* intern: PG float8-round = rint (IEEE ties-to-even): round(0.5::float8)=0,
+/* internal-ref: PG float8-round = rint (IEEE ties-to-even): round(0.5::float8)=0,
  * round(2.5::float8)=2, round(3.5::float8)=4, round(-2.5::float8)=-2.
  * Orakel :54330: numeric-arg -> numeric-round (half-away), maar de
  * float8-overload draait dof_rint -> nearbyint (default FP-mode =
  * ties-to-even, geen inexact-exception). Zelfde nearbyint-idioom als
- * ndb_f64_to_i64_halfeven, nu f64->f64. */
+ * ndb_f64_to_i64_halfeven (internal-ref), nu f64->f64. */
 int64_t ndb_fround_half_even(int64_t a) {
     double d; memcpy(&d, &a, 8);
     double r = nearbyint(d);
@@ -949,7 +949,7 @@ int64_t ndb_ftrunc(int64_t a) {
     double d; memcpy(&d, &a, 8); d = trunc(d); int64_t out; memcpy(&out, &d, 8); return out;
 }
 /* ============================================================
- * intern: CAST-typmod enforcement helpers (numeric(p,s),
+ * internal-ref: CAST-typmod enforcement helpers (numeric(p,s),
  * varchar(n)/char(n)). PG-pariteit via decimal-string afronding:
  * double-math rondt 999.995::numeric(5,2) fout naar 999.99 -- het
  * orakel rondt naar 1000.00 en geeft dan 22003 overflow.
@@ -1095,7 +1095,7 @@ int64_t ndb_fround_dec(int64_t a, int64_t digits) {
     double out_d = negd ? r * m : r / m;
     int64_t out; memcpy(&out, &out_d, 8); return out;
 }
-/* intern: PG trunc(v, d): truncate (richting nul) op 10^d decimalen,
+/* internal-ref: PG trunc(v, d): truncate (richting nul) op 10^d decimalen,
  * d<0 op tientallen/honderden (trunc(42.4,-1)=40). Spiegel van
  * ndb_fround_dec maar dan trunc() i.p.v. half-away-afronding. Epsilon-
  * correctie: f64-schaal-ruis (0.29*100 = 28.999999999999996) mag niet
@@ -1121,8 +1121,8 @@ int64_t ndb_idiv_trunc(int64_t a, int64_t b) {
     int64_t q = a / b; return q;
 }
 
-/* -- intern: PG-pariteit reken-error-detectie (flag-only, geen ptr-out:
- * NC-codegen adres-van-lokaal is onbewezen terrein — intern-klasse;
+/* -- internal-ref: PG-pariteit reken-error-detectie (flag-only, geen ptr-out:
+ * NC-codegen adres-van-lokaal is onbewezen terrein — internal-ref-klasse;
  * NC rekent de waarde zelf, C levert alléén de overflow/div0-vlag) --
  * _chk-functies retourneren 1 = fout, 0 = ok (div: 2 = div0, 1 = ovf).
  * Executor zet sticky-flags + bericht; pg_wire classificeert het
@@ -1159,7 +1159,7 @@ int64_t ndb331_f64_is_zero(int64_t bits) {
     memcpy(&d, &bits, 8);
     return (d == 0.0) ? 1 : 0;
 }
-/* intern: inf-test op f64-BITS (exp/power-overflow -> PG 22003).
+/* internal-ref: inf-test op f64-BITS (exp/power-overflow -> PG 22003).
  * isinf() vangt +inf en -inf; NaN valt er expliciet buiten. */
 int64_t ndb329_f64_is_inf(int64_t bits) {
     double d;
@@ -1190,7 +1190,7 @@ int64_t ndb_fpi(void) {
 }
 int64_t ndb_i64_sign(int64_t v) { if (v > 0) return 1; if (v < 0) return -1; return 0; }
 
-/* intern: approximate equality of two IEEE754 doubles (as int64 bits).
+/* internal-ref: approximate equality of two IEEE754 doubles (as int64 bits).
  * tol is in units of the larger magnitude's ulp-fraction: we compare
  * |a-b| <= |b| * tol / 1e6 (relative, met absolute floor voor ~0). */
 int64_t ndb_bits_approx_eq(int64_t a, int64_t b, int64_t tol) {
@@ -1204,14 +1204,14 @@ int64_t ndb_bits_approx_eq(int64_t a, int64_t b, int64_t tol) {
     return diff <= limit ? 1 : 0;
 }
 
-/* intern: ln(x) for BM25 IDF — double bits in/out */
+/* internal-ref: ln(x) for BM25 IDF — double bits in/out */
 int64_t ndb_ln(int64_t x_bits) {
     double d; memcpy(&d, &x_bits, 8);
     if (d <= 0.0) return 0;
     double r = log(d); int64_t out; memcpy(&out, &r, 8); return out;
 }
 
-/* intern: String hash for GROUP BY on TEXT columns.
+/* internal-ref: String hash for GROUP BY on TEXT columns.
  * FNV-1a hash of the string content (not the pointer). */
 int64_t ndb_str_hash(int64_t s_ptr) {
     if (!s_ptr) return 0;
@@ -1224,7 +1224,7 @@ int64_t ndb_str_hash(int64_t s_ptr) {
     return hash;
 }
 
-/* intern: strcmp for ORDER BY on TEXT columns. Returns <0, 0, >0 like C strcmp. */
+/* internal-ref: strcmp for ORDER BY on TEXT columns. Returns <0, 0, >0 like C strcmp. */
 int64_t ndb_strcmp(int64_t a, int64_t b) { if (!a && !b) return 0; if (!a) return -1; if (!b) return 1; return (int64_t)strcmp((const char*)(intptr_t)a, (const char*)(intptr_t)b); }
 void ndb_dbg(int64_t msg) { if(msg) fprintf(stderr, "DBG: %s\n", (const char*)(intptr_t)msg); }
 
@@ -1313,7 +1313,7 @@ extern void ndb_row_set_data_at_raw(int64_t row, int64_t idx, int64_t val);
 /*                       4=xmin(MVCC), 5=xmax(MVCC), 6=prev_version(MVCC) */
 /* sizeof(SqlRow) = 7 * 8 = 56 bytes */
 
-/* intern: Debug helper to read parse error message from SqlParser. */
+/* internal-ref: Debug helper to read parse error message from SqlParser. */
 const char* ndb_debug_parse_error(int64_t parser) {
     if (!parser) return "(null parser)";
     int64_t* p = (int64_t*)(intptr_t)parser;
@@ -1349,7 +1349,7 @@ int64_t ndb_batch_insert_fast(int64_t db, int64_t table_name, int64_t table_name
         if (!data) { ndb7_free(row); break; }
 
         /* Copy values from flat array.
-         * intern: For TEXT columns, strdup the string so it survives
+         * internal-ref: For TEXT columns, strdup the string so it survives
          * after Python frees the temporary encode buffer. */
         int64_t columns_ptr = *(int64_t*)(intptr_t)(table + 16); /* SqlTable.columns */
         for (int64_t c = 0; c < ncols; c++) {
@@ -1359,7 +1359,7 @@ int64_t ndb_batch_insert_fast(int64_t db, int64_t table_name, int64_t table_name
             int64_t col_addr = columns_ptr + c * 72;
             int64_t col_type = *(int64_t*)(intptr_t)(col_addr + 16);
             if (col_type == 2 && val != 0) {  /* SQL_TYPE_TEXT=2, non-NULL */
-                /* intern FUZZ FIX: coerce niet-pointer waarden (int/real
+                /* internal-ref FUZZ FIX: coerce niet-pointer waarden (int/real
                  * literals) naar tekst i.p.v. strlen op een ongeldig adres. */
                 double dc;
                 memcpy(&dc, &val, sizeof dc);
@@ -1416,7 +1416,7 @@ int64_t ndb_batch_insert_fast(int64_t db, int64_t table_name, int64_t table_name
 }
 
 /* ============================================================
- * intern: ALTER TABLE — C implementation
+ * internal-ref: ALTER TABLE — C implementation
  *
  * NC codegen has GEP bugs for struct field access via let vars
  * (SELFHOST-041). We implement ALTER TABLE in C to avoid crashes.
@@ -1580,7 +1580,7 @@ int64_t ndb_alter_drop_column(int64_t table, int64_t col_name_ptr, int64_t col_n
     else if (pk > drop_idx) pk -= 1;
     *(int64_t*)((char*)(intptr_t)table + NDB_TABLE_PK_COL) = pk;
 
-    /* 4. intern: Free de dropped column's name string voordat we oude array freeen */
+    /* 4. internal-ref: Free de dropped column's name string voordat we oude array freeen */
     {
         char* dropped_col = (char*)(intptr_t)old_cols_arr + drop_idx * NDB_COL_SIZE;
         char* dropped_name = *(char**)(dropped_col + NDB_COL_NAME_OFF);
@@ -1606,7 +1606,7 @@ int64_t ndb_alter_rename_column(int64_t table,
     int64_t columns = *(int64_t*)((char*)(intptr_t)table + NDB_TABLE_COLS_OFF);
     char* col = (char*)(intptr_t)columns + col_idx * NDB_COL_SIZE;
 
-    /* intern: Free oude name pointer voordat we nieuwe toewijzen (was memory leak) */
+    /* internal-ref: Free oude name pointer voordat we nieuwe toewijzen (was memory leak) */
     char* prev_name = *(char**)(col + NDB_COL_NAME_OFF);
     if (prev_name) ndb7_free((int64_t)(intptr_t)prev_name);
 
@@ -1625,7 +1625,7 @@ int64_t ndb_alter_rename_column(int64_t table,
 /* RENAME TABLE: change table name */
 int64_t ndb_alter_rename_table(int64_t table, int64_t new_name_ptr, int64_t new_name_len) {
     /* Table struct: name at offset 0, name_len at offset 8 */
-    /* intern: Free oude table name pointer voordat we nieuwe toewijzen (was memory leak) */
+    /* internal-ref: Free oude table name pointer voordat we nieuwe toewijzen (was memory leak) */
     char* old_table_name = *(char**)((char*)(intptr_t)table + 0);
     if (old_table_name) ndb7_free((int64_t)(intptr_t)old_table_name);
 
@@ -1641,7 +1641,7 @@ int64_t ndb_alter_rename_table(int64_t table, int64_t new_name_ptr, int64_t new_
 }
 
 /* ============================================================
- * intern: Safe column type lookup (avoids NC codegen GEP bug)
+ * internal-ref: Safe column type lookup (avoids NC codegen GEP bug)
  * EvalContext: table(0), table2(8)
  * SqlTable:    columns(16), num_columns(24)
  * SqlColumn:   type_id(16)
@@ -1694,7 +1694,7 @@ int64_t ndb_c_lookup_col_type(int64_t ctx_ptr, int64_t col_name_ptr, int64_t col
     return NDB_SQL_TYPE_INT;
 }
 
-/* intern: Safe strlen that doesn't crash on invalid pointers.
+/* internal-ref: Safe strlen that doesn't crash on invalid pointers.
  * When exec_str_len_for is called with an integer value (s_val=1, etc.)
  * instead of a real string pointer, exec_strlen would segfault.
  * This helper checks if the pointer is in a valid range before calling strlen.
@@ -1704,7 +1704,7 @@ int64_t ndb_c_safe_strlen(int64_t s_val) {
     return (int64_t)strnlen((const char*)(intptr_t)s_val, 65536);
 }
 
-/* intern: Determine if a binary comparison should use string mode.
+/* internal-ref: Determine if a binary comparison should use string mode.
  * AstNode layout: node_type(0), name(8), name_len(16), ..., op(56), left(64), right(72)
  * AST_EXPR_STRING=203, AST_EXPR_COLUMN=200, AST_EXPR_INT=201, AST_EXPR_REAL=204
  * Returns 1 if string comparison, 0 otherwise.
@@ -1751,7 +1751,7 @@ int64_t ndb_c_is_string_comparison(int64_t node_ptr, int64_t ctx_ptr) {
     return 0;
 }
 
-/* intern: Same as above but for REAL (float64) comparison.
+/* internal-ref: Same as above but for REAL (float64) comparison.
  * AST_EXPR_REAL=204
  * Returns 1 if either operand is REAL, 0 otherwise. */
 int64_t ndb_c_is_real_comparison(int64_t node_ptr, int64_t ctx_ptr) {
@@ -1768,7 +1768,7 @@ int64_t ndb_c_is_real_comparison(int64_t node_ptr, int64_t ctx_ptr) {
             extern int64_t ndb_c_lookup_col_type(int64_t, int64_t, int64_t);
             int64_t tid = ndb_c_lookup_col_type(ctx_ptr, name_ptr, name_len);
             if (tid == 3) return 1;  /* SQL_TYPE_REAL */
-            /* intern: NUMERIC(12) = f64-bits-familie — vergelijk als real. */
+            /* internal-ref: NUMERIC(12) = f64-bits-familie — vergelijk als real. */
             if (tid == 12) return 1;
         }
     }
@@ -1782,7 +1782,7 @@ int64_t ndb_c_is_real_comparison(int64_t node_ptr, int64_t ctx_ptr) {
             extern int64_t ndb_c_lookup_col_type(int64_t, int64_t, int64_t);
             int64_t tid = ndb_c_lookup_col_type(ctx_ptr, name_ptr, name_len);
             if (tid == 3) return 1;  /* SQL_TYPE_REAL */
-            /* intern: NUMERIC(12) = f64-bits-familie — vergelijk als real. */
+            /* internal-ref: NUMERIC(12) = f64-bits-familie — vergelijk als real. */
             if (tid == 12) return 1;
         }
     }
@@ -1790,7 +1790,7 @@ int64_t ndb_c_is_real_comparison(int64_t node_ptr, int64_t ctx_ptr) {
     return 0;
 }
 
-/* intern: ndb_int_to_str — convert int64 to string, return malloc'd char*
+/* internal-ref: ndb_int_to_str — convert int64 to string, return malloc'd char*
  * Used by CAST(expr AS TEXT) */
 int64_t ndb_int_to_str(int64_t val) {
     char buf[24];
@@ -1800,7 +1800,7 @@ int64_t ndb_int_to_str(int64_t val) {
     return (int64_t)(intptr_t)result;
 }
 
-/* intern: exacte PG 22P02 boolean-parse-foutmelding met literal:
+/* internal-ref: exacte PG 22P02 boolean-parse-foutmelding met literal:
  * 'ja'::bool -> 'invalid input syntax for type boolean: "ja"'.
  * Bouwt prefix + : " + literal + " en returnt malloc'd char*. */
 int64_t ndb764_bool_err_msg(int64_t lit_ptr) {
@@ -1818,7 +1818,7 @@ int64_t ndb764_bool_err_msg(int64_t lit_ptr) {
     return (int64_t)(intptr_t)result;
 }
 
-/* intern: boolean slot -> PG boolean_out text ("true"/"false").
+/* internal-ref: boolean slot -> PG boolean_out text ("true"/"false").
  * Used by CAST(bool AS TEXT) — (1=1)::text = 'true' (orakel :54330). */
 int64_t ndb_bool_to_str346(int64_t val) {
     const char* s = (val != 0) ? "true" : "false";
@@ -1828,11 +1828,11 @@ int64_t ndb_bool_to_str346(int64_t val) {
     return (int64_t)(intptr_t)result;
 }
 
-/* intern: REAL (IEEE754 bits) -> TEXT. Shortest representation that
+/* internal-ref: REAL (IEEE754 bits) -> TEXT. Shortest representation that
  * round-trips: %g gives up to 6 significant digits which loses precision
  * for doubles like 3.14159265358979 — use %.17g and trim redundant
  * trailing zeros in the fraction. */
-/* intern G3: f64-bits -> float4-geronde f64-bits (single rounding:
+/* internal-ref G3: f64-bits -> float4-geronde f64-bits (single rounding:
  * via (float)d, C-conversie rondt naar dichtstbijzijnde f32 — PG
  * float4-in). 1.23456789 -> bits 0x3ff3c0ca40000000 (1.2345678806304932).
  * Inf/NaN blijven Inf/NaN (C-cast propageert). */
@@ -1846,12 +1846,12 @@ int64_t ndb766_f4_bits(int64_t real_bits) {
     return r;
 }
 
-/* intern G3: PG float4_out — shortest %.*g die round-tript naar
+/* internal-ref G3: PG float4_out — shortest %.*g die round-tript naar
  * DÉZELFDE f32 (orakel :54330: 1.23456789::real -> '1.2345679',
  * 123456789::real -> '1.2345679e+08', 0.1::real -> '0.1'). Zelfde
  * trailing-zero-trim + ".0"-behoud als ndb_real_to_str. */
 
-/* intern: PG float_out-stijl: shortest round-trip digits + stijlregel.
+/* internal-ref: PG float_out-stijl: shortest round-trip digits + stijlregel.
  * plain ("3.14","100","0.0001") iff -3 <= decpt <= maxplain, anders sci
  * "d.ddde+XX" (2 exp-cijfers). Retour = nieuwe len; buf NUL-terminated. */
 static int ndb771_reststyle(char *buf, int len, int maxplain) {
@@ -1924,7 +1924,7 @@ int64_t ndb766_real4_to_str(int64_t real_bits) {
         float back = (float)strtod(buf, NULL);
         if (back == f) break;           /* shortest round-trip gevonden */
     }
-    /* intern: PG float4_out-stijl (plain iff -3 <= decpt <= 6;
+    /* internal-ref: PG float4_out-stijl (plain iff -3 <= decpt <= 6;
      * orakel: 1234567::real -> 1.234567e+06, 0.0001 -> 0.0001). */
     len = ndb771_reststyle(buf, len, 6);
     char* result = (char*)malloc((size_t)(len + 1));
@@ -1951,9 +1951,9 @@ int64_t ndb_real_to_str(int64_t real_bits) {
         memcpy(r, s, sl); r[sl] = '\0';
         return (int64_t)(intptr_t)r;
     }
-    /* intern: PG float8_out = shortest round-trip + stijlregel
+    /* internal-ref: PG float8_out = shortest round-trip + stijlregel
      * (plain iff -3 <= decpt <= 15; orakel :54330). Vóór deze fix:
-     * vast %.17g -> '3.1400000000000001'. Idioom = intern G3 (float4). */
+     * vast %.17g -> '3.1400000000000001'. Idioom = internal-ref G3 (float4). */
     char buf[64];
     int len = 0;
     for (int prec = 1; prec <= 17; prec++) {
@@ -1970,7 +1970,7 @@ int64_t ndb_real_to_str(int64_t real_bits) {
 }
 
 /* ============================================================
- * intern: NUMERIC render-schaal (PG dscale) helpers.
+ * internal-ref: NUMERIC render-schaal (PG dscale) helpers.
  *
  * PG numeric is base-10000: value = 0.d1 d2 ... x 10000^(weight+1),
  * weight = index van de eerste niet-nul digit-groep (min 4 ints per
@@ -2021,7 +2021,7 @@ int64_t ndb598_div_rscale(int64_t num_bits, int64_t den_bits,
     return (int64_t)rs;
 }
 
-/* intern: render f64-bits met vaste schaal (PG numeric_out vorm).
+/* internal-ref: render f64-bits met vaste schaal (PG numeric_out vorm).
  * Retourneert malloc'd C-string; scale <= 0 -> integer-vorm. */
 int64_t ndb_real_to_str_scaled(int64_t real_bits, int64_t scale) {
     if (scale < 0) return ndb_real_to_str(real_bits);
@@ -2040,14 +2040,14 @@ int64_t ndb_real_to_str_scaled(int64_t real_bits, int64_t scale) {
     return (int64_t)(intptr_t)result;
 }
 
-/* intern: strtod-exacte decimal->f64 voor REAL-literals.
+/* internal-ref: strtod-exacte decimal->f64 voor REAL-literals.
  * De NC-mantisse-route (sql_mant_to_real: mantisse/10^n in één divisie)
  * double-rondt zodra de mantisse zelf niet f64-representeerbaar is:
  * 3.3333333333333333 (mant 33333333333333333 > 2^53) -> 3.333333333333333
  * i.p.v. 3.3333333333333335 — 1 ULP te laag, terwijl de ROUNDTRIP via
  * strtod exact is. Gelijk gedrag als het bestaande TEXT->REAL-pad
- * (intern, ndb_text_to_real_bits hierboven: strtod op NUL-copy).
- * Retourneert f64-bits (intern ABI: nooit double-return). */
+ * (internal-ref, ndb_text_to_real_bits hierboven: strtod op NUL-copy).
+ * Retourneert f64-bits (internal-ref ABI: nooit double-return). */
 int64_t ndb366_strtod_real(int64_t text_ptr, int64_t text_len) {
     const char* s = (const char*)(intptr_t)text_ptr;
     int64_t len = text_len;
@@ -2056,7 +2056,7 @@ int64_t ndb366_strtod_real(int64_t text_ptr, int64_t text_len) {
     if (len > (int64_t)sizeof(buf) - 1) len = (int64_t)sizeof(buf) - 1;
     memcpy(buf, s, (size_t)len);
     buf[len] = '\0';
-    /* alleen strtod-tekens doorlaten (zelfde filter als intern) */
+    /* alleen strtod-tekens doorlaten (zelfde filter als internal-ref) */
     for (int64_t j = 0; j < len; j++) {
         char c = buf[j];
         if (!((c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+'
@@ -2068,8 +2068,8 @@ int64_t ndb366_strtod_real(int64_t text_ptr, int64_t text_len) {
     return ndb_d2i(strtod(buf, NULL));
 }
 
-/* intern: kwantiseer f64-bits naar een vaste decimal-schaal (round-half-
- * even, zoals PG numeric round). Dit is de waarde-kant van de intern/
+/* internal-ref: kwantiseer f64-bits naar een vaste decimal-schaal (round-half-
+ * even, zoals PG numeric round). Dit is de waarde-kant van de internal-ref/
  * 617-render-schaal: het SLOT krijgt de gekwantiseerde bits, zodat
  * vergelijkingen (=, IN, BETWEEN, CASE), opslag en verdere arithmetiek
  * de numerieke waarde zien i.p.v. de binaire ruisonen (0.1+0.2 ->
@@ -2090,7 +2090,7 @@ int64_t ndb366_quantize_bits(int64_t real_bits, int64_t scale) {
     return ndb_d2i(strtod(buf, NULL));
 }
 
-/* intern: tel decimalen na de '.' in een real-literal-token (scale). */
+/* internal-ref: tel decimalen na de '.' in een real-literal-token (scale). */
 int64_t ndb598_literal_scale(int64_t text_ptr, int64_t text_len) {
     const char* s = (const char*)(intptr_t)text_ptr;
     int64_t n = 0;
@@ -2103,7 +2103,7 @@ int64_t ndb598_literal_scale(int64_t text_ptr, int64_t text_len) {
     return n;
 }
 
-/* intern: PG numeric_in display-scale van een STRING-literal voor
+/* internal-ref: PG numeric_in display-scale van een STRING-literal voor
  * '<tekst>'::numeric (zonder typmod). PG numeric.c/set_var_from_str:
  * dscale = aantal digits ná '.', gecorrigeerd met de exponent en
  * geklemd op >= 0 (orakel :54330 PG18: '4.0'->1, '4.50'->2,
@@ -2118,7 +2118,7 @@ int64_t ndb855_str_dscale(int64_t text_ptr, int64_t text_len) {
     if (i < text_len && (s[i]=='+'||s[i]=='-')) i++;
     int64_t frac_digits = 0, seen_dot = 0, any_digit = 0;
     while (i < text_len && ((s[i]>='0'&&s[i]<='9') || s[i]=='.' || s[i]=='_')) {
-        if (s[i]=='_') { i++; continue; }   /* intern E-5: separator */
+        if (s[i]=='_') { i++; continue; }   /* internal-ref E-5: separator */
         if (s[i]=='.') {
             if (seen_dot) return -1;
             seen_dot = 1;
@@ -2150,7 +2150,7 @@ int64_t ndb855_str_dscale(int64_t text_ptr, int64_t text_len) {
     return ds;
 }
 
-/* intern: exacte decimale expansie van een numeriek literal mét
+/* internal-ref: exacte decimale expansie van een numeriek literal mét
  * exponent ("1e308" -> 309 digits, "1.5e-3" -> "0.0015"). PG numeric
  * is exact (geen f64 tussenschakel); de f64-shortest-render verliest
  * de exacte waarde buiten ~17 significante digits. Implementatie:
@@ -2181,7 +2181,7 @@ int64_t ndb829_expand_numeric(int64_t text_ptr, int64_t text_len) {
         } else if (c == 'e' || c == 'E') {
             break;
         } else if (c == '_') {
-            continue;               /* digit-separator */
+            continue;               /* digit-separator (internal-ref) */
         } else {
             return 0;               /* sign hoort niet in het token */
         }
@@ -2213,7 +2213,7 @@ int64_t ndb829_expand_numeric(int64_t text_ptr, int64_t text_len) {
         has_exp = 1;
     }
     if (i != text_len) return 0;
-    if (!has_exp) return 0;         /* alléén exponent-vormen */
+    if (!has_exp) return 0;         /* alléén exponent-vormen (internal-ref) */
     if (exp > 10000 || exp < -10000) return -1;  /* PG 22003-signaal */
     int64_t k;
     /* leading zeros strippen (orakel: 007e2 -> '700', 0.5e2 -> '50',
@@ -2280,7 +2280,7 @@ int64_t ndb829_expand_numeric(int64_t text_ptr, int64_t text_len) {
 }
 
 
-/* intern X1: exacte string->numeric expansie (PG numeric_in-pariteit).
+/* internal-ref X1: exacte string->numeric expansie (PG numeric_in-pariteit).
  * Verschil met ndb829_expand_numeric: accepteert OOK plain-decimale vormen
  * (zonder exponent), sign (+/-), leading/trailing whitespace en '_'-sepa-
  * rators, en behoudt trailing zeros (dscale = frac - exp, min 0). Orakel
@@ -2403,7 +2403,7 @@ int64_t ndb771_str_exact_numeric(int64_t text_ptr, int64_t text_len) {
 }
 
 
-/* intern X1: aantal significante digits in een numeric-string (na sign/
+/* internal-ref X1: aantal significante digits in een numeric-string (na sign/
  * whitespace-strip, leading zeros eraf, '_' genegeerd, exponent genegeerd —
  * trailing frac-zeros TELLEN mee als significant vóór de drempelcheck).
  * Retour -1 = geen geldige numeric-prefix. */
@@ -2435,7 +2435,7 @@ int64_t ndb771_sig_digits(int64_t text_ptr, int64_t text_len) {
     return nd;
 }
 
-/* intern X1/I20: negatieve nul-string ('-0', '-0.000', ' -0.00e2 ') —
+/* internal-ref X1/I20: negatieve nul-string ('-0', '-0.000', ' -0.00e2 ') —
  * minteken aanwezig én mantisse alléén-nullen. PG numeric_in normaliseert
  * naar +0 (met dscale); het f64-pad rendert '-0'/'-0.000' (live defect).
  * Retour 1 = neg-zero, 0 = niet. */
@@ -2466,7 +2466,7 @@ int64_t ndb771_is_neg_zero_str(int64_t text_ptr, int64_t text_len) {
     return 1;
 }
 
-/* intern: numeriek prefix-scanner voor de SQL-lexer. PostgreSQL-lex-gedrag
+/* internal-ref: numeriek prefix-scanner voor de SQL-lexer. PostgreSQL-lex-gedrag
  * (PG16+): integer-literals in radix 16 (0x/0X), 8 (0o/0O) en 2 (0b/0B),
  * en '_' als digit-separator in integer/real-literals (geen dubbele, niet
  * als eerste/laatste teken van een digit-groep; in hex ook tussen a-f).
@@ -2475,7 +2475,7 @@ int64_t ndb771_is_neg_zero_str(int64_t text_ptr, int64_t text_len) {
  * *out_radixlit=1 wanneer het "0x"-deel géén geldig vervolg had (de "0"
  * is dan een decimaal integer en x.. wordt een aparte identifier —
  * legacy-gedrag voor kapotte literals zoals "0x" alleen).
- * Packed return (intern/&-les: address-taken locals + OPT-006-promotion
+ * Packed return (internal-ref/&-les: address-taken locals + OPT-006-promotion
  * geeft bij plain toekenning pointer-waarde i.p.v. deref — see wip1 SEGV):
  *   bits 0..31  = scan-lengte (olen)
  *   bits 32..63 = radix (2/8/10/16)
@@ -2485,7 +2485,7 @@ int64_t ndb771_is_neg_zero_str(int64_t text_ptr, int64_t text_len) {
  * return 0 = géén geldig numeriek prefix. */
 
 /* ======================================================================
- * intern: E''-escape-string decode (PG Escape_String_Constants).
+ * internal-ref: E''-escape-string decode (PG Escape_String_Constants).
  * Pad: lexer (sql_tokenize_capped) detecteert E/e + '...' en roept
  * ndb865_decode_escapes aan; het resultaat is de DECODED body (back-
  * slash-escapes verwerkt, '' al gecollapst). N''-literals (BPCHAR-
@@ -2529,7 +2529,7 @@ static int ndb865_utf8_valid(const unsigned char* buf, int64_t len,
     int64_t i = 0;
     while (i < len) {
         unsigned char b0 = buf[i];
-        if (b0 == 0x00) { *badpos = i; return -1; } /* intern: NUL -> 22021 */
+        if (b0 == 0x00) { *badpos = i; return -1; } /* internal-ref: NUL -> 22021 */
         if (b0 < 0x80) { i++; continue; }
         int need; uint32_t cp;
         if ((b0 & 0xE0) == 0xC0) { need = 1; cp = b0 & 0x1F; }
@@ -2542,7 +2542,7 @@ static int ndb865_utf8_valid(const unsigned char* buf, int64_t len,
             if ((bk & 0xC0) != 0x80) { *badpos = i + k; return -1; }
             cp = (cp << 6) | (bk & 0x3F);
         }
-        if (b0 == 0x00) { *badpos = i; return -1; } /* intern: NUL */
+        if (b0 == 0x00) { *badpos = i; return -1; } /* internal-ref: NUL */
         /* overlong / surrogate / >10FFFF */
         if ((need == 1 && cp < 0x80) ||
             (need == 2 && cp < 0x800) ||
@@ -2577,7 +2577,7 @@ static void ndb865_utf8_emit(unsigned char* out, int64_t* w, uint32_t cp) {
 
 static unsigned char ndb865_out[65536 + 8];
 
-/* intern: onbekende collatie — PG 42704-bericht dynamisch renderen
+/* internal-ref: onbekende collatie — PG 42704-bericht dynamisch renderen
  * (collation "<naam>" for encoding "UTF8" does not exist). Static buffer,
  * zelfde contract als ndb865_*-kanaal: direct na aanroep lezen; de
  * parser zet hem via sql_parser_set_error in _ndb_last_parse_error_msg
@@ -2590,7 +2590,7 @@ const char* ndb841_collation_unk(const unsigned char* name, int64_t len) {
     return ndb841_coll_buf;
 }
 
-/* intern r2: locale-collatie (ll_CC-vorm) — bestaat in PG maar is niet
+/* internal-ref r2: locale-collatie (ll_CC-vorm) — bestaat in PG maar is niet
  * bytewise; NDB ondersteunt alleen bytewise. Luid 0A000 (ticket-sanctioned
  * feature-not-supported), PG-stijl bericht met de naam erin. */
 const char* ndb841_collation_locale(const unsigned char* name, int64_t len) {
@@ -2602,10 +2602,10 @@ const char* ndb841_collation_locale(const unsigned char* name, int64_t len) {
     return ndb841_locale_buf;
 }
 
-/* intern: NC-lezer voor de decode-output-buffer (token-text wijst na
+/* internal-ref: NC-lezer voor de decode-output-buffer (token-text wijst na
  * de arena-copy er niet meer direct naartoe, maar de lexer-copy-loop
  * leest hem hieruit direct na de decode-aanroep). */
-/* intern: unterminated E''-tail render */
+/* internal-ref: unterminated E''-tail render */
 const char* ndb865_unterm_msg(const unsigned char* tail, int64_t len) {
     int n = (len < 64) ? (int)len : 64;
     snprintf(ndb865_msg_buf, sizeof(ndb865_msg_buf),
@@ -2613,7 +2613,7 @@ const char* ndb865_unterm_msg(const unsigned char* tail, int64_t len) {
     ndb865_last_msg_ptr = ndb865_msg_buf;
     return ndb865_last_msg_ptr;
 }
-/* intern: render de ORIGINELE E'...'-bronvorm (vanaf de E t/m de
+/* internal-ref: render de ORIGINELE E'...'-bronvorm (vanaf de E t/m de
  * closing quote, backslash-aware gescand) — PG toont de source, niet
  * de gedecodeerde body. */
 const char* ndb865_token_msg_esrc(const unsigned char* e) {
@@ -2630,7 +2630,7 @@ const char* ndb865_token_msg_esrc(const unsigned char* e) {
     ndb865_last_msg_ptr = ndb865_msg_buf;
     return ndb865_last_msg_ptr;
 }
-/* intern: PG "syntax error at or near "<tok>"" render */
+/* internal-ref: PG "syntax error at or near "<tok>"" render */
 const char* ndb865_token_msg(const unsigned char* tok, int64_t len) {
     int n = (len < 60) ? (int)len : 60;
     snprintf(ndb865_msg_buf, sizeof(ndb865_msg_buf),
@@ -2638,8 +2638,8 @@ const char* ndb865_token_msg(const unsigned char* tok, int64_t len) {
     ndb865_last_msg_ptr = ndb865_msg_buf;
     return ndb865_last_msg_ptr;
 }
-/* intern (a): PG-pariteit voor punctuatie-tokens. De lexer zet bij
- * single-char tokens text_len=0 (r2946-parser), zodat het intern
+/* internal-ref (a): PG-pariteit voor punctuatie-tokens. De lexer zet bij
+ * single-char tokens text_len=0 (r2946-parser), zodat het internal-ref
  * trailing-garbage-pad `syntax error at or near ""` rendert — een
  * onbruikbare lege melding (assimilatie-route slikte die door en de
  * tabel leek "stil kapot"). PG 18 geeft het echte teken terug, bijv.
@@ -2744,7 +2744,7 @@ int64_t ndb865_decode_escapes(int64_t body_ptr, int64_t body_len) {
                 return (0 << 8) | 1;
             }
             if ((cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF) {
-                /* intern: PG 18.1 wijst naar de quote zelf */
+                /* internal-ref: PG 18.1 wijst naar de quote zelf */
                 snprintf(ndb865_msg_buf, sizeof(ndb865_msg_buf),
                          "invalid Unicode surrogate pair at or near \"'\"");
                 if (cp > 0x10FFFF) {
@@ -2804,7 +2804,7 @@ too_long:
 
 #define NDB860_JUNK (1LL << 60)
 
-/* intern: junk-message buffer. De scanner zet hier bij junk de PG-stijl
+/* internal-ref: junk-message buffer. De scanner zet hier bij junk de PG-stijl
  * error-tekst; de parse-caller leest hem ná het -2-signaal via
  * ndb860_last_junk_msg(). Static buffer — direct na consumptie lezen. */
 static char ndb860_junk_buf[160];
@@ -2947,7 +2947,7 @@ int64_t ndb860_scan_numeric(int64_t text_ptr, int64_t text_len) {
         }
         i = k; is_real = 1;
     }
-    /* intern: exponent-gedeelte [eE][+-]?[0-9](_?[0-9])* consumeren als
+    /* internal-ref: exponent-gedeelte [eE][+-]?[0-9](_?[0-9])* consumeren als
      * ÉÉN numeriek token (tot hier was exponent = aparte issue). Orakel-
      * pins (PG18.1, 19sep): legaal 1e5 / 1.5E3 / 1e+2 / 1.5e-3 / 1e1_0;
      * junk 1e / 1e+ / 1e_5 / 1ex / 1e5x / 1.5e / 1e10_ / 1e1__0 / 1e5e2
@@ -3005,11 +3005,11 @@ int64_t ndb860_scan_numeric(int64_t text_ptr, int64_t text_len) {
            (is_real ? (1LL << 40) : 0LL);
 }
 
-/* intern: radix-integer-parse met overflow-detectie. Parses digits in de
+/* internal-ref: radix-integer-parse met overflow-detectie. Parses digits in de
  * gegeven radix (prefix 0x/0o/0b zit in de range: eerste 2 tekens worden
  * geskipt wanneer ze een geldige prefix vormen). Retourneert de waarde;
  * bij overflow INT64_MIN als "value too large"-marker (aanroeper kan de
- * PG-error later invullen; intern eist waarde-pariteit binnen i64). */
+ * PG-error later invullen; internal-ref eist waarde-pariteit binnen i64). */
 int64_t ndb860_parse_radix_int(int64_t text_ptr, int64_t text_len, int64_t radix) {
     const char* s = (const char*)(intptr_t)text_ptr;
     if (!s || text_len <= 0) return 0;
@@ -3042,7 +3042,7 @@ int64_t ndb860_parse_radix_int(int64_t text_ptr, int64_t text_len, int64_t radix
     return acc;
 }
 
-/* intern: TEXT -> INT. Parses leading integer, ignores trailing garbage,
+/* internal-ref: TEXT -> INT. Parses leading integer, ignores trailing garbage,
  * returns 0 on no digits (strtol semantics without errno). */
 int64_t ndb_parse_int(int64_t s_ptr) {
     const char* s = (const char*)(intptr_t)s_ptr;
@@ -3063,7 +3063,7 @@ int64_t ndb_parse_int(int64_t s_ptr) {
     return v;
 }
 
-/* intern: ndb_ast_set_next — set the .next field of an AstNode safely.
+/* internal-ref: ndb_ast_set_next — set the .next field of an AstNode safely.
  * NC codegen cannot reliably set .next via struct field assignment,
  * so we write to the raw memory offset.
  * .next is at offset 288 in AstNode (296 bytes total). */
@@ -3074,7 +3074,7 @@ void ndb_ast_set_next(int64_t node_ptr, int64_t next_ptr) {
 }
 
 /* ============================================================
- * intern: File I/O runtime primitives for NC-native persist/WAL
+ * internal-ref: File I/O runtime primitives for NC-native persist/WAL
  * These wrap C stdio.h — the FORMAT logic lives in NC.
  * ============================================================ */
 
@@ -3098,7 +3098,7 @@ int64_t ndb_file_open(int64_t path_ptr, int64_t mode) {
     const char* cmode = "rb";
     if (mode == 2) cmode = "wb";
     else if (mode == 3) cmode = "ab";
-    else if (mode == 4) cmode = "r+b";  /* intern: read+write for WAL */
+    else if (mode == 4) cmode = "r+b";  /* internal-ref: read+write for WAL */
     FILE* f = fopen(path, cmode);
     if (!f) return 0;
     int slot = _ndb_file_slot();
@@ -3137,10 +3137,10 @@ int64_t ndb_file_write_bytes(int64_t handle, int64_t data_ptr, int64_t len) {
 }
 
 /* ===========================================================================
- * intern: NDB3 binary BLOB-celopslag — C-hotpath helpers.
+ * internal-ref: NDB3 binary BLOB-celopslag — C-hotpath helpers.
  * De NC-loop-versie (ndb_persist_hex_to_bytes, ~124 MB/s per-byte decode)
  * hield de write-arm op 90 MB/s; dit is hetzelfde patroon als eerdere
- * hete-pad-C-helpers (intern vectorized, intern batch). Contract:
+ * hete-pad-C-helpers (internal-ref vectorized, internal-ref batch). Contract:
  *   ndb1288_hex_decode(s_ptr, out_buf, max_out) -> int64 byte-lengte
  *     - s = canonieke "\x<hex>"-cel (NUL-getermineerd), lowercase/upper
  *     - schrijft max_out raw bytes; retourneert werkelijke byte-lengte
@@ -3191,7 +3191,7 @@ int64_t ndb1288_hex_encode(const char *b, int64_t blen, char *out_buf) {
     return blen * 2;
 }
 
-/* intern r2: canon-check in C (spiegel van ndb_persist_is_hexcanon in NC).
+/* internal-ref r2: canon-check in C (spiegel van ndb_persist_is_hexcanon in NC).
  * De NC-versie scande de volledige hex-string per byte (537M checks bij
  * 256MB) en hield de write-arm op 171 MB/s. Retour: 1 = canon. */
 int ndb1288_is_hexcanon(const char *s) {
@@ -3205,11 +3205,11 @@ int ndb1288_is_hexcanon(const char *s) {
     return 1;
 }
 
-/* intern r3: gefuseerde canon-validate + hex-decode in EEN pass.
+/* internal-ref r3: gefuseerde canon-validate + hex-decode in EEN pass.
  * r2b-meting (10 okt): save-path draaide is_hexcanon (0,82s/256MiB) +
  * nc_strlen + hex_decode-elke-eigen-strlen = ~1,6GB scans vóór de 268MiB
  * decode; write-arm 162,5 MB/s. Deze functie: 1x strlen, 1x pass, u16-LUT
- * per byte-paar (micro-bench workstation: 1660 MB/s bron vs 273 keten; +fwrite
+ * per byte-paar (micro-bench iMac: 1660 MB/s bron vs 273 keten; +fwrite
  * 998 MB/s). Contract:
  *   retour >= 0: blen, out_buf[0..blen) = raw bytes (canon bewezen)
  *   retour -1 : GEEN canon (prefix/parity/invalide digit); out_buf
@@ -3259,7 +3259,7 @@ int64_t ndb_file_read_bytes(int64_t handle, int64_t buf_ptr, int64_t len) {
     return 0;
 }
 
-/* intern: read and discard len bytes (stream stays in sync when a
+/* internal-ref: read and discard len bytes (stream stays in sync when a
  * persisted tensor text blob is skipped instead of parsed). */
 int64_t ndb_file_skip_bytes(int64_t handle, int64_t len) {
     if (handle < 1 || handle >= 16 || !_ndb_file_table[handle]) return -1;
@@ -3282,7 +3282,7 @@ int64_t ndb_file_sync(int64_t handle) {
     return 0;
 }
 
-/* intern ronde 5: flush stdio buffer to OS (write syscall) without fsync.
+/* internal-ref ronde 5: flush stdio buffer to OS (write syscall) without fsync.
  * WAL NORMAL sync mode: commit survives app crash (data in OS cache),
  * fsync (power-loss durability) happens at checkpoint/close. */
 int64_t ndb_file_flush(int64_t handle) {
@@ -3305,7 +3305,7 @@ int64_t ndb_file_delete(int64_t path_ptr) {
     return (int64_t)unlink(path);
 }
 
-/* intern: atomic rename — checkpoint saves schrijven naar <path>.tmp en
+/* internal-ref: atomic rename — checkpoint saves schrijven naar <path>.tmp en
  * renamen daarna atomisch naar <path>. Een kill -9 midden in de save laat
  * dan nooit een half-geschreven .ndb achter (oude versie blijft intact). */
 int64_t ndb_file_rename(int64_t old_ptr, int64_t new_ptr) {
@@ -3321,7 +3321,7 @@ int64_t ndb_file_seek(int64_t handle, int64_t offset) {
     return 0;
 }
 
-/* intern: Seek to end of file. Returns new position (file size). */
+/* internal-ref: Seek to end of file. Returns new position (file size). */
 int64_t ndb_file_seek_end(int64_t handle) {
     if (handle < 1 || handle >= 16 || !_ndb_file_table[handle]) return -1;
     fseek(_ndb_file_table[handle], 0, SEEK_END);
@@ -3333,7 +3333,7 @@ int64_t ndb_file_tell(int64_t handle) {
     return (int64_t)ftell(_ndb_file_table[handle]);
 }
 
-/* intern: File truncation (for WAL checkpoint) */
+/* internal-ref: File truncation (for WAL checkpoint) */
 int64_t ndb_file_truncate(int64_t handle, int64_t size) {
     if (handle < 1 || handle >= 16 || !_ndb_file_table[handle]) return -1;
     fflush(_ndb_file_table[handle]);
@@ -3343,7 +3343,7 @@ int64_t ndb_file_truncate(int64_t handle, int64_t size) {
 }
 
 /* ============================================================
- * intern: Test output primitives (for NC-native test suite)
+ * internal-ref: Test output primitives (for NC-native test suite)
  * ============================================================ */
 #include <stdio.h>
 
@@ -3372,7 +3372,7 @@ int64_t ndb_test_assert(int64_t condition, const char* name) {
 }
 
 /* ============================================================
- * intern: Index quicksort — O(n log n) sort for CREATE INDEX
+ * internal-ref: Index quicksort — O(n log n) sort for CREATE INDEX
  *
  * Index entries are stored as interleaved [key, value] pairs in a flat
  * int64 array: [key0, val0, key1, val1, ...]. This function sorts the
@@ -3389,7 +3389,7 @@ static int ndb_idx_cmp(const void* a, const void* b) {
     return 0;
 }
 
-/* intern b4: memmove-based remove van 1 index-entry (key,row pair) op
+/* internal-ref b4: memmove-based remove van 1 index-entry (key,row pair) op
  * positie j uit een gesorteerde flat array van ne pairs. O(ne) maar met
  * memmove i.p.v. NC per-element loops. */
 void ndb_index_remove_entry_fast(int64_t* entries, int64_t ne, int64_t j) {
@@ -3407,7 +3407,7 @@ void ndb_index_sort_fast(int64_t* entries, int64_t num_entries) {
     qsort(entries, (size_t)num_entries, 2 * sizeof(int64_t), ndb_idx_cmp);
 }
 
-/* intern: Binary search for all matches in a sorted index.
+/* internal-ref: Binary search for all matches in a sorted index.
  * entries = flat array of [key0, val0, key1, val1, ...] (sorted by key).
  * Finds all entries where key == value, copies their row pointers to out_rows.
  * Returns count of matches found. */
@@ -3444,8 +3444,8 @@ int64_t ndb_index_find_all_c(int64_t entries_ptr, int64_t num_entries,
     return count;
 }
 
-/* intern: Full index lookup in C — bypass NC struct access bugs at scale.
- * intern NOTE: NC globals are compiled module-static since the build script
+/* internal-ref: Full index lookup in C — bypass NC struct access bugs at scale.
+ * internal-ref NOTE: NC globals are compiled module-static since the build script
  * makes all _g_* globals static. These externs no longer resolve; the live
  * route is ndb_index_find_all_c (entries passed explicitly from NC).
  * Kept as inert stubs so no auto-stub warnings fire. */
@@ -3457,7 +3457,7 @@ int64_t ndb_index_find_all_full_c(int64_t table_ptr, int64_t col_idx,
     return 0;
 }
 
-/* intern: String-aware equality for UNIQUE constraint.
+/* internal-ref: String-aware equality for UNIQUE constraint.
  * For TEXT columns (type_id == 2), compares string content via strcmp.
  * For INT/REAL columns, compares int64 values directly.
  * Returns 1 if equal, 0 if different. */
@@ -3482,7 +3482,7 @@ static int64_t g_debug3[3] = {0,0,0};
 void ndb_debug_set3(int64_t a, int64_t b, int64_t c) { g_debug3[0]=a; g_debug3[1]=b; g_debug3[2]=c; }
 int64_t ndb_debug_get3(int64_t idx) { return g_debug3[idx]; }
 
-/* intern: CHECK constraint evaluation (called by ndb_check_constraints_c).
+/* internal-ref: CHECK constraint evaluation (called by ndb_check_constraints_c).
  * op values: EQ=14, NE=15, LT=16, GT=17, LE=18, GE=19.
  * Returns 1 if constraint satisfied, 0 if violated. */
 int64_t ndb_check_eval_c(int64_t value, int64_t op, int64_t check_val) {
@@ -3497,12 +3497,12 @@ int64_t ndb_check_eval_c(int64_t value, int64_t op, int64_t check_val) {
     }
 }
 
-/* intern: CHECK + FK validation for INSERT.
+/* internal-ref: CHECK + FK validation for INSERT.
  * Returns: 0 = all OK, 1 = CHECK violation, 2 = FK violation, 3 = NOT NULL violation
- * intern: null_mask (intern bitmap, bit i = kolom i is NULL) is LEIDEND —
+ * internal-ref: null_mask (internal-ref bitmap, bit i = kolom i is NULL) is LEIDEND —
  * int-waarde 0 is een legale waarde, geen NULL-sentinel meer. De oude
  * `vals[i] == 0`-test wees elke 0 in een NOT NULL/PK-kolom vals af als
- * 23502 (intern-regressie: PK impliceert NOT NULL sinds 3c2728e74). */
+ * 23502 (internal-ref-regressie: PK impliceert NOT NULL sinds 3c2728e74). */
 int64_t ndb_insert_validate_c(int64_t db_ptr, int64_t table_ptr,
                               int64_t values_ptr, int64_t n_cols,
                               int64_t null_mask) {
@@ -3513,9 +3513,9 @@ int64_t ndb_insert_validate_c(int64_t db_ptr, int64_t table_ptr,
     for (int64_t i = 0; i < n_cols; i++) {
         int64_t col_base = columns + i * col_size;
         int64_t constr = *(int64_t*)(intptr_t)(col_base + 24);
-        int64_t is_null = (null_mask >> i) & 1;   /* intern: bit i = NULL */
+        int64_t is_null = (null_mask >> i) & 1;   /* internal-ref: bit i = NULL */
 
-        /* NOT NULL constraint (bit 4) — intern: alleen echte NULL (bit) telt */
+        /* NOT NULL constraint (bit 4) — internal-ref: alleen echte NULL (bit) telt */
         if ((constr & 4) && is_null) {
             return 3;  /* NOT NULL violation */
         }
@@ -3530,7 +3530,7 @@ int64_t ndb_insert_validate_c(int64_t db_ptr, int64_t table_ptr,
         }
 
         /* FK constraint (bit 64) — NULL = MATCH SIMPLE: rij toegestaan.
-         * intern: fk_val 0 zónder null-bit is een échte waarde: de parent
+         * internal-ref: fk_val 0 zónder null-bit is een échte waarde: de parent
          * moet 0 bevatten (23503 anders). Parent-NULL-rijen (data 0 +
          * row.null_mask-bit, veld 7 @56) matchen nooit. */
         if ((constr & 64) && !is_null) {
@@ -3571,22 +3571,22 @@ int64_t ndb_insert_validate_c(int64_t db_ptr, int64_t table_ptr,
     return 0;
 }
 
-/* intern: Combined CHECK + FK validation + insert.
+/* internal-ref: Combined CHECK + FK validation + insert.
  * Validates constraints, then calls NC ndb_insert_row if all pass.
  * Returns rowid (>0) on success, 0 on constraint violation. */
-/* intern: PK/UNIQUE enforcement in het C-insert-pad.
- * Root cause: de C INSERT-fastpath en de batch-routes
+/* internal-ref: PK/UNIQUE enforcement in het C-insert-pad.
+ * Root cause: de C INSERT-fastpath (internal-ref) en de batch-routes
  * (ndb_exec_insert_batch_nulls interpreter-loop + JIT-3 kernel) callen
  * allemaal ndb_insert_with_constraints_c / ndb_insert_row DIRECT — het
  * PK/UNIQUE-enforcement uit de NC-executor (ndb_exec_insert regels ~10276)
  * werd overgeslagen. Tweede INSERT met zelfde PK werd geaccepteerd
- * (count=2, bewezen 4/4 libs, B1/B2).
+ * (count=2, bewezen 4/4 libs iMac+Dell, noo205_repro B1/B2).
  *
  * Fix: vóór de CHECK/FK-validatie dezelfde uniekheids-semantiek als
  * ndb_check_unique_nc draaien — per kolom met PRIMARY_KEY(1)/UNIQUE(2)
  * constraint-bit: scan bestaande rijen (MVCC-visible bij snapshot 0 =
  * niet-tombstoned), compare via ndb_str_eq (TEXT: strcmp, anders ==).
- * Index-route (ndb_index_exists/ndb_index_find, intern O(log n)) eerst;
+ * Index-route (ndb_index_exists/ndb_index_find, internal-ref O(log n)) eerst;
  * alleen voor de PK-kolom, conform de NC-executor.
  * Return: 0 = OK, 4 = PK/UNIQUE violation (nieuwe code naast 1/2/3). */
 int64_t ndb_pk_unique_violated_c(int64_t table_ptr, int64_t values_ptr,
@@ -3607,7 +3607,7 @@ int64_t ndb_pk_unique_violated_c(int64_t table_ptr, int64_t values_ptr,
     int64_t columns = *(int64_t*)(intptr_t)(table_ptr + 16);
     if (!columns) return 0;
 
-    /* intern: veilige waarde-compare voor één cel: TEXT-kolommen kunnen
+    /* internal-ref: veilige waarde-compare voor één cel: TEXT-kolommen kunnen
      * raw int-literals bevatten (fastpath-coerce, géén geldige pointer) —
      * alleen strcmp als BEIDE kanten heap-pointer-achtig zijn (> 4096),
      * anders int-vergelijking. Voorkomt strcmp((char*)100, ...) crash. */
@@ -3618,13 +3618,13 @@ int64_t ndb_pk_unique_violated_c(int64_t table_ptr, int64_t values_ptr,
                 : (new_val) == (existing))                                \
             : (new_val) == (existing))
 
-    /* intern: PK-kolom eerst via B-tree index (O(log n)) — alleen als er
+    /* internal-ref: PK-kolom eerst via B-tree index (O(log n)) — alleen als er
      * een index bestaat en er géén OR REPLACE/IGNORE-mode is (deze helper
      * draait alléén op het pure-insert-pad, mode is hier altijd 0).
-     * intern: géén early-return meer — met de PK-auto-index
+     * internal-ref: géén early-return meer — met de PK-auto-index (internal-ref)
      * bestaat de index altijd, en het oude pad sloeg daardoor de
      * UNIQUE-kolommen stilletjes over. Nu: PK via index, UNIQUE via scan.
-     * intern: TEXT-PK mag NIET via de index — index keys zijn row-owned
+     * internal-ref: TEXT-PK mag NIET via de index — index keys zijn row-owned
      * strdup-pointers; de te-checken waarde is een verse temp-pointer.
      * Raw pointer-compare (ndb_index_find_nc) matcht toevallig bij
      * adres-hergebruik -> vals "PK violated" -> stille reject. De
@@ -3637,7 +3637,7 @@ int64_t ndb_pk_unique_violated_c(int64_t table_ptr, int64_t values_ptr,
     }
     if (pk_col >= 0 && !pk_is_text) {
         if (ndb_index_exists_nc(table_ptr, pk_col)) {
-            /* intern: NULL in de nieuwe PK-kolom (null-bit) botst nooit —
+            /* internal-ref: NULL in de nieuwe PK-kolom (null-bit) botst nooit —
              * géén index-lookup; de NOT NULL-validatie direct daarna geeft
              * de juiste 23502 i.p.v. een vals 'duplicate key'. */
             if (!((null_mask >> pk_col) & 1)) {
@@ -3653,7 +3653,7 @@ int64_t ndb_pk_unique_violated_c(int64_t table_ptr, int64_t values_ptr,
                 int64_t col_base = columns + i * 72;
                 int64_t constr = *(int64_t*)(intptr_t)(col_base + 24);
                 if (!(constr & 3)) continue;    /* PK=1 | UNIQUE=2 */
-                /* intern: NULL in de nieuwe waarde botst nooit (SQL-semantiek) */
+                /* internal-ref: NULL in de nieuwe waarde botst nooit (SQL-semantiek) */
                 if ((null_mask >> i) & 1) continue;
                 int64_t col_type = *(int64_t*)(intptr_t)(col_base + 16);
                 int64_t is_text = (col_type == 2) ? 1 : 0;
@@ -3665,7 +3665,7 @@ int64_t ndb_pk_unique_violated_c(int64_t table_ptr, int64_t values_ptr,
                         if (i < rnc) {
                             int64_t rdata = *(int64_t*)(intptr_t)(row + 8);
                             if (rdata) {
-                                /* intern: bestaande cel NULL (row-bit) is
+                                /* internal-ref: bestaande cel NULL (row-bit) is
                                  * nooit gelijk aan een niet-NULL waarde */
                                 if (!((*(int64_t*)(intptr_t)(row + 56) >> i) & 1)) {
                                     int64_t existing = *(int64_t*)(intptr_t)(rdata + i * 8);
@@ -3687,7 +3687,7 @@ int64_t ndb_pk_unique_violated_c(int64_t table_ptr, int64_t values_ptr,
         int64_t col_base = columns + i * 72;
         int64_t constr = *(int64_t*)(intptr_t)(col_base + 24);
         if (!(constr & 3)) continue;            /* PRIMARY_KEY=1 | UNIQUE=2 */
-        /* intern: NULL in de nieuwe waarde botst nooit (SQL-semantiek) */
+        /* internal-ref: NULL in de nieuwe waarde botst nooit (SQL-semantiek) */
         if ((null_mask >> i) & 1) continue;
         int64_t col_type = *(int64_t*)(intptr_t)(col_base + 16);
         int64_t is_text = (col_type == 2) ? 1 : 0;
@@ -3699,7 +3699,7 @@ int64_t ndb_pk_unique_violated_c(int64_t table_ptr, int64_t values_ptr,
                 if (i < rnc) {
                     int64_t rdata = *(int64_t*)(intptr_t)(row + 8);
                     if (rdata) {
-                        /* intern: bestaande cel NULL (row-bit) is nooit gelijk */
+                        /* internal-ref: bestaande cel NULL (row-bit) is nooit gelijk */
                         if (!((*(int64_t*)(intptr_t)(row + 56) >> i) & 1)) {
                             int64_t existing = *(int64_t*)(intptr_t)(rdata + i * 8);
                             if (NDB_VAL_EQ(new_val, existing, is_text)) return 1;
@@ -3713,7 +3713,7 @@ int64_t ndb_pk_unique_violated_c(int64_t table_ptr, int64_t values_ptr,
     return 0;
 }
 
-/* intern: multi-kolom UNIQUE/PK-groep (table-level UNIQUE (a,b) / PK (a,b)).
+/* internal-ref: multi-kolom UNIQUE/PK-groep (table-level UNIQUE (a,b) / PK (a,b)).
  * Registry: de NC-executor deelt zijn g_ndb612_groups-arena via
  * ndb612_groups_c_set (lazy, na eerste alloc). Slotlayout (40 ints):
  * [0]=table_ptr, [2]=ncols, [3]=nulls_not_distinct, [4..4+2*16]=kolomnamen
@@ -3743,7 +3743,7 @@ static int64_t no612_find_slot_c(int64_t table_ptr) {
     return -1;
 }
 
-/* Return 1 = groepsdup, 0 = ok/geen groep. null_mask_new = intern bitmap
+/* Return 1 = groepsdup, 0 = ok/geen groep. null_mask_new = internal-ref bitmap
  * van de RIJ die geinsert wordt (bit gezet = kolom NULL). */
 static int64_t no612_group_violated_c(int64_t table_ptr, int64_t values_ptr,
                                       int64_t null_mask_new) {
@@ -3812,18 +3812,18 @@ static int64_t no612_group_violated_c(int64_t table_ptr, int64_t values_ptr,
 int64_t ndb_insert_with_constraints_c(int64_t db_ptr, int64_t table_ptr,
                                        int64_t values_ptr, int64_t n_cols,
                                        int64_t null_mask) {
-    /* intern: PK/UNIQUE eerst — daarvoor viel de dup-PK door alle
+    /* internal-ref: PK/UNIQUE eerst — daarvoor viel de dup-PK door alle
      * constraint-lagen heen (CHECK/FK wel, uniekheid niet).
-     * intern: null_mask gaat mee — 0-waarden zijn legaal, NULL-bits
+     * internal-ref: null_mask gaat mee — 0-waarden zijn legaal, NULL-bits
      * bepalen uitzonderingen (dup-check + NOT NULL/CHECK/FK). */
     if (ndb_pk_unique_violated_c(table_ptr, values_ptr, null_mask)) return 0;
-    /* intern: multi-kolom groep (combined key) — na per-kolom checks */
+    /* internal-ref: multi-kolom groep (combined key) — na per-kolom checks */
     if (no612_group_violated_c(table_ptr, values_ptr, null_mask)) return 0;
 
     /* First: validate CHECK + FK constraints */
     int64_t val_result = ndb_insert_validate_c(db_ptr, table_ptr, values_ptr,
                                                n_cols, null_mask);
-    /* intern: violation-kind AS negative code i.p.v. stille 0 —
+    /* internal-ref: violation-kind AS negative code i.p.v. stille 0 —
      * 1=CHECK, 2=FK, 3=NOT NULL (ndb_insert_validate_c codes).
      * Callers: NC-executor pad checkte rowid<=0 en zweeg; batch-pad
      * checkte rid<=0 -> error (blijft werken). INSERT-fastpath caller
@@ -3837,36 +3837,36 @@ int64_t ndb_insert_with_constraints_c(int64_t db_ptr, int64_t table_ptr,
     return rowid;
 }
 
-/* intern: strdup TEXT values at insert time.
+/* internal-ref: strdup TEXT values at insert time.
  * Called from NC ndb_insert_row for each column.
  * Checks if the column is TEXT type; if so, strdup's the string
  * so it survives after the caller (Python/executor) frees the source buffer.
  * For non-TEXT columns or NULL, returns val unchanged. */
-/* intern: Forward decl for vector parsing (defined in noodledb_vector.c) */
+/* internal-ref: Forward decl for vector parsing (defined in noodledb_vector.c) */
 extern int64_t ndb_vec_parse_literal(const char *text, int64_t text_len);
-/* intern: Forward decl for tensor parsing (defined in noodledb_tensor.c) */
+/* internal-ref: Forward decl for tensor parsing (defined in noodledb_tensor.c) */
 extern int64_t ndb_tensor_parse_literal(const char *text, int64_t text_len);
 
 
-/* intern fuzz-fix: plafond voor strlen-achtige reads in text-coercie.
+/* internal-ref fuzz-fix: plafond voor strlen-achtige reads in text-coercie.
  * Beschermt tegen niet-NUL-geëindigde kandidaat-pointers; echte literals
  * zijn altijd korter. */
 #define NDB_TEXT_COERCE_MAX (16 << 20)
 
-/* intern Linux-fix: laagste plausibele heap-pointer per platform.
+/* internal-ref Linux-fix: laagste plausibele heap-pointer per platform.
  * macOS x86_64: malloc-regio's >= 0x600000000000 (105 TB).
  * Linux x86_64 PIE: brk/mmap-regio's vanaf ~0x10000000000 (1 TB); typisch
  * 0x55xx/0x7fxx — ONDER de macOS-drempel. De oude macOS-only drempel
  * classificeerde Linux string-pointers als int -> TEXT werd de decimale
- * pointerwaarde (100% repro op één machine; elders goed). */
+ * pointerwaarde (100% repro op Dell; iMac goed). */
 #if defined(__linux__)
 #  define NDB_PTR_FLOOR 0x10000000000LL
 #else
 #  define NDB_PTR_FLOOR 0x600000000000LL
 #endif
 
-/* -- intern: TEXT-cell lifecycle -------------------------------------
- * Root cause (bewezen ASAN A/B, 23aug): per TEXT-value
+/* -- internal-ref: TEXT-cell lifecycle -------------------------------------
+ * Root cause (bewezen internal-ref, Dell ASAN A/B, 23aug): per TEXT-value
  * worden tot 3 heap-kopieën gemaakt (eval-temporary uit exec_eval_expr,
  * coerce-dup uit ndb_coerce_text_val, stored copy uit ndb_strdup_if_text)
  * en geen enkele werd ooit bevrijd — delete_row/drop_table/table_free/
@@ -3896,7 +3896,7 @@ void ndb_free_text_cells(int64_t cols_ptr, int64_t n, int64_t data_ptr) {
     }
 }
 
-/* intern: MVCC create_version deep-copies TEXT-cellen zodat oude en
+/* internal-ref: MVCC create_version deep-copies TEXT-cellen zodat oude en
  * nieuwe versie geen gedeelde pointers meer hebben (double-free risico
  * weg). Aangeroepen vóór de SET-toepassingen op de nieuwe versie; als
  * de SET meteen daarna een kolom overschrijft bevrijdt de caller de
@@ -3923,7 +3923,7 @@ void ndb_deep_copy_text_cells(int64_t cols_ptr, int64_t n, int64_t data_ptr) {
     }
 }
 
-/* intern: overschrijf één cel in-place; bevrijdt de oude TEXT-cel
+/* internal-ref: overschrijf één cel in-place; bevrijdt de oude TEXT-cel
  * (indien heap-pointer) vóór de nieuwe waarde wordt geschreven. */
 void ndb_replace_text_cell(int64_t cols_ptr, int64_t col_idx,
                            int64_t data_ptr, int64_t new_val) {
@@ -3940,12 +3940,12 @@ void ndb_replace_text_cell(int64_t cols_ptr, int64_t col_idx,
     *(int64_t*)(intptr_t)(data_ptr + col_idx * 8) = new_val;
 }
 
-/* intern: bevrijd tijdelijke TEXT/VECTOR/TENSOR-evaluatiekopieën uit
+/* internal-ref: bevrijd tijdelijke TEXT/VECTOR/TENSOR-evaluatiekopieën uit
  * een values-array. Slaat pointers over die identiek zijn aan de
  * kolom-default (eigendom van de kolom-definitie) of aan de eigen
  * strdup-kopie van de rij. row_data_ptr=0 → rij bestaat (nog) niet
  * (error-pad).
- * intern r2: ook heap-pointers in NIET-TEXT-kolommen bevrijden wanneer
+ * internal-ref r2: ook heap-pointers in NIET-TEXT-kolommen bevrijden wanneer
  * de rij ze niet overnam — de fuzzer insert TEXT-literals in INT/REAL
  * -kolommen; coerce laat de pointer dan as-is staan en niets anders
  * bevrijdt hem (bewezen lek-klasse in de 25K-fuzz run). */
@@ -3979,7 +3979,7 @@ void ndb_free_value_temps(int64_t cols_ptr, int64_t n, int64_t values_ptr,
     }
 }
 
-/* intern: bevrijd tijdelijke waarden van één SET-assignment
+/* internal-ref: bevrijd tijdelijke waarden van één SET-assignment
  * (UPDATE ... SET col = <expr>). Kandidaten: pre-coerce eval-waarde en
  * post-coerce waarde. Wordt NOOIT bevrijd wanneer de waarde:
  *  - niet heapish is, of 0;
@@ -4014,7 +4014,7 @@ void ndb_free_set_temps(int64_t cols_ptr, int64_t col_idx,
     }
 }
 
-/* intern: bevrijd één evaluatie-temporary tenzij hij gedeeld/gelimiteerd
+/* internal-ref: bevrijd één evaluatie-temporary tenzij hij gedeeld/gelimiteerd
  * is (0, niet-heapish, gelijk aan kept-a of kept-b). */
 void ndb_maybe_free(int64_t v, int64_t kept_a, int64_t kept_b) {
     if (!v || !ndb_ptr_is_heapish(v)) return;
@@ -4022,8 +4022,8 @@ void ndb_maybe_free(int64_t v, int64_t kept_a, int64_t kept_b) {
     ndb7_free((int64_t)(intptr_t)v);
 }
 
-/* -- intern: type-aware free-gate ------------------------------------
- * Root cause (bewezen fuzz seed 232130, rc=134/rc=139 per machine):
+/* -- internal-ref: type-aware free-gate ------------------------------------
+ * Root cause (bewezen fuzz seed 232130, iMac rc=134 + Dell rc=139):
  * `INSERT INTO t1 VALUES (..., 125853083859600)` — INT-literal in
  * TEXT-kolom. ndb_coerce_text_val maakt correct een strdup, maar daarna
  * bevrijdde ndb_maybe_free(ev, cv, 0) de RAUWE INT 125853083859600
@@ -4033,16 +4033,16 @@ void ndb_maybe_free(int64_t v, int64_t kept_a, int64_t kept_b) {
  * van heap-pointers onderscheiden — de EXECUTOR weet het wel: eval van
  * een INT(201)-/REAL(202)-/NULL(204)-literal levert een raw getal, nooit
  * een heap-dup. Alleen STRING(203)/CAST(217)/BINARY(205)/FUNC/PARAM
- * expressies kunnen owned dups opleveren. Dezelfde gate als de intern
+ * expressies kunnen owned dups opleveren. Dezelfde gate als de internal-ref
  * WHERE-pad guards, nu in de free-functies zelf. */
 static int ndb_kind_is_raw_number(int64_t kind) {
     return kind == 201 || kind == 202 || kind == 204;
 }
 
-/* intern: ndb_maybe_free met AST-node-type gate — bevrijdt alléén
+/* internal-ref: ndb_maybe_free met AST-node-type gate — bevrijdt alléén
  * temps uit potentially-owning expressies; raw literal-getallen en
  * NULL worden nooit meer als pointer vrijgegeven.
- * intern: PARAM (212) is eveneens nooit eigendom van de engine —
+ * internal-ref: PARAM (212) is eveneens nooit eigendom van de engine —
  * exec_eval_expr geeft de caller-param as-is terug (params zijn van
  * de aanroeper: Python-semantiek). Bevrijden = invalid free op
  * caller-eigendom (abort trap 6 bij malloc+24 builder-strings,
@@ -4053,7 +4053,7 @@ void ndb_maybe_free_expr(int64_t v, int64_t kind, int64_t kept_a, int64_t kept_b
     ndb_maybe_free(v, kept_a, kept_b);
 }
 
-/* intern: ndb_free_value_temps met per-slot kinds-array. kinds[i] wordt
+/* internal-ref: ndb_free_value_temps met per-slot kinds-array. kinds[i] wordt
  * in de NC eval-loop gezet: 0 = onbekend/heuristic (defaults, params),
  * 201/202/204 = raw literal (skip free), anders = owning expressie.
  * Semantiek per slot (waarde = post-coerce cv):
@@ -4061,13 +4061,13 @@ void ndb_maybe_free_expr(int64_t v, int64_t kind, int64_t kept_a, int64_t kept_b
  *  - cv == ev (as-is literal, kind 201/202) -> kinds[i] = kind (skip)
  *  - cv == ev STRING/CAST/BINARY            -> kinds[i] = soort (free via
  *    oude heuristic: deflt-/owned-checks blijven ongewijzigd actief).
- * intern: kinds[i] = 212 (AST_EXPR_PARAM) = CALLER-eigendom —
+ * internal-ref: kinds[i] = 212 (AST_EXPR_PARAM) = CALLER-eigendom —
  * exec_eval_expr geeft de param-waarde as-is terug; de engine dup't
- * hem niet. intern's doc-regel "0 = onbekend (params)" klopte alleen
+ * hem niet. internal-ref's doc-regel "0 = onbekend (params)" klopte alleen
  * zolang callers strdupden (brug-workaround 8f7cbc8e8). Params zijn
  * per Python-semantiek van de aanroeper: nooit bevrijden (abort trap 6
  * op malloc+24 builder-strings, stil lek op malloc-START strdup's —
- * beide bewezen intern own.c mode 1-4 + probe1216.c 29sep). */
+ * beide bewezen internal-ref own.c mode 1-4 + probe1216.c 29sep). */
 void ndb_free_value_temps2(int64_t cols_ptr, int64_t n, int64_t values_ptr,
                            int64_t row_data_ptr, int64_t kinds_ptr) {
     if (!cols_ptr || !values_ptr || n <= 0) return;
@@ -4101,7 +4101,7 @@ void ndb_free_value_temps2(int64_t cols_ptr, int64_t n, int64_t values_ptr,
     }
 }
 
-/* intern: ndb_free_set_temps met node-type gate. Alleen de PRE-coerce
+/* internal-ref: ndb_free_set_temps met node-type gate. Alleen de PRE-coerce
  * eval-waarde (kandidaat 0) kan een raw literal-getal zijn — de
  * post-coerce waarde (kandidaat 1) is bij TEXT altijd een fresh strdup
  * (of identiek aan stored/deflt, afgevangen door de bestaande checks)
@@ -4110,7 +4110,7 @@ void ndb_free_value_temps2(int64_t cols_ptr, int64_t n, int64_t values_ptr,
  * geskipt werd — coerced==eval bij INT-literal/INT-kolom betekent dat
  * eval zelf al een literal was; de stored/keep/scan-checks vangen de
  * rest af). UPDATE SET col = 125853083859600 is hiermee crash-vrij.
- * intern: node_type PARAM (212) = caller-eigendom. Kandidaat 0 (eval)
+ * internal-ref: node_type PARAM (212) = caller-eigendom. Kandidaat 0 (eval)
  * is de param zelf; kandidaat 1 (coerced) is bij as-is doorlaten
  * (TEXT-param in TEXT-kolom) IDENTIEK aan de param — de gate moet dus
  * voor BEIDE kandidaten gelden, anders bevrijdt kandidaat 1 alsnog de
@@ -4146,15 +4146,15 @@ void ndb_free_set_temps2(int64_t cols_ptr, int64_t col_idx,
     }
 }
 
-/* intern: CDC-events mogen geen verwijzingen naar rij-TEXT-cellen
- * bewaren — de rij kan (na de intern free-paden) vóór poll worden
+/* internal-ref: CDC-events mogen geen verwijzingen naar rij-TEXT-cellen
+ * bewaren — de rij kan (na de internal-ref free-paden) vóór poll worden
  * bevrijd; het event houdt dan dangling pointers (ASAN use-after-free,
  * bewezen door test_cdc_text_snapshot in ndb_test_runner). Daarom
  * kopieert emit per kolom: heapish → diepe strdup-kopie; anders value.
  * poll() verplaatst het eigendom naar het handle; ev_free bevrijdt
  * tekstcellen via ndb_free_text_cells (col-type info is daar niet —
  * vandaar de heapish-check ook in ev_free). */
-/* intern: bevrijd heapish TEXT-cellen in een CDC-event cols-array
+/* internal-ref: bevrijd heapish TEXT-cellen in een CDC-event cols-array
  * (diepe kopie van emit) en laat ints staan. Gebruikt door
  * cdc_free_event_at en ndb_cdc_ev_free. */
 void ndb_free_heap_cells_deep(int64_t cols, int64_t n) {
@@ -4183,13 +4183,13 @@ int64_t ndb_cdc_copy_cols_deep(int64_t cols, int64_t num_cols) {
     return (int64_t)(intptr_t)out;
 }
 
-/* intern: exacte value-coercie voor TEXT-kolommen, aangeroepen vanuit de
+/* internal-ref: exacte value-coercie voor TEXT-kolommen, aangeroepen vanuit de
  * NC executor mét het AST-node-type van de expressie. Oplossing voor de
  * fundamentele ambiguiteit int64-vs-pointer: de executor WEET of de literal
  * STRING (203), REAL (202), INT (201) of NULL (204) was.
  * val_kind: 201=INT, 202=REAL(bits), 203=STRING(ptr), 204=NULL, 0=onbekend
  * (0 = oude heuristic als fallback, o.a. voor params uit C-batches). */
-/* intern forward decls (registry staat onderaan het bestand). */
+/* internal-ref forward decls (registry staat onderaan het bestand). */
 int64_t ndb842_col_enum(int64_t columns_ptr, int64_t col_idx);
 int64_t ndb842_index_of(int64_t e, const char* label, int64_t label_len);
 #define NDB842_MAX_ENUMS 32
@@ -4211,18 +4211,18 @@ static int64_t ndb669_money_parse(const char* s, int64_t n);
 int64_t ndb669_num_to_money(int64_t f64bits);
 
 /* ===========================================================================
- * intern: msync-gebaseerde adresseerbaarheidscheck voor de val_kind==0
- * text-coercie (vervangt access(ptr,0) uit intern). access() resolvet de
+ * internal-ref: msync-gebaseerde adresseerbaarheidscheck voor de val_kind==0
+ * text-coercie (vervangt access(ptr,0) uit internal-ref). access() resolvet de
  * tekst-bytes als RELATIEF PAD tegen de process-CWD: op een FUSE-mount
- * (NTFS-schijf) kost dat 43,2us/probe i.p.v. 2,3us op ext4 —
- * INSERT@10K flippte daardoor 10x afhankelijk van cwd (intern bewijs:
+ * (NTFS Noodleschijf op Dell) kost dat 43,2us/probe i.p.v. 2,3us op ext4 —
+ * INSERT@10K flippte daardoor 10x afhankelijk van cwd (internal-ref bewijs:
  * 11.005 access()-calls bij 11.000 INSERTs). msync raakt het bestandssysteem
  * NIET (puur page-table check, cwd-onafhankelijk).
  * LET OP: bewust géén printable-filter (anders dan ndb850_ptr_readable,
  * dat voor de interval-brug een c<32||c>126-filter heeft): TEXT-coercie
  * moet UTF-8 (>126) en embedded newlines (<32)accepteren — een printable-
  * filter zou die stilletjes naar int-formattering draaien = data-corruptie.
- * Werkt op Linux (brk-heap ook onder 4GB, intern/850 bewijs) en macOS.
+ * Werkt op Linux (brk-heap ook onder 4GB, internal-ref/850 bewijs) en macOS.
  * =========================================================================== */
 static int ndb1117_ptr_mapped(int64_t p) {
     if (p <= 4096 || p >= 0x7FFFFFFFFFFFLL) return 0;
@@ -4231,21 +4231,21 @@ static int ndb1117_ptr_mapped(int64_t p) {
 }
 
 /* ===========================================================================
- * intern: param-text-vlaggen (schema-gedreven param-typing).
- * Root cause stil-defect (3e instantie intern/1216-familie, intern m5):
+ * internal-ref: param-text-vlaggen (schema-gedreven param-typing).
+ * Root cause stil-defect (3e instantie internal-ref/1216-familie, internal-ref m5):
  *   exec_is_string_operand deed de PARAM-classificatie met
  *   ndb_ptr_is_heapish (adres-range-heuristiek). Python/ctypes-callers
  *   leggen TEXT-params neer als (a) pymalloc-objecten <512 B — vallen onder
- *   NDB_PTR_FLOOR — en (b) kleine mallocs op brk-heap (intern: 0x1853bf0).
+ *   NDB_PTR_FLOOR — en (b) kleine mallocs op brk-heap (internal-ref: 0x1853bf0).
  *   Beide werden als int gelezen -> vergelijking nooit gelijk -> STIL 0 rijen.
- * Fix-laag 1 (structureel, intern-les: typing uit AST-structuur, niet uit
+ * Fix-laag 1 (structureel, internal-ref-les: typing uit AST-structuur, niet uit
  *   pointer-bits): vóór executie loopt ndb1228_scan_param_text de statement-
  *   AST en markeert param-indices waarvan de vergelijkings-peer statisch
  *   TEXT is (kolom uit schema, STRING-literal, TEXT-functies/casts) — zelfde
  *   betrouwbaarheid als PG's param-type-inferentie uit query-context.
  * Fix-laag 2 (fallback voor peers zonder statisch type, bijv. ? = ?):
- *   ndb1228_ptr_textlike = msync-mapbaarheidsprobe (intern-instrument,
- *   bewezen in intern) + NUL-scan. Een echte C-string heeft bijna altijd
+ *   ndb1228_ptr_textlike = msync-mapbaarheidsprobe (internal-ref-instrument,
+ *   bewezen in internal-ref) + NUL-scan. Een echte C-string heeft bijna altijd
  *   een NUL binnen 64 KB; een kale int64 (epoch-secs, counts) is niet
  *   page-gemaptd. msync raakt het FS niet (pure page-table check).
  * Vlaggen zijn GEEN gate voor int-params: laag 1 zet alleen vlaggen BIJ
@@ -4280,9 +4280,9 @@ int ndb1228_param_is_text(int64_t idx) {
 }
 
 /* ===========================================================================
- * intern Fix B: content-hash index keys voor TEXT-kolommen.
- * Root cause TEXT-eq verlies (intern/intern): index keys zijn de raw
- * int64-slotwaarde — voor TEXT een strdup-pointer. Zoeken op
+ * internal-ref Fix B: content-hash index keys voor TEXT-kolommen.
+ * Root cause TEXT-eq verlies (internal-ref/internal-ref): index keys zijn de raw
+ * int64-slotwaarde — voor TEXT een strdup-pointer (internal-ref). Zoeken op
  * inhoud matcht dus NOOIT (lookup-ptr != cel-ptr), sortering is
  * pointer-adres-willekeur: CREATE INDEX hielp 0 ms bij TEXT-eq.
  * Oplossing: keys voor TEXT/BLOB-kolommen = FNV-1a hash over de string-
@@ -4303,7 +4303,7 @@ static int64_t ndb1228_col_type(int64_t table_ptr, int64_t col_idx) {
 }
 
 /* FNV-1a over NUL-getermineerde bytes, page-safe (msync per pagina,
- * intern-wandeling): stopt bij NUL, ongemapte pagina of plafond.
+ * internal-ref-wandeling): stopt bij NUL, ongemapte pagina of plafond.
  * Resultaat > 0 (<<1, sign-bit eraf) zodat 0 = NULL-cel blijft vrij. */
 int64_t ndb1228_text_key(const char *s, int64_t max_scan) {
     uint64_t h = 1469598103934665603ULL;
@@ -4332,7 +4332,7 @@ out:
 
 /* Canonical index-key voor (table, col, celwaarde): TEXT/BLOB -> hash,
  * rest -> raw. NULL-cel (0) blijft 0.
- * intern-les: retourtype MOET int64_t zijn — een int-return kapt de
+ * internal-ref-les: retourtype MOET int64_t zijn — een int-return kapt de
  * hash af in RAX-onderteugen en NC leest de volledige 64-bit register
  * (lookup-hash vs opgeslagen key matchen dan nooit). */
 int64_t ndb1228_key_for(int64_t table_ptr, int64_t col_idx, int64_t raw) {
@@ -4348,7 +4348,7 @@ int64_t ndb1228_key_for(int64_t table_ptr, int64_t col_idx, int64_t raw) {
  * Zelfde mix-suffix als ndb1228_text_key zodat beide pads dezelfde
  * key-ruimte delen. */
 int64_t ndb1228_text_key_len(const char *s, int64_t len) {
-    /* intern perf: bekende lengte + arena-bron = geen msync-geguard
+    /* internal-ref perf: bekende lengte + arena-bron = geen msync-geguard
      * nodig (zelfde redenering als ndb1228_verify_cell). */
     if (!s || len < 0) return 1;
     if (len > 65536) len = 65536;
@@ -4395,7 +4395,7 @@ static int ndb1228_verify_cell(int64_t cell, int64_t orig_ptr, int64_t orig_len)
     const char *o = (const char *)(intptr_t)orig_ptr;
     if (!c || !o) return 0;
     if (orig_len >= 0) {
-        /* intern perf: cel = engine-owned strdup, lookup = arena-copy —
+        /* internal-ref perf: cel = engine-owned strdup, lookup = arena-copy —
          * beide gegarandeerd geldig; GEEN msync-syscalls hier (28k kandidaten
          * x msync kostte 80ms op de 100k-bench, c1 werd 82ms i.p.v. <30). */
         if (orig_len > 65536) orig_len = 65536;
@@ -4458,7 +4458,7 @@ void ndb1228_param_flags_reset(void) {
     g_noo1228_param_text_n = 0;
 }
 
-/* intern Fix C1: exacte byte-lengte van een lookup-waarde EENMALIG
+/* internal-ref Fix C1: exacte byte-lengte van een lookup-waarde EENMALIG
  * page-safe bepalen (msync per 4K-pagina, stopt bij NUL of plafond).
  * Terugkeerwaarde: lengte wanneer de buffer NUL-terminated leesbaar is;
  * -1 wanneer de eerste pagina al ongemapped is (caller valt dan terug
@@ -4486,7 +4486,7 @@ int64_t ndb1228_lookup_len(const char *s, int64_t max_scan) {
     return max_scan;  /* plafond zonder NUL: cap-lengte (zelfde plafond als text_key) */
 }
 
-/* intern: page-veilige strnlen voor het val_kind==0-pad. De oude
+/* internal-ref: page-veilige strnlen voor het val_kind==0-pad. De oude
  * access()-semantiek wees "leesbaar" af zodra de strnlen-wandeling een
  * ongemappte pagina raakte; met alléén een first-page-msync zou een
  * NUL-loze string die doorloopt tot een ongemappte pagina alsnog SEGV'en.
@@ -4517,7 +4517,7 @@ int64_t ndb_coerce_text_val(int64_t table_ptr, int64_t col_idx,
     int64_t columns_ptr = *(int64_t*)(intptr_t)(table_ptr + 16);
     int64_t col_addr = columns_ptr + col_idx * 72;
     int64_t col_type = *(int64_t*)(intptr_t)(col_addr + 16);
-    /* intern: enum-kolom (colmap-hit; opslag is TEXT maar semantiek is
+    /* internal-ref: enum-kolom (colmap-hit; opslag is TEXT maar semantiek is
      * enum). Input moet een geldig label zijn — anders PG 22P02 (stil-
      * accepteren van 'angry' was het sweep-defect e04). case-insensitive
      * registry-match; retourneer de CANONIEKE labeltekst (decl-vorm). */
@@ -4559,19 +4559,19 @@ int64_t ndb_coerce_text_val(int64_t table_ptr, int64_t col_idx,
         }
         return val;  /* al cents (money-expr, CAST-money) */
     }
-    /* intern: INT2(10)/INT8(11) zijn intern int64 — normaliseren naar
+    /* internal-ref: INT2(10)/INT8(11) zijn intern int64 — normaliseren naar
      * INTEGER(1) zodat alle int-coerciepaden hieronder onaangeroerd
      * blijven (breedte is alleen wire-presentatie). */
     if (col_type == 10 || col_type == 11) col_type = 1;
-    /* intern: FLOAT4(13) is intern f64-bits — normaliseren naar REAL(3);
+    /* internal-ref: FLOAT4(13) is intern f64-bits — normaliseren naar REAL(3);
      * alleen de wire-OID (700 i.p.v. 701) wijkt af. */
     if (col_type == 13) col_type = 3;
-    /* intern: NUMERIC(12) is intern f64-bits (f64-slot, presentatie 1700)
+    /* internal-ref: NUMERIC(12) is intern f64-bits (f64-slot, presentatie 1700)
      * — normaliseren naar REAL(3) voor de coercie hieronder (int-literal
      * -> bits, tekst -> parse). */
     if (col_type == 12) col_type = 3;
     if (col_type != 2) {
-        /* intern r3: STRING-literal in INT/REAL-kolom: PARSE de tekst
+        /* internal-ref r3: STRING-literal in INT/REAL-kolom: PARSE de tekst
          * naar het getal. Vóór r3 bleef de pointer as-is in de cel liggen
          * (ASAN-bewezen lek-klasse in de 25K-fuzz + update-repro mode 11:
          * 3×9B per statement) en werd nergens bevrijd omdat geen enkele
@@ -4582,9 +4582,9 @@ int64_t ndb_coerce_text_val(int64_t table_ptr, int64_t col_idx,
          * PG-semantiek: '77' -> 77, '4.5' -> 4 (INT) of 4.5-bits (REAL).
          * Onnumerieke tekst -> 0 (fuzzer-vriendelijk; PG geeft error). */
         if (val_kind == 203 && (col_type == 1 || col_type == 3)) {
-            /* intern: STRING-kind naar numerieke kolom retourneert ALTIJD een
+            /* internal-ref: STRING-kind naar numerieke kolom retourneert ALTIJD een
              * getal — NOOIT de pointer. Oude pad: lege string (slen==0) of
-             * tekst >= plafond viel door naar de intern-coercie die de
+             * tekst >= plafond viel door naar de internal-ref-coercie die de
              * POINTER as-is retourneerde; de INT-cel hield dan een malloc-adres
              * vast dat geen enkel free-pad bevrijdt (bewezen: fuzz-statement
              * 11024, UPDATE SET c3='' — 2x1B lek per UPDATE-zonder-WHERE). */
@@ -4607,7 +4607,7 @@ int64_t ndb_coerce_text_val(int64_t table_ptr, int64_t col_idx,
             }
             return 0;
         }
-        /* intern: numerieke coercie naar het kolomtype (stille corruptie
+        /* internal-ref: numerieke coercie naar het kolomtype (stille corruptie
          * bij INSERT): int-literal (201) in REAL-kolom (3) moet als
          * IEEE754-bits worden opgeslagen, niet als raw int64 (raw -1 wordt
          * dan NaN bij teruglezen). REAL-literal (202) in INT-kolom (1)
@@ -4623,7 +4623,7 @@ int64_t ndb_coerce_text_val(int64_t table_ptr, int64_t col_idx,
             memcpy(&d, &val, sizeof d);
             return (int64_t)(long long)d;  /* truncatie richting nul (PG) */
         }
-        /* intern: BINARY-expressie (bv. 0-2.7) levert f64-bits met
+        /* internal-ref: BINARY-expressie (bv. 0-2.7) levert f64-bits met
          * val_kind=BINARY. Heuristiek voor INT-kolom: als de bits een
          * geldige "normale" double zijn (exp!=0, niet NaN/Inf) én de
          * bijbehorende int64-interpretatie onwaarschijnlijk groot is,
@@ -4645,7 +4645,7 @@ int64_t ndb_coerce_text_val(int64_t table_ptr, int64_t col_idx,
     }
 
     if (val_kind == 203) {
-        /* echte string pointer — strdup. intern fuzz-fix: bounded read.
+        /* echte string pointer — strdup. internal-ref fuzz-fix: bounded read.
          * De evaluator kan voor '"9b"-9' (binary minus op string) een
          * pointer-minus-int opleveren; blinde strlen() las toen out-of-
          * bounds. strnlen met een plafond stopt op de eerste NUL. */
@@ -4713,8 +4713,8 @@ int64_t ndb_coerce_text_val(int64_t table_ptr, int64_t col_idx,
             return val;
         }
         /* exp == 0: pointer (< 2^48) of int < 2^52.
-         * intern/Linux-fix: NDB_PTR_FLOOR is een platform-heuristic;
-         * non-PIE processen (python dlopen .so) hebben brk-heap
+         * internal-ref/Linux-fix: NDB_PTR_FLOOR is een platform-heuristic;
+         * non-PIE processen (Dell: python dlopen .so) hebben brk-heap
          * rond 0x2000_0000 (~550MB) — ONDER de Linux-drempel 1TB, zodat
          * strdup'd string-pointers als int werden geformatteerd en TEXT
          * de decimale pointerwaarde werd (100% repro, verse memory-DB).
@@ -4725,8 +4725,8 @@ int64_t ndb_coerce_text_val(int64_t table_ptr, int64_t col_idx,
          * >2^30 — net zo zeldzaam als in het oude floor-model. */
         if (ndb1117_ptr_mapped(val)) {
             const char* s = (const char*)(intptr_t)val;
-            /* intern: page-veilige bounded read (vervangt blinde strnlen;
-             * zelfde intern-bescherming, maar stopt op ongemappte pagina's
+            /* internal-ref: page-veilige bounded read (vervangt blinde strnlen;
+             * zelfde internal-ref-bescherming, maar stopt op ongemappte pagina's
              * i.p.v. er doorheen te lezen). */
             int64_t slen = ndb1117_pgsafe_strnlen(s, NDB_TEXT_COERCE_MAX);
             if (slen >= NDB_TEXT_COERCE_MAX) {
@@ -4741,7 +4741,7 @@ int64_t ndb_coerce_text_val(int64_t table_ptr, int64_t col_idx,
                        return (int64_t)(intptr_t)dup; }
             return val;
         }
-        /* geen geldig adres (msync ENOMEM, intern) — int-format */
+        /* geen geldig adres (msync ENOMEM, internal-ref) — int-format */
         {
             char tmp[32];
             snprintf(tmp, sizeof tmp, "%lld", (long long)val);
@@ -4760,7 +4760,7 @@ int64_t ndb_strdup_if_text(int64_t table_ptr, int64_t col_idx, int64_t val) {
     int64_t col_addr = columns_ptr + col_idx * 72;
     int64_t col_type = *(int64_t*)(intptr_t)(col_addr + 16);
 
-    /* intern: VECTOR type (type_id=7) — parse '[0.1,0.2,...]' into vector ptr */
+    /* internal-ref: VECTOR type (type_id=7) — parse '[0.1,0.2,...]' into vector ptr */
     if (col_type == 7) {
         if (val < 4096) return 0;  /* not a pointer — invalid for VECTOR */
         const char* s = (const char*)(intptr_t)val;
@@ -4769,8 +4769,8 @@ int64_t ndb_strdup_if_text(int64_t table_ptr, int64_t col_idx, int64_t val) {
         return vec_ptr;  /* 0 on parse failure */
     }
 
-    /* intern: TENSOR type (type_id=8) — parse '[[1,2],[3,4]]' into tensor ptr.
-     * intern ronde 3: complexe literal ('...2i...') -> c128 stensor. */
+    /* internal-ref: TENSOR type (type_id=8) — parse '[[1,2],[3,4]]' into tensor ptr.
+     * internal-ref ronde 3: complexe literal ('...2i...') -> c128 stensor. */
     if (col_type == 8) {
         if (val < 4096) return 0;  /* not a pointer — invalid for TENSOR */
         const char* s = (const char*)(intptr_t)val;
@@ -4795,14 +4795,14 @@ int64_t ndb_strdup_if_text(int64_t table_ptr, int64_t col_idx, int64_t val) {
 
     if (col_type != 2) return val;  /* Not TEXT or VECTOR — return as-is */
 
-    /* intern: delegeer TEXT-coercie naar de gecentraliseerde, type-bewuste
+    /* internal-ref: delegeer TEXT-coercie naar de gecentraliseerde, type-bewuste
      * helper (val_kind=0 = heuristic fallback). Eén implementatie, geen
      * drift tussen executor- en batch-paden. */
     return ndb_coerce_text_val(table_ptr, col_idx, val, 0);
 }
 
 /* ===========================================================================
- * INSERT FAST-PATH: bypass SQL parser for simple INSERTs.
+ * INSERT FAST-PATH (internal-ref): bypass SQL parser for simple INSERTs.
  *
  * Profiling showed 81% of simple INSERT time is PARSING. This function
  * handles "INSERT [OR REPLACE|IGNORE] INTO <table> VALUES (v1, v2, ...)"
@@ -4826,8 +4826,8 @@ static int fastpath_starts_with(const char* sql, int64_t len, const char* prefix
     return 1;
 }
 
-/* intern: forward decl — type-gated free voor fastpath TEXT-dups
- * (definitie na ndb_insert_fastpath_c). intern: fysiek geïndexeerd. */
+/* internal-ref: forward decl — type-gated free voor fastpath TEXT-dups
+ * (definitie na ndb_insert_fastpath_c). internal-ref: fysiek geïndexeerd. */
 static void ndb_fastpath_free_text_dups(int64_t table, int64_t* values,
                                         int64_t n);
 
@@ -4848,7 +4848,7 @@ static int fastpath_match_kw(const char* s, int64_t pos, int64_t len, const char
     return 1;
 }
 
-/* intern: txn-id voor de C-INSERT-fastpath. Wordt door de NC-gate vóór
+/* internal-ref: txn-id voor de C-INSERT-fastpath. Wordt door de NC-gate vóór
  * elke fastpath-call gezet (g_mvcc_snapshot; 0 = autocommit). Zo kan de
  * fastpath ook in transactie draaien en xmin op de nieuwe rij markeren —
  * voorheen werd de hele fastpath in txn overgeslagen (5x tragere INSERTs,
@@ -4865,7 +4865,7 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
     /* Must start with "insert" */
     if (!fastpath_starts_with(sql, sql_len, "insert")) return 0;
 
-    /* intern r3: parse directly from the caller's buffer. The original
+    /* internal-ref r3: parse directly from the caller's buffer. The original
      * malloc+memcpy copy was never actually mutated (string literals bail
      * out below), so it was pure overhead. Same for the per-call
      * noodle_alloc values array (which was leaked every call): use a stack
@@ -4910,7 +4910,7 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
     int64_t n_cols = ndb_table_num_cols(table);
     if (n_cols <= 0) return 0;
 
-    /* intern: autoinc-tabellen (SERIAL/IDENTITY/AUTOINCREMENT, constraint
+    /* internal-ref: autoinc-tabellen (SERIAL/IDENTITY/AUTOINCREMENT, constraint
      * bit 8) moeten via het NC-executor-pad — dat vult de auto-PK
      * (ndb_auto_pk_fill). De fastpath heeft geen kolomlijst-ondersteuning
      * en zou de autoinc-cel op 0 laten (stille NULL-id, de originele bug). */
@@ -4924,8 +4924,8 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
 
     pos = fastpath_skip_ws(buf, pos, sql_len);
 
-    /* intern: optional column list "(c1, c2, ...)" — full-coverage
-     * permutations only. Partial lists keep the parser path (intern:
+    /* internal-ref: optional column list "(c1, c2, ...)" — full-coverage
+     * permutations only. Partial lists keep the parser path (internal-ref:
      * omitted columns get defaults/NULL there, not silent 0). Stack-only
      * map for <=16-col tables; wider tables with a column list stay on
      * the parser. Unknown/duplicate/quoted identifiers -> parser. */
@@ -4965,7 +4965,7 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
     if (pos >= sql_len || buf[pos] != '(') return 0;
     pos++;
 
-    /* Parse values — intern r3: stack array for the common case (no heap,
+    /* Parse values — internal-ref r3: stack array for the common case (no heap,
      * no leak). Heap fallback for wide tables, freed on every exit path. */
     int64_t values_stack[16];
     int64_t* values = values_stack;
@@ -4982,7 +4982,7 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
         pos = fastpath_skip_ws(buf, pos, sql_len);
         if (pos >= sql_len) break;
 
-        /* intern: fysieke doel-kolom — met kolom-lijst is dat de
+        /* internal-ref: fysieke doel-kolom — met kolom-lijst is dat de
          * permutatie-mapping, zonder (positioneel) de waarde-index. */
         int64_t tgt = has_col_list ? col_map[col_idx] : col_idx;
 
@@ -4991,7 +4991,7 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
             int64_t neg = 0;
             if (buf[pos] == '-') { neg = 1; pos++; }
             if (pos >= sql_len || buf[pos] < '0' || buf[pos] > '9') {
-                /* intern: dups van eerdere value-posities bevrijden vóór
+                /* internal-ref: dups van eerdere value-posities bevrijden vóór
                  * de values-array (helper leest values[i] — nooit erna freeen,
                  * dezelfde UAF-les als de succes-exit hieronder). */
                 ndb_fastpath_free_text_dups(table, values, n_cols);
@@ -5005,14 +5005,14 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
             }
             /* Float literal (has decimal point or exponent)? → can't handle, fall back */
             if (pos < sql_len && (buf[pos] == '.' || buf[pos] == 'e' || buf[pos] == 'E')) {
-                /* intern: dups vóór free(values) — helper leest values[i] */
+                /* internal-ref: dups vóór free(values) — helper leest values[i] */
                 ndb_fastpath_free_text_dups(table, values, n_cols);
                 if (values_heap) ndb7_free((int64_t)(intptr_t)values);
                 return 0;
             }
             int64_t ival = neg ? -val : val;
-            /* intern FUZZ FIX: int in TEXT-kolom -> als tekst formatteren
-             * (intern fastpath weet het literal-type: dit is een INT). */
+            /* internal-ref FUZZ FIX: int in TEXT-kolom -> als tekst formatteren
+             * (internal-ref fastpath weet het literal-type: dit is een INT). */
             {
                 int64_t columns_ptr = *(int64_t*)(intptr_t)(table + 16);
                 int64_t col_addr = columns_ptr + tgt * 72;
@@ -5023,9 +5023,9 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
                     char* dup = NULL; { int64_t _w = (int64_t)strlen(tmp) + 1; dup = (_w <= NDB_SC_MAXSZ) ? (char*)sc_alloc(_w) : NULL; if (!dup) dup = (char*)malloc((size_t)_w); }
                     if (dup) { strcpy(dup, tmp); ival = (int64_t)(intptr_t)dup; }
                 }
-                /* intern: int-literal in REAL(3)/FLOAT4(13)-kolom ->
+                /* internal-ref: int-literal in REAL(3)/FLOAT4(13)-kolom ->
                  * IEEE754-bits (assignment-cast, PG-pariteit; zelfde als
-                 * ndb_coerce_text_val intern). Zonder dit sloeg
+                 * ndb_coerce_text_val internal-ref). Zonder dit sloeg
                  * INSERT (24000) in een REAL-kolom int-bits op. */
                 if ((col_type == 3 || col_type == 13) && ival != 0) {
                     double d392 = (double)(long long)ival;
@@ -5036,17 +5036,17 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
             }
             values[tgt] = ival;
         } else if (fastpath_match_kw(buf, pos, sql_len, "null")) {
-            /* intern follow-up: NULL-literal -> fast-path kan geen null_mask
+            /* internal-ref follow-up: NULL-literal -> fast-path kan geen null_mask
              * zetten; val afvallen zodat de NC-executor (met bitmap) het
              * overneemt. values hoeft niet gefreed: we returnen direct. */
-            /* intern: eerder gemaakte int→TEXT dups bevrijden vóór fallback
-             * intern: via type-gate (raw INT-literals nooit freeen)
-             * intern: dups vóór ndb7_free((int64_t)(intptr_t)values) (UAF) + heap-array meenemen */
+            /* internal-ref: eerder gemaakte int→TEXT dups bevrijden vóór fallback
+             * internal-ref: via type-gate (raw INT-literals nooit freeen)
+             * internal-ref: dups vóór ndb7_free((int64_t)(intptr_t)values) (UAF) + heap-array meenemen */
             ndb_fastpath_free_text_dups(table, values, n_cols);
             if (values_heap) ndb7_free((int64_t)(intptr_t)values);
             return 0;
         } else if (buf[pos] == '\'') {
-            /* intern: string-literal in TEXT-kolom — malloc-dup met dezelfde
+            /* internal-ref: string-literal in TEXT-kolom — malloc-dup met dezelfde
              * ownership-regel als de int→TEXT dups (bevrijd via de mapped
              * helper hieronder; ndb_insert_row maakt z'n eigen kopie).
              * '' = escaped quote (standaard-SQL). Niet-TEXT-kolom of
@@ -5054,7 +5054,7 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
             int64_t columns_ptr_s = *(int64_t*)(intptr_t)(table + 16);
             int64_t col_type_s = *(int64_t*)(intptr_t)(columns_ptr_s + tgt * 72 + 16);
             if (col_type_s != 2) {
-                /* intern: dups vóór free(values) (UAF) */
+                /* internal-ref: dups vóór free(values) (UAF) */
                 ndb_fastpath_free_text_dups(table, values, n_cols);
                 if (values_heap) ndb7_free((int64_t)(intptr_t)values);
                 return 0;
@@ -5085,14 +5085,14 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
                 }
             }
             if (!dup) {
-                /* intern: dups vóór free(values) (UAF) */
+                /* internal-ref: dups vóór free(values) (UAF) */
                 ndb_fastpath_free_text_dups(table, values, n_cols);
                 if (values_heap) ndb7_free((int64_t)(intptr_t)values);
                 return 0;
             }
             values[tgt] = (int64_t)(intptr_t)dup;
         } else {
-            /* intern: dups vóór free(values) (UAF) */
+            /* internal-ref: dups vóór free(values) (UAF) */
             ndb_fastpath_free_text_dups(table, values, n_cols);
             if (values_heap) ndb7_free((int64_t)(intptr_t)values);
             return 0; /* can't handle this value type */
@@ -5113,7 +5113,7 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
     /* Check for unexpected trailing content after the closing ')' */
     pos = fastpath_skip_ws(buf, pos, sql_len);
     if (pos < sql_len && buf[pos] != ';') {
-        /* intern: dups vóór ndb7_free((int64_t)(intptr_t)values) (UAF) — dit pad vuurt op
+        /* internal-ref: dups vóór ndb7_free((int64_t)(intptr_t)values) (UAF) — dit pad vuurt op
          * INSERT ... RETURNING / ON CONFLICT-vormen. */
         ndb_fastpath_free_text_dups(table, values, n_cols);
         if (values_heap) ndb7_free((int64_t)(intptr_t)values);
@@ -5122,7 +5122,7 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
 
     /* Execute via constraint-aware insert (null_mask=0: C fast path kent
      * alleen int-literals, geen NULL-literals — NULL via de NC executor)
-     * intern: all-column tuples only. Fewer values than columns = omitted
+     * internal-ref: all-column tuples only. Fewer values than columns = omitted
      * columns -> PG-semantiek: default, anders NULL (null-bit) -> NOT NULL
      * via het parser-pad. De fastpath weet de default-config niet en zou
      * omitted kolommen stil op 0 laten (échte nul i.p.v. NULL). */
@@ -5133,11 +5133,11 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
     }
     int64_t rowid = ndb_insert_with_constraints_c(db_ptr, table,
                                                     (int64_t)(intptr_t)values, col_idx, 0);
-    /* intern: dups bevrijden vóór ndb7_free((int64_t)(intptr_t)values) — de helper leest
+    /* internal-ref: dups bevrijden vóór ndb7_free((int64_t)(intptr_t)values) — de helper leest
      * values[i] (UAF). ndb_insert_row heeft zijn eigen kopie gemaakt. */
     ndb_fastpath_free_text_dups(table, values, n_cols);
     if (values_heap) ndb7_free((int64_t)(intptr_t)values); /* value ints only — ndb_insert_row copies them */
-    /* intern: in txn xmin markeren (rollback/GC-correctheid) */
+    /* internal-ref: in txn xmin markeren (rollback/GC-correctheid) */
     if (rowid > 0 && g_fp_txn_id != 0) {
         int64_t lrow = ndb_table_last_row(table);
         if (lrow) ndb_mvcc_mark_inserted(lrow, g_fp_txn_id);
@@ -5146,8 +5146,8 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
 }
 
 /* ================================================================
- * intern: UPDATE/DELETE C-fastpath (spiegel van de INSERT-fastpath
- * uit intern/1120). Doel: de parse+dispatch-kost elimineren voor de
+ * internal-ref: UPDATE/DELETE C-fastpath (spiegel van de INSERT-fastpath
+ * uit internal-ref/1120). Doel: de parse+dispatch-kost elimineren voor de
  * dominante punt-mutatie-vormen (profiel 25sep: 69% van een literal-
  * UPDATE is parse+dispatch; prepared-motor = 1,29us):
  *   DELETE FROM <t> WHERE <geind. col> = <int>
@@ -5159,14 +5159,14 @@ int64_t ndb_insert_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_len) 
  * niet-geindexeerde WHERE-col, expressies, >16 matches (DELETE),
  * CHECK/RXW-conflict in de pre-pass (executor geeft de juiste fout).
  *===============================================================*/
-extern int64_t ndb1132_table_has_fks(int64_t table);   /* NC-zijde (intern registry) */
+extern int64_t ndb1132_table_has_fks(int64_t table);   /* NC-zijde (internal-ref registry) */
 /* in dit bestand gedefinieerd (regel ~5332): forward-decl i.p.v. extern */
 int64_t ndb_mvcc_tombstone(int64_t row, int64_t txn_id);
 extern int64_t exec_rls_check(int64_t table, int64_t row);
 extern int64_t ndb_tblcheck_col_allows(int64_t table, int64_t col_idx,
                                        int64_t is_null, int64_t raw_val);
 extern int64_t ndb_sec_rls_active(int64_t name, int64_t name_len);
-/* intern: 6-arg signature sinds intern (val_len toegevoegd voor
+/* internal-ref: 6-arg signature sinds internal-ref (val_len toegevoegd voor
  * len-aware TEXT-hash-lookup). De C-call-sites hieronder liepen nog op
  * de oude 5-arg vorm -> args schoven door (out_buf belandde in val_len,
  * max in out_buf) -> SEGV bij dense-index schrijfactie. */
@@ -5191,7 +5191,7 @@ extern int64_t ndb_is_row_visible(int64_t row);
 extern int64_t ndb_get_match_buffer_nc(void);
 extern void     ndb_autoix_hook_index_hit(int64_t table, int64_t col_idx);
 
-/* intern-spiegel: zichtbare versie via de chain (guard 1024). */
+/* internal-ref-spiegel: zichtbare versie via de chain (guard 1024). */
 static int64_t ndb1132_visible_version(int64_t row) {
     int64_t r = row;
     int64_t guard = 0;
@@ -5276,7 +5276,7 @@ int64_t ndb1132_delete_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
     ndb_cache_clear_nc();
     ndb_autoix_hook_index_hit(table, widx);
     int64_t match_buf = ndb_get_match_buffer_nc();
-    /* intern: val_len=-1 (NUL-wandeling) — fastpath garandeert INT-key
+    /* internal-ref: val_len=-1 (NUL-wandeling) — fastpath garandeert INT-key
      * (wtype==2 bail hierboven); TEXT-pads zitten in de executor. */
     int64_t n_match = ndb_index_find_all_nc(table, widx, wval, -1, match_buf, 1048576);
     if (n_match > 16) return -1;  /* bulk-compactie-pad zit in de executor */
@@ -5290,7 +5290,7 @@ int64_t ndb1132_delete_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
         if (exec_rls_check(table, row) == 0) continue;
 
         if (g_fp_txn_id != 0) {
-            /* MVCC: tombstone + index-entry weg. */
+            /* MVCC: tombstone (internal-ref) + index-entry weg (internal-ref). */
             ndb_mvcc_tombstone(row, g_fp_txn_id);
             ndb_index_on_delete_nc(table, row);
             *(int64_t*)(intptr_t)(table + 32) -= 1;
@@ -5298,7 +5298,7 @@ int64_t ndb1132_delete_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
             continue;
         }
 
-        /* autocommit hard-delete (intern FIX B per-rij variant):
+        /* autocommit hard-delete (internal-ref FIX B per-rij variant):
          * index-entry, unlink (prev-walk vanaf first_row), text-cells,
          * data+rij free'en, num_rows--. */
         ndb_index_on_delete_nc(table, row);
@@ -5403,11 +5403,11 @@ int64_t ndb1132_update_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
     ndb_cache_clear_nc();
     ndb_autoix_hook_index_hit(table, widx);
     int64_t match_buf = ndb_get_match_buffer_nc();
-    /* intern: val_len=-1 (NUL-wandeling) — zelfde bail-garanties als de
+    /* internal-ref: val_len=-1 (NUL-wandeling) — zelfde bail-garanties als de
      * delete-fastpath hierboven (INT-key, geen TEXT). */
     int64_t n_match = ndb_index_find_all_nc(table, widx, wval, -1, match_buf, 1048576);
 
-    /* Pre-pass 1: RXW-conflict — executor geeft de 40001. */
+    /* Pre-pass 1: RXW-conflict (internal-ref) — executor geeft de 40001. */
     if (g_fp_txn_id != 0) {
         for (int64_t m = 0; m < n_match; m++) {
             int64_t target = ndb_ptrarr_get(match_buf, m);
@@ -5470,7 +5470,7 @@ int64_t ndb1132_update_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
         }
 
         if (g_fp_txn_id != 0) {
-            /* MVCC: nieuwe versie (intern/199) + index her-point. */
+            /* MVCC: nieuwe versie (internal-ref/199) + index her-point (internal-ref). */
             int64_t new_row = ndb_mvcc_create_version(row, g_fp_txn_id, n_cols);
             if (new_row == 0) return -1;
             int64_t ndata = *(int64_t*)(intptr_t)(new_row + 8);
@@ -5486,7 +5486,7 @@ int64_t ndb1132_update_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
             continue;
         }
 
-        /* autocommit in-place: snapshot vóór SET, dan index-
+        /* autocommit in-place (internal-ref): snapshot vóór SET, dan index-
          * maintain met oldvals (dekking van key-change op de SET-kolom). */
         if (!skip_write) {
             int64_t oldvals = ndb_row_snapshot_values_nc(row, n_cols);
@@ -5502,12 +5502,12 @@ int64_t ndb1132_update_fastpath_c(int64_t db_ptr, const char* sql, int64_t sql_l
     return affected;
 }
 
-/* intern: int→TEXT-dup free met kolomtype-gate voor de INSERT-fastpath.
+/* internal-ref: int→TEXT-dup free met kolomtype-gate voor de INSERT-fastpath.
  * Daar zijn heapish-waarden in TEXT-kolommen (col_type==2) altijd
  * malloc-dups uit de value-loop; heapish-waarden in andere kolommen zijn
  * RAW INT-literals (fuzz seed 232130: 125853083859600 = 0x7276745B7A90,
- * workstation rc=134 in ndb_insert_fastpath_c) en mogen NOOIT bevrijd worden.
- * intern: values[] is FYSIEK geïndexeerd (met kolom-lijst schrijft de
+ * iMac rc=134 in ndb_insert_fastpath_c) en mogen NOOIT bevrijd worden.
+ * internal-ref: values[] is FYSIEK geïndexeerd (met kolom-lijst schrijft de
  * value-loop values[col_map[positie]], zonder lijst values[positie]) —
  * de type-check loopt dus over kolom i voor values[i]. n = n_cols fysieke
  * slots (de array is volledig geïnitialiseerd; onbeschreven slots zijn 0
@@ -5526,7 +5526,7 @@ static void ndb_fastpath_free_text_dups(int64_t table, int64_t* values,
 }
 
 /* ===========================================================================
- * intern: Heuristic — does this int64 value look like a string pointer?
+ * internal-ref: Heuristic — does this int64 value look like a string pointer?
  * Used to detect TEXT values that weren't flagged by the AST type system,
  * e.g. when comparing a TEXT column with a ? parameter.
  *
@@ -5555,7 +5555,7 @@ int64_t ndb_looks_like_string_ptr(int64_t val) {
 }
 
 /* ===========================================================================
- * intern D3: signaal-vrije adresseerbaarheidscheck. msync op de pagina:
+ * internal-ref D3: signaal-vrije adresseerbaarheidscheck. msync op de pagina:
  * ENOMEM = niet-gemapped (onleesbaar), 0 = gemapped (leesbaar). Werkt op
  * Linux (brk-heap OOK onder 4GB: 0x08D8xxxx-0x1F45xxxx-range in de r326-
  * garbage-bewijzen) en macOS. Vervangt géén statische typing (NDB-PTR-
@@ -5578,17 +5578,17 @@ static int ndb850_ptr_readable(int64_t p) {
 
 
 /* ===========================================================================
- * intern: Trigger debug — dump trigger storage to stderr.
+ * internal-ref: Trigger debug — dump trigger storage to stderr.
  * =========================================================================== */
-/* intern NOTE: NC globals are module-static since the build script
+/* internal-ref NOTE: NC globals are module-static since the build script
  * static-izes _g_* globals. These externs no longer resolve.
  * Kept as inert stub so no auto-stub warning fires. */
 void ndb_debug_triggers(void) {
-    fprintf(stderr, "DEBUG TRIGGERS: unavailable (NC globals are module-static, intern)\n");
+    fprintf(stderr, "DEBUG TRIGGERS: unavailable (NC globals are module-static, internal-ref)\n");
 }
 
 /* ============================================================
- * intern: MVCC — Multi-Version Concurrency Control
+ * internal-ref: MVCC — Multi-Version Concurrency Control
  *
  * SqlRow extended layout (56 bytes = 7 fields * 8 bytes):
  *   rowid(0), data(8), num_cols(16), next(24),
@@ -5616,13 +5616,13 @@ void ndb_debug_triggers(void) {
  * Starts at 1; each BEGIN gets the next ID. */
 static int64_t g_mvcc_txn_counter = 1;
 
-/* intern: Time-travel retention floor.
+/* internal-ref: Time-travel retention floor.
  * GC will NOT collect any version with xmax >= this value.
  * 0 = no retention (GC collects everything not visible to active txns).
  * Set by ndb_mvcc_set_retention() to preserve old versions for AS OF queries. */
 static int64_t g_mvcc_retention_floor = 0;
 
-/* intern: Get/set time-travel retention floor */
+/* internal-ref: Get/set time-travel retention floor */
 int64_t ndb_mvcc_get_retention() {
     return g_mvcc_retention_floor;
 }
@@ -5702,7 +5702,7 @@ int64_t ndb_mvcc_is_visible(int64_t row, int64_t snapshot_id) {
     return 0;
 }
 
-/* intern: AS OF visibility — see data as it was BEFORE transaction S.
+/* internal-ref: AS OF visibility — see data as it was BEFORE transaction S.
  * Different from ndb_mvcc_is_visible:
  *   - xmin < S (strict: row existed before txn S)
  *   - xmax == 0 OR xmax >= S (row was alive before txn S)
@@ -5761,7 +5761,7 @@ int64_t ndb_mvcc_next_visible(int64_t row, int64_t snapshot_id) {
 int64_t ndb_mvcc_create_version(int64_t old_row, int64_t txn_id, int64_t num_cols) {
     if (!old_row) return 0;
 
-    /* Allocate new row (64 bytes — 8 fields incl. null_mask, intern follow-up) */
+    /* Allocate new row (64 bytes — 8 fields incl. null_mask, internal-ref follow-up) */
     int64_t new_row = (int64_t)(intptr_t)calloc(8, 8);
     if (!new_row) return 0;
 
@@ -5778,7 +5778,7 @@ int64_t ndb_mvcc_create_version(int64_t old_row, int64_t txn_id, int64_t num_col
     *(int64_t*)((char*)(intptr_t)new_row + NDB_ROW_DATA_OFF) = (int64_t)(intptr_t)new_data;
     *(int64_t*)((char*)(intptr_t)new_row + NDB_ROW_NUMCOLS_OFF) = num_cols;
 
-    /* intern follow-up: copy NULL-bitmap (offset 56, field index 7) */
+    /* internal-ref follow-up: copy NULL-bitmap (offset 56, field index 7) */
     *(int64_t*)((char*)(intptr_t)new_row + 56) =
         *(int64_t*)((char*)(intptr_t)old_row + 56);
 
@@ -5857,7 +5857,7 @@ int64_t ndb_mvcc_gc_table(int64_t first_row_ptr, int64_t oldest_snapshot) {
 
         int64_t is_dead = 0;
         if (xmax != 0) {
-            /* intern: Don't collect versions within retention window */
+            /* internal-ref: Don't collect versions within retention window */
             if (g_mvcc_retention_floor > 0 && xmax >= g_mvcc_retention_floor) {
                 is_dead = 0;
             } else if (oldest_snapshot == 0) {
@@ -5895,7 +5895,7 @@ int64_t ndb_mvcc_gc_table(int64_t first_row_ptr, int64_t oldest_snapshot) {
  * Since NC cannot easily handle pointer-to-pointer, this function
  * does GC and returns the new head of the row chain.
  * Call as: table->first_row = gc_and_get_head(table->first_row)
- * intern: cols_ptr/n meegeven zodat TEXT-cellen van gecollecteerde
+ * internal-ref: cols_ptr/n meegeven zodat TEXT-cellen van gecollecteerde
  * versies mee-vrijd worden (na de deep-copy bij create_version zijn
  * alle versies pointer-onafhankelijk — geen dubbele bevrijding). */
 int64_t ndb_mvcc_gc_get_head_cols(int64_t first_row_ptr, int64_t oldest_snapshot,
@@ -5918,7 +5918,7 @@ int64_t ndb_mvcc_gc_get_head_cols(int64_t first_row_ptr, int64_t oldest_snapshot
 
         int64_t is_dead = 0;
         if (xmax != 0) {
-            /* intern: Don't collect versions within retention window */
+            /* internal-ref: Don't collect versions within retention window */
             if (g_mvcc_retention_floor > 0 && xmax >= g_mvcc_retention_floor) {
                 is_dead = 0;
             } else if (oldest_snapshot == 0) {
@@ -5935,7 +5935,7 @@ int64_t ndb_mvcc_gc_get_head_cols(int64_t first_row_ptr, int64_t oldest_snapshot
                 head = next;  /* head row is being collected */
             }
             int64_t data_ptr = *(int64_t*)((char*)(intptr_t)row + NDB_ROW_DATA_OFF);
-            /* intern: TEXT-cellen van de gecollecteerde versie meevrijgeven */
+            /* internal-ref: TEXT-cellen van de gecollecteerde versie meevrijgeven */
             if (data_ptr) ndb_free_text_cells(cols_ptr, n_cols, data_ptr);
             if (data_ptr) ndb7_free((int64_t)(intptr_t)data_ptr);
             ndb7_free((int64_t)(intptr_t)row);
@@ -5950,7 +5950,7 @@ int64_t ndb_mvcc_gc_get_head_cols(int64_t first_row_ptr, int64_t oldest_snapshot
 }
 
 
-/* intern: herleid de echte tail van een row-chain na GC.
+/* internal-ref: herleid de echte tail van een row-chain na GC.
  * ndb_mvcc_gc_get_head_cols herstelt alléén first_row. Als de TAIL-rij
  * van een tabel werd gecollect, bleef table->last_row naar bevrijd
  * geheugen wijzen: elke volgende INSERT appendte daar onzichtbaar achter
@@ -5979,7 +5979,7 @@ int64_t ndb_mvcc_count_visible(int64_t first_row_ptr, int64_t snapshot_id) {
 }
 
 /* ===========================================================================
- * intern r3: ResultSet freelist for empty (num_rows=0, num_cols=0) sets.
+ * internal-ref r3: ResultSet freelist for empty (num_rows=0, num_cols=0) sets.
  *
  * INSERT/UPDATE/DELETE via the C fast-path allocate an empty ResultSet per
  * call (exec_alloc_resultset(0,0) → calloc 88B) which the caller frees on
@@ -6005,7 +6005,7 @@ static int64_t g_rs_pool_count = 0;
  * ResultSet layout (noodledb_sql_executor.nc):
  *   data(0) num_rows(8) num_columns(16) column_names(24) column_name_lens(32)
  *   column_types(40) affected_rows(48) last_insert_rowid(56) error(64) error_msg(72)
- *   null_masks(80) — intern follow-up, index 10 */
+ *   null_masks(80) — internal-ref follow-up, index 10 */
 void ndb_rs_pool_reset(int64_t rs) {
     int64_t* f = (int64_t*)(intptr_t)rs;
     f[0] = 0;   /* data */
@@ -6019,7 +6019,7 @@ void ndb_rs_pool_reset(int64_t rs) {
     f[8] = 0;   /* error */
     f[9] = 0;   /* error_msg — set to "no error" by the NC side */
     f[10] = 0;  /* null_masks */
-    f[11] = 0;  /* column_scales — intern; pooled empty sets never own one */
+    f[11] = 0;  /* column_scales — internal-ref; pooled empty sets never own one */
 }
 
 /* Acquire an empty ResultSet from the pool (0 if pool empty). */
@@ -6041,7 +6041,7 @@ int64_t ndb_rs_pool_release(int64_t rs) {
     return 1;
 }
 
-/* -- intern b6: small-resultset pool ---------------------------------
+/* -- internal-ref b6: small-resultset pool ---------------------------------
  * Kleine niet-lege resultsets (SELECT/UPDATE/DELETE resultaten met
  * <=64 rows) worden per statement calloc'd + free'd — de alloc-churn
  * profilering (24aug) toonde dit als tweede kostenpost op het miss-pad.
@@ -6072,12 +6072,12 @@ void ndb_rs_spool_reset(int64_t rs) {
     f[8] = 0;                     /* error                  */
 }
 
-/* intern: een spool-set waarvan de arrays (data/null_masks) zijn
+/* internal-ref: een spool-set waarvan de arrays (data/null_masks) zijn
  * vrijgegeven is onbruikbaar — bevrijdt de struct en laat de executor
  * naar het verse alloc-pad vallen. */
 void ndb_rs_spool_invalidate(int64_t rs) {
     if (rs == 0) return;
-    ndb7_free(rs);   /* intern: rs kan een SC-pool-slot zijn */
+    ndb7_free(rs);   /* internal-ref: rs kan een SC-pool-slot zijn */
 }
 
 int64_t ndb_rs_spool_acquire(int64_t cells, int64_t cols) {
@@ -6115,12 +6115,12 @@ int64_t ndb_rs_spool_release(int64_t rs) {
     return 1;
 }
 
-/* intern r3: free-list aware ResultSet release. Called from the NC side
+/* internal-ref r3: free-list aware ResultSet release. Called from the NC side
  * (ndb_free_resultset) instead of the unconditional noodle_free. */
 void ndb_rs_free_pooled(int64_t rs) {
     if (rs == 0) return;
     if (ndb_rs_pool_release(rs) == 1) return;  /* pooled — keep for reuse */
-    /* intern b6: kleine sets mét data -> small-pool */
+    /* internal-ref b6: kleine sets mét data -> small-pool */
     if (ndb_rs_spool_release(rs) == 1) return;
     /* Not poolable — free owned arrays then the struct itself.
      * Same layout as ndb_free_resultset in the executor module. */
@@ -6129,13 +6129,13 @@ void ndb_rs_free_pooled(int64_t rs) {
     if (f[4] != 0) noodle_free(f[4]);   /* column_name_lens */
     if (f[5] != 0) noodle_free(f[5]);   /* column_types */
     if (f[0] != 0) noodle_free(f[0]);   /* data */
-    if (f[10] != 0) noodle_free(f[10]); /* null_masks — intern follow-up */
-    if (f[11] != 0) noodle_free(f[11]); /* column_scales — intern */
-    ndb7_free(rs);   /* intern: rs kan een SC-pool-slot zijn */
+    if (f[10] != 0) noodle_free(f[10]); /* null_masks — internal-ref follow-up */
+    if (f[11] != 0) noodle_free(f[11]); /* column_scales — internal-ref */
+    ndb7_free(rs);   /* internal-ref: rs kan een SC-pool-slot zijn */
 }
 
 /* ============================================================
- * intern FASE 3: NoodleNet TCP transport primitives
+ * internal-ref FASE 3: NoodleNet TCP transport primitives
  * Echte POSIX-socket laag voor cross-process replication transport.
  * Alle functies returnen int64 handles/-1 fout, geen exceptions.
  * Blocking met SO_RCVTIMEO (default 3000 ms) — server accept-loop
@@ -6247,7 +6247,7 @@ int64_t ndb_tcp_set_timeout_impl(int64_t ms) {
     return 0;
 }
 
-/* intern: non-blocking accept (SOCKET_NONBLOCK) voor event-loop servers.
+/* internal-ref: non-blocking accept (SOCKET_NONBLOCK) voor event-loop servers.
  * Bewezen 22sep (accept_probe): macOS accept() negeert SO_RCVTIMEO op
  * listen-sockets (blokkeert oneindig), dus een tick-loop kan de blocking
  * variant niet gebruiken. Return fd of -1 (geen pending connectie). */
@@ -6264,7 +6264,7 @@ int64_t ndb_tcp_accept_nonblock_impl(int64_t listen_fd) {
     return c;
 }
 
-/* intern: listener-wachtrij legen via select() met gegeven timeout-ms
+/* internal-ref: listener-wachtrij legen via select() met gegeven timeout-ms
  * (0 = puur non-blocking poll). Return 1 = pending connectie(s),
  * 0 = timeout zonder connectie, -1 = fout/listen_fd ongeldig. */
 int64_t ndb_tcp_select_read_impl(int64_t listen_fd, int64_t timeout_ms) {
@@ -6282,7 +6282,7 @@ int64_t ndb_tcp_select_read_impl(int64_t listen_fd, int64_t timeout_ms) {
 }
 
 /* =========================================================================
- * intern (re-soak): _nc_fcmp_i — float-compare runtime helper.
+ * internal-ref (re-soak): _nc_fcmp_i — float-compare runtime helper.
  * nc_to_nir.py emitted voor ELKE float-vergelijking in NC een CallInst naar
  * dit symbool (bijv. `div != 0.0` in sql_mant_to_real, noodledb_sql_parser.nc).
  * Voorheen resolveerde de dylib dit via de auto-stub (returnt 0 = altijd
@@ -6307,7 +6307,7 @@ int64_t _nc_fcmp_i(int64_t op, int64_t a, int64_t b) {
 }
 
 /* =========================================================================
- * intern-3: ndb_now_stamp — now()/current_timestamp scalar SQL-functie.
+ * internal-ref-3: ndb_now_stamp — now()/current_timestamp scalar SQL-functie.
  * Bouwt "YYYY-MM-DD HH:MM:SS" (lokale tijd, malloc'd + NUL-terminated) en
  * retourneert de pointer als int64. Zelfde lifecycle-conventie als
  * ndb_int_to_str: de string blijft leven tot de volgende GC/free-cyclus;
@@ -6321,7 +6321,7 @@ int64_t ndb_now_stamp(void) {
     time_t t = time(NULL);
     struct tm tmv;
     localtime_r(&t, &tmv);
-    /* intern: PG-pariteit — now()::text rendert als
+    /* internal-ref: PG-pariteit — now()::text rendert als
      * "YYYY-MM-DD HH:MM:SS.microseconds+TZ" (29 chars, Europe/Amsterdam
      * zomer = +02). Voorheen 19 chars zonder micros/tz: de stamp was
      * intern consistent, maar repro 9 (SELECT now()::text) week af van
@@ -6351,7 +6351,7 @@ int64_t ndb_now_stamp(void) {
 }
 
 /* =========================================================================
- * intern: ndb_uuid4_str — DEFAULT gen_random_uuid() kolom-default.
+ * internal-ref: ndb_uuid4_str — DEFAULT gen_random_uuid() kolom-default.
  * Genereert een UUIDv4-string "8-4-4-4-12" (36 chars, NUL-terminated,
  * malloc'd) en retourneert de pointer als int64. Zelfde lifecycle als
  * ndb_now_stamp: de aanroeper (INSERT-default-init) dupt niets — elke
@@ -6399,7 +6399,7 @@ int64_t ndb_uuid4_str(void) {
 }
 
 /* =========================================================================
- * intern: date/time-familie — epoch-gebaseerde helpers.
+ * internal-ref: date/time-familie — epoch-gebaseerde helpers.
  * now() rendert als TEXT-stamp "YYYY-MM-DD HH:MM:SS" (ndb_now_stamp).
  * extract()/date_trunc()/now()±interval/vergelijkingen werken intern via
  * epoch-seconden (timegm, UTC-veldinterpretatie — geen DST-gaten omdat
@@ -6449,7 +6449,7 @@ static int ndb_stamp_to_tm(int64_t sptr, int64_t slen, struct tm *out) {
         nread = 19;
     }
     (void)nread;
-    /* intern: alles na positie 19 (".ffffff+TZ" van het PG-vormige
+    /* internal-ref: alles na positie 19 (".ffffff+TZ" van het PG-vormige
      * now()-stamp) wordt bewust genegeerd — datum/tijd zit in de eerste
      * 19 posities; micros/tz vallen buiten de seconde-nauwkeurigheid. */
     if (mo < 1 || mo > 12) return 0;
@@ -6465,7 +6465,7 @@ static int ndb_stamp_to_tm(int64_t sptr, int64_t slen, struct tm *out) {
     return 1;
 }
 
-/* intern: stamp-pointer -> epoch-seconden (0 = ongeldig formaat).
+/* internal-ref: stamp-pointer -> epoch-seconden (0 = ongeldig formaat).
  * Veld-wijze interpretatie via timegm (UTC) zodat 25*3600 sec aftrekken
  * exact één dag minus één uur oplevert — geen DST-sprongen. */
 int64_t ndb_dt_to_epoch(int64_t sptr, int64_t slen) {
@@ -6476,7 +6476,7 @@ int64_t ndb_dt_to_epoch(int64_t sptr, int64_t slen) {
     return (int64_t)ep;
 }
 
-/* intern: epoch-seconden -> stamp "YYYY-MM-DD HH:MM:SS" (malloc).
+/* internal-ref: epoch-seconden -> stamp "YYYY-MM-DD HH:MM:SS" (malloc).
  * Zelfde conventie als ndb_now_stamp ( lokale-tijd weergave zonder tz). */
 int64_t ndb_dt_from_epoch(int64_t epoch) {
     time_t t = (time_t)epoch;
@@ -6491,10 +6491,10 @@ int64_t ndb_dt_from_epoch(int64_t epoch) {
 }
 
 /* =========================================================================
- * intern: ndb657_to_timestamp_tz — to_timestamp(epoch) PG-render.
+ * internal-ref: ndb657_to_timestamp_tz — to_timestamp(epoch) PG-render.
  * PG rendert timestamptz in de sessie-TimeZone (oracle demo-db draait
  * Europe/Amsterdam): "2026-01-01 01:00:00+01". Lokale tijd + tz-offset
- * uit localtime_r/tm_gmtoff (intern-patroon), GEEN micro's (PG laat
+ * uit localtime_r/tm_gmtoff (internal-ref-patroon), GEEN micro's (PG laat
  * die weg als .000000 zou zijn — hele-seconden epoch). Hele uren als
  * "+01", halve uren als "+05:30" (pg_format_tz-gedrag).   */
 int64_t ndb657_to_timestamp_tz(int64_t epoch) {
@@ -6519,7 +6519,7 @@ int64_t ndb657_to_timestamp_tz(int64_t epoch) {
 }
 
 
-/* intern: extract(field from stamp). field: 1=year 2=month 3=day
+/* internal-ref: extract(field from stamp). field: 1=year 2=month 3=day
  * 4=hour 5=minute 6=second (mapping in de NC-parser). Ongeldig
  * formaat -> LONG_MIN-achtige sentinel? Nee: 0 terug + executor
  * beslist (PG geeft een echte fout op ongeldige ts; het Sweep-probe
@@ -6538,9 +6538,9 @@ int64_t ndb_dt_extract(int64_t sptr, int64_t slen, int64_t field) {
     }
 }
 
-/* intern: extract-veld-uitbreiding. PG-extract-velden die geen kale
+/* internal-ref: extract-veld-uitbreiding. PG-extract-velden die geen kale
  * tm-component zijn (orakel :54330 PG18.1). Retour = f64-BITS in een
- * int64-slot (intern-conventie; executor zet coltype numeric en de
+ * int64-slot (internal-ref-conventie; executor zet coltype numeric en de
  * wire rendert met dscale). 0xFFFFFFFFFFFFFFFF = intern falen.
  * Veldcodes (parser): 1=year 2=month 3=day 4=hour 5=minute 6=second
  * 7=epoch 8=millennium 9=century 10=decade 11=quarter 12=week 13=dow
@@ -6591,7 +6591,7 @@ int64_t ndb729_extract_ext(int64_t sptr, int64_t slen, int64_t field) {
     const char *s = (const char *)(intptr_t)sptr;
     struct tm tmv;
     if (!ndb_stamp_to_tm(sptr, slen, &tmv)) return NDB729_FAIL;
-    /* intern: ndb_stamp_to_tm vult tm_wday/tm_yday NIET (memset 0) —
+    /* internal-ref: ndb_stamp_to_tm vult tm_wday/tm_yday NIET (memset 0) —
      * hier zelf afleiden via JDN (zelfde formule als case 15 julian).
      * wday729: zo=0..za=6 (PG dow); yday729: 1..366. */
     int wday729 = 0, yday729 = 1;
@@ -6726,9 +6726,9 @@ int64_t ndb729_extract_ext(int64_t sptr, int64_t slen, int64_t field) {
     return ndb_d2i(out);
 }
 
-/* intern: extract over INTERVAL-bron. Decompositie in PG-velden:
+/* internal-ref: extract over INTERVAL-bron. Decompositie in PG-velden:
  * mons (uit parser side-channel), secs = residuele seconden (na aftrek
- * van het 30d-sec-equivalent van de maanden — het intern compare-model
+ * van het 30d-sec-equivalent van de maanden — het internal-ref compare-model
  * boekt maanden als 2592000s in het totaal). epoch = years*31557600 +
  * mons*2592000 + secs (orakel: '1 year' -> 31557600, '1 month' ->
  * 2592000). Retour f64-bits; NDB729_FAIL bij onbekend veld. */
@@ -6784,7 +6784,7 @@ int64_t ndb729_extract_iv(int64_t secs_total, int64_t mons, int64_t field) {
     return ndb_d2i(out);
 }
 
-/* intern: extract met µs-precisie. us_total = volledige tijd-µs (incl.
+/* internal-ref: extract met µs-precisie. us_total = volledige tijd-µs (incl.
  * dag-seconden — afromen gebeurt hier): PG extract(second) = ss.ffffff,
  * extract(microseconds) = hele interval in µs (incl. dagen/maanden-30d),
  * extract(milliseconds) = ss*1000 + frac-ms (orakel :54330 28sep:
@@ -6799,7 +6799,7 @@ int64_t ndb993_extract_iv_us(int64_t secs_total, int64_t mons, int64_t field,
     long long residual = (long long)secs_total - mons_l * 2592000LL;
     if (residual < 0 && mons_l > 0) residual = 0;
     long long days = residual / 86400;
-    /* intern: signed tijd-µs (tsec en usec dragen beide het parser-
+    /* internal-ref: signed tijd-µs (tsec en usec dragen beide het parser-
      * csign; optellen vóór abs — anders dubbel teken). PG-orakel:
      * velden van |waarde|, totaal-teken extern:
      * '-90.5s' -> minute=-1, second=-30.5; '-1.5h' -> hour=-1. */
@@ -6843,11 +6843,11 @@ int64_t ndb993_extract_iv_us(int64_t secs_total, int64_t mons, int64_t field,
     return ndb_d2i(out);
 }
 
-/* intern: side-channel rest-µs van ndb729_iv_text_parts (|.| < 1e6). */
+/* internal-ref: side-channel rest-µs van ndb729_iv_text_parts (|.| < 1e6). */
 static long long g_ndb993_parts_us = 0;
 int64_t ndb993_parts_us_get(void) { return (int64_t)g_ndb993_parts_us; }
 
-/* intern: PG interval_out-tekst -> (secs, mons). Herkent de vormen
+/* internal-ref: PG interval_out-tekst -> (secs, mons). Herkent de vormen
  * "N years? N mons? N days? H:MM:SS[.f]" (met 's'-pluralis, komma's).
  * Retour 1 = geparseerd (uit-params gevuld), 0 = geen interval-vorm. */
 int ndb729_iv_text_parts(int64_t sptr, int64_t slen,
@@ -6856,9 +6856,9 @@ int ndb729_iv_text_parts(int64_t sptr, int64_t slen,
     const char *s = (const char *)(intptr_t)sptr;
     if (slen <= 0 || slen > 128) return 0;
     long long secs = 0, mons = 0;
-    long long us_off = 0; /* intern: frac-µs accumuleert hier (sign-per-component) */
+    long long us_off = 0; /* internal-ref: frac-µs accumuleert hier (sign-per-component) */
     int i = 0;
-    /* intern r4: leading '-'/'+'' hoort bij de EERSTE component
+    /* internal-ref r4: leading '-'/'+'' hoort bij de EERSTE component
      * (PG interval_in-semantiek), GEEN global negate: '-2 days
      * -02:00:00' = -180000 ( oud neg_all: -165600). */
     int lead_sign = 0;
@@ -6868,7 +6868,7 @@ int ndb729_iv_text_parts(int64_t sptr, int64_t slen,
     while (i < (int)slen) {
         while (i < (int)slen && (s[i] == ' ' || s[i] == ',')) i++;
         if (i >= (int)slen) break;
-        /* intern-restant (9sep): per-component teken. De eigen renderer
+        /* internal-ref-restant (9sep): per-component teken. De eigen renderer
          * (ndb850_iv_addsub) produceert '1 day -02:00:00' en
          * '-1 mons -2 days' — signed tijd/day-componenten zijn geldige
          * PG interval_out-vormen. Oud: return 0 -> som-tekst onleesbaar
@@ -6905,7 +6905,7 @@ int ndb729_iv_text_parts(int64_t sptr, int64_t slen,
                 }
             }
             secs += csgn * (h * 3600 + mi * 60 + se);
-            /* intern: fractie exact in µs (was double-round naar hele
+            /* internal-ref: fractie exact in µs (was double-round naar hele
              * sec — '00:00:00.75' verloor 750000µs). */
             us_off += csgn * (long long)(fr * 1000000.0 + 0.5);
             saw = 1;
@@ -6929,7 +6929,7 @@ int ndb729_iv_text_parts(int64_t sptr, int64_t slen,
         saw = 1;
     }
     if (!saw) return 0;
-    /* intern: frac-µs doorvoeren naar secs (int64-exact via µs-uitsplitsing;
+    /* internal-ref: frac-µs doorvoeren naar secs (int64-exact via µs-uitsplitsing;
      * oude callers bleven secs-only — compare/extract leken fracties). */
     secs += us_off / 1000000LL;
     *out_secs = (int64_t)secs;
@@ -6939,7 +6939,7 @@ int ndb729_iv_text_parts(int64_t sptr, int64_t slen,
     return 1;
 }
 
-/* intern r5: component-parse: H:MM:SS = PUUR time-component (ook >24h:
+/* internal-ref r5: component-parse: H:MM:SS = PUUR time-component (ook >24h:
  * '50:00:00' -> day=0,time=180000), 'N days' -> day-secs, mons -> mons.
  * Leading '-'/'+'' = teken eerste component (r4-semantiek). Retour 1 = ok. */
 int ndb729_iv_text_comp(int64_t sptr, int64_t slen,
@@ -6948,7 +6948,7 @@ int ndb729_iv_text_comp(int64_t sptr, int64_t slen,
     const char *s = (const char *)(intptr_t)sptr;
     if (slen <= 0 || slen > 128) return 0;
     long long day = 0, tim = 0, mons = 0;
-    long long us_off = 0; /* intern: tijd-frac in µs */
+    long long us_off = 0; /* internal-ref: tijd-frac in µs */
     int i = 0, lead_sign = 0, saw = 0;
     if (s[0] == '-') { lead_sign = -1; i = 1; }
     else if (s[0] == '+') { lead_sign = 1; i = 1; }
@@ -6976,7 +6976,7 @@ int ndb729_iv_text_comp(int64_t sptr, int64_t slen,
             i++;
             while (i < (int)slen && s[i] >= '0' && s[i] <= '9') { se = se*10 + (s[i]-'0'); i++; }
             if (i < (int)slen && s[i] == '.') {
-                /* intern: fractie exact in µs i.p.v. negeren */
+                /* internal-ref: fractie exact in µs i.p.v. negeren */
                 i++;
                 double fr = 0.0, sc2 = 0.1;
                 while (i < (int)slen && s[i] >= '0' && s[i] <= '9') {
@@ -7005,14 +7005,14 @@ int ndb729_iv_text_comp(int64_t sptr, int64_t slen,
         saw = 1;
     }
     if (!saw) return 0;
-    /* intern: frac-µs afboeken op de time-component (int-secs + µs-sidech.) */
+    /* internal-ref: frac-µs afboeken op de time-component (int-secs + µs-sidech.) */
     tim += us_off / 1000000LL;
     g_ndb993_parts_us = us_off % 1000000LL;
     *out_day = day; *out_time = tim; *out_mons = mons;
     return 1;
 }
 
-/* intern: stamp "+ lokale tz-suffix" render (PG timestamptz_out).
+/* internal-ref: stamp "+ lokale tz-suffix" render (PG timestamptz_out).
  * Offset per datum via mktime/gmtime-verschil (DST-correct), hele uren
  * als "+HH", halve uren als "+HH:MM" (pg_format_tz / ndb_now_stamp-
  * gedrag). Retour = malloc-string; 0 bij falen. */
@@ -7055,7 +7055,7 @@ int64_t ndb729_stamp_add_tz(int64_t sptr, int64_t slen) {
     return (int64_t)(intptr_t)buf;
 }
 
-/* intern: date_bin(stride-secs, ts, origin) -> stamp (malloc).
+/* internal-ref: date_bin(stride-secs, ts, origin) -> stamp (malloc).
  * result = origin + floor((ts-origin)/stride)*stride (PG14+).
  * Sec-gebaseerde strides; maand-strides worden in NC afgewezen. */
 int64_t ndb_dt_bin(int64_t sptr_ts, int64_t slen_ts,
@@ -7082,7 +7082,7 @@ int64_t ndb_dt_bin(int64_t sptr_ts, int64_t slen_ts,
     return (int64_t)(intptr_t)buf;
 }
 
-/* intern: date_trunc(unit, stamp). unit: 1=year 2=month 3=day
+/* internal-ref: date_trunc(unit, stamp). unit: 1=year 2=month 3=day
  * 4=hour 5=minute. Rendert een verse stamp-string (malloc). */
 int64_t ndb_dt_trunc(int64_t sptr, int64_t slen, int64_t unit) {
     struct tm tmv;
@@ -7105,11 +7105,11 @@ int64_t ndb_dt_trunc(int64_t sptr, int64_t slen, int64_t unit) {
         break;
     case 6:  /* second — geen velden nullen (subsec bestaat niet in stamp) */
         break;
-    case 7:  /* intern: quarter — kalenderkwartaal, PG sep->jul 1 */
+    case 7:  /* internal-ref: quarter — kalenderkwartaal, PG sep->jul 1 */
         tmv.tm_mon = (tmv.tm_mon / 3) * 3;
         tmv.tm_mday = 1; tmv.tm_hour = 0; tmv.tm_min = 0; tmv.tm_sec = 0;
         break;
-    case 8: { /* intern: week — ISO-maandag (PG: donderdag -> ma 3 terug) */
+    case 8: { /* internal-ref: week — ISO-maandag (PG: donderdag -> ma 3 terug) */
         time_t epw = timegm(&tmv);
         if (epw == (time_t)-1) return 0;
         struct tm tw;
@@ -7133,10 +7133,10 @@ int64_t ndb_dt_trunc(int64_t sptr, int64_t slen, int64_t unit) {
 }
 
 /* =========================================================================
- * intern: current_date / date-aritmetiek helpers.
+ * internal-ref: current_date / date-aritmetiek helpers.
  * current_date (bare, zonder haakjes) werd door de parser als gewone
  * column-ref (AST_EXPR_COLUMN) geparset en evalueerde FROM-loos STIL
- * naar 0 (S-klasse, internal ticket). De parser desugart hem nu naar
+ * naar 0 (S-klasse, ticket internal-ref). De parser desugart hem nu naar
  * een FUNCTION-node; deze helpers leveren de waarde:
  *   ndb_today_stamp  — date-only stamp "YYYY-MM-DD" (lokale tijd)
  *   ndb445_date_arith — date ± int-days (op: 0=+, 1=-) -> date-stamp
@@ -7175,7 +7175,7 @@ int64_t ndb445_date_arith(int64_t sptr, int64_t slen, int64_t days, int64_t op) 
 #define PRId64 "lld"
 #endif
 /* =========================================================================
- * intern: interval/age/justify PG-tekst-render. Orakel PG 18.1 :54330,
+ * internal-ref: interval/age/justify PG-tekst-render. Orakel PG 18.1 :54330,
  * 2sep gemeten (elke regel orakel-bewijs):
  *   "1 day" | "2 days" | "1 mon" | "6 mons" | "1 year" | "6 years 8 mons"
  *   "1 mon 15 days" | "1 day 02:00:00" | "00:30:00" | "48:00:00"
@@ -7341,7 +7341,7 @@ static int64_t ndb641_strdup_ret(const char *s, int len) {
  * secs = int-seconden tijddeel (negatief toegestaan); mons = maanden. */
 /* NC-bridge 0: veilige interval-render — onderscheid int-secs vs tekst-
  * pointer. Heuristiek: echte malloc-pointers >= 4GB + printable-ASCII
- * (ndb_looks_like_string_ptr, intern-veilig); secs-ints vallen daar
+ * (ndb_looks_like_string_ptr, internal-ref-veilig); secs-ints vallen daar
  * buiten (86400 e.d.) -> bridge naar interval_text_secs. */
 int64_t ndb641_interval_text_secs(int64_t secs, int64_t mons); /* fwd */
 int64_t ndb641_interval_render(int64_t raw) {
@@ -7386,7 +7386,7 @@ int64_t ndb641_justify_secs(int64_t secs, int64_t mons, int64_t mode) {
     int64_t tsec = secs;
     int n;
     if (mode == 2) {
-        /* intern r3: justify_days vouwt ALLÉÉN dagen->30-mons; uren
+        /* internal-ref r3: justify_days vouwt ALLÉÉN dagen->30-mons; uren
          * blijven tijddeel (orakel: justify_days('50 hours') =
          * '50:00:00', justify_days('35 days') = '1 mon 5 days').
          * Geen pre-decompositie: secs volledig als time-component. */
@@ -7408,7 +7408,7 @@ int64_t ndb641_justify_secs(int64_t secs, int64_t mons, int64_t mode) {
     return ndb641_strdup_ret(buf, n);
 }
 
-/* intern r4: justify met ECHTE component-splitsing. PG-model:
+/* internal-ref r4: justify met ECHTE component-splitsing. PG-model:
  * interval = (mon, day, time). justify_hours: day+time -> dagen vouwen;
  * justify_days: alléén day -> 30-mons (tijd onaangeroerd);
  * justify_interval: beide. Sign-magnitude op het totaal. */
@@ -7433,7 +7433,7 @@ int64_t ndb641_justify_v2(int64_t day_secs, int64_t time_secs,
         return ndb641_strdup_ret(buf, n);
     }
     /* mode 1 (hours) en 3 (interval): uren-fold op totaal.
-     * intern r5 mode 3: PG justify_interval vouwt EERST mons -> 30d
+     * internal-ref r5 mode 3: PG justify_interval vouwt EERST mons -> 30d
      * mee in het totaal (orakel: '1 mon -33 hours' -> '28 days 15:00:00'). */
     if (mode == 3) {
         total += mons * 30LL * 86400LL;
@@ -7456,7 +7456,7 @@ int64_t ndb641_justify_v2(int64_t day_secs, int64_t time_secs,
 }
 
 /* ========================================================================
- * intern: (s1,e1) OVERLAPS (s2,e2) — PG period-predicaat.
+ * internal-ref: (s1,e1) OVERLAPS (s2,e2) — PG period-predicaat.
  * PG-semantiek (orakel :54330 truth-table 7sep): paren normaliseren
  * (start=min, end=max), daarna
  *   (s1 <= s2 && s2 < e1) || (s2 <= s1 && s1 < e2)
@@ -7476,7 +7476,7 @@ int64_t ndb665_overlaps(int64_t s1, int64_t e1, int64_t s2, int64_t e2) {
     return 0;
 }
 
-/* intern A3: epoch-seconden met -1 als fout-code (0 is een legale
+/* internal-ref A3: epoch-seconden met -1 als fout-code (0 is een legale
  * waarde: '1970-01-01'; ndb_dt_to_epoch's 0-sentinel gaf valse fouten
  * op élke date-sub met een 1970-anker). */
 int64_t ndb641_stamp_epoch(int64_t sptr, int64_t slen) {
@@ -7485,9 +7485,9 @@ int64_t ndb641_stamp_epoch(int64_t sptr, int64_t slen) {
     return (int64_t)timegm(&tmv);
 }
 
-/* intern A2: date-arithmetiek op epoch-niveau (geen 0-sentinel):
+/* internal-ref A2: date-arithmetiek op epoch-niveau (geen 0-sentinel):
  * days = (ep1 - ep2) / 86400. Retour int64; -1 = parse-fout.
- * intern r1114: -1-sentinel botst met pre-1970 datums — een geldige
+ * internal-ref r1114: -1-sentinel botst met pre-1970 datums — een geldige
  * epoch kan negatief zijn (1957-06-13 = -396144000) en de oude check
  * "e1 < 0 || e2 < 0" behandelde die als parse-fout -> vals 42883 via
  * de NC-dispatch. Nieuwe fout-code: INT64_MIN (timegm levert dat nooit
@@ -7506,7 +7506,7 @@ int64_t ndb641_date_diff_days(int64_t sp1, int64_t sl1,
 }
 
 /* =========================================================================
- * intern: timestamp ± interval met KALENDER-maanden (PG-pariteit).
+ * internal-ref: timestamp ± interval met KALENDER-maanden (PG-pariteit).
  * sptr/slen = NUL-terminated stamp ("YYYY-MM-DD[ HH:MM:SS][+TZ]", eerste
  * 19 posities bindend — ndb_stamp_to_tm). mons = kalender-maand-component
  * (mag negatief; jaar×12 zit er al in), secs = tijd-gebaseerde seconden
@@ -7517,7 +7517,7 @@ int64_t ndb641_date_diff_days(int64_t sp1, int64_t sl1,
  * '2026-02-28 01:00:00'. Retour: malloc'd stamp-pointer; 0 = parse-fout.
  * ========================================================================= */
 /* =========================================================================
- * intern: time-arithmetiek (PG-pariteit, orakel :54330 14sep).
+ * internal-ref: time-arithmetiek (PG-pariteit, orakel :54330 14sep).
  * TIME = stamp-tekst "HH:MM:SS" (SQL_TYPE_TIME=16). Voorheen herkende
  * géén enkele arith-dispatch de time-kant: de stamp-pointer viel door
  * naar het generieke numerieke pad -> 22003 (plus) of non-det pointer-
@@ -7597,7 +7597,7 @@ int64_t ndb845_time_diff_iv(int64_t tptr, int64_t tlen,
     return (int64_t)(intptr_t)buf;
 }
 
-/* intern G3: tstz-render met offset-suffix — ndb849_tstz_add_iv
+/* internal-ref G3: tstz-render met offset-suffix — ndb849_tstz_add_iv
  * geeft de stamp zonder '+hh'; plak de offset uit de input er weer
  * achter (orakel: 05:00:00+02 + 02:00 = 07:00:00+02). */
 int64_t ndb845_append_offset(int64_t sptr, int64_t slen,
@@ -7629,7 +7629,7 @@ int64_t ndb845_stamp_time_secs(int64_t tptr, int64_t tlen) {
     return ndb845_time_secs((const char*)(intptr_t)tptr, tlen);
 }
 
-/* intern G2: interval - time -> interval-tekst. Alleen de
+/* internal-ref G2: interval - time -> interval-tekst. Alleen de
  * tijd-component wordt afgetrokken (dagen/maanden blijven); negatieve
  * tijd-component render als -HH:MM:SS binnen de interval-tekst. */
 int64_t ndb845_iv_sub_time_secs(int64_t mons, int64_t secs,
@@ -7679,7 +7679,7 @@ int64_t ndb845_stamp_time_add(int64_t sptr, int64_t slen,
     return ndb_dt_from_epoch(total);
 }
 
-/* intern: stamp-render met µs-fractie — "YYYY-MM-DD HH:MM:SS.ffffff"
+/* internal-ref: stamp-render met µs-fractie — "YYYY-MM-DD HH:MM:SS.ffffff"
  * (PG timestamp_out laat fractie weg als .000000; hier expliciet). */
 static int64_t ndb993_dt_from_epoch_us(int64_t epoch, int64_t usec) {
     time_t t = (time_t)epoch;
@@ -7706,7 +7706,7 @@ static int64_t ndb993_dt_from_epoch_us(int64_t epoch, int64_t usec) {
     return (int64_t)buf;
 }
 
-/* intern: ts ± interval met µs-tijdcomponent (zelfde kalendermodel als
+/* internal-ref: ts ± interval met µs-tijdcomponent (zelfde kalendermodel als
  * ndb759_ts_add_interval: maanden veld-gewijs met eind-clamp, daarna
  * epoch + secs, daarna µs-fractie erbij). usec in [-999999, 999999]. */
 int64_t ndb993_ts_add_iv_us(int64_t sptr, int64_t slen,
@@ -7773,7 +7773,7 @@ int64_t ndb759_ts_add_interval(int64_t sptr, int64_t slen,
 }
 
 /* =========================================================================
- * intern kern A: interval * / scalar (PG interval_mul/interval_div).
+ * internal-ref kern A: interval * / scalar (PG interval_mul/interval_div).
  * PG-model: interval = (month, day, time-us); de scalar schaalt ALLE
  * componenten als double over µs; alleen hele maanden blijven kalender-
  * maanden, de maand-fractie valt als 30d-µs in de tijd-component.
@@ -7826,7 +7826,7 @@ int64_t ndb726_interval_scaled(int64_t mons, int64_t secs,
     return ndb641_strdup_ret(buf, n);
 }
 
-/* intern (N18): µs-exacte variant — de executor geeft de tijd-µs apart
+/* internal-ref (N18): µs-exacte variant — de executor geeft de tijd-µs apart
  * mee (frac ging voorheen stil verloren bij interval * / scalar). */
 int64_t ndb993_iv_scaled_us(int64_t mons, int64_t secs, int64_t usec,
                             int64_t k_bits, int64_t is_real, int64_t op) {
@@ -7866,7 +7866,7 @@ int64_t ndb993_iv_scaled_us(int64_t mons, int64_t secs, int64_t usec,
 }
 
 /* =========================================================================
- * intern: interval-tekst met COMPONENT-EIGEN tekens (PG interval_out).
+ * internal-ref: interval-tekst met COMPONENT-EIGEN tekens (PG interval_out).
  * ndb641_interval_text (hierboven) rendert day/time als één teken-eenheid:
  *   day=-1, us=+3h  ->  '-1 days -03:00:00'   (PG: '-1 days +03:00:00')
  *   day=+1, us=-3h  ->  '1 day 03:00:00'      (PG: '1 day -03:00:00')
@@ -7939,9 +7939,9 @@ static int ndb850_interval_text_signed(int64_t mon, int64_t day, int64_t us,
 }
 
 /* =========================================================================
- * intern D1: interval ± interval, component-gewijs (PG interval_add/sub).
+ * internal-ref D1: interval ± interval, component-gewijs (PG interval_add/sub).
  * Args per kant: mons = kalender-maanden, secs = sec-totaal incl.
- * mons*30d-equivalent, time = tijd-component (intern: sec/min/
+ * mons*30d-equivalent (internal-ref), time = tijd-component (internal-ref: sec/min/
  * hour + sub-dag-fracties). day-µs = (secs - mons*30d - time) * 1e6.
  * Retour: malloc'd PG interval-tekst met component-eigen tekens; 0 = fout.
  * Orakelbewijs :54330 (7sep):
@@ -7966,15 +7966,15 @@ int64_t ndb850_iv_addsub(int64_t monsL, int64_t secsL, int64_t timeL,
     int64_t day = day_us / 86400000000LL;      /* day_us is altijd een
                                                  * veelvoud van 86400e6: alle
                                                  * sub-dag-seconden zitten in
-                                                 * time_us (intern-slots) */
+                                                 * time_us (internal-ref-slots) */
     char buf[128];
     int n = ndb850_interval_text_signed(mon, day, time_us, buf, (int)sizeof buf);
     return ndb641_strdup_ret(buf, n);
 }
 
-/* intern: µs-variant van iv_addsub — time-args zijn nu VOLLEDIGE µs
+/* internal-ref: µs-variant van iv_addsub — time-args zijn nu VOLLEDIGE µs
  * (time-secs*1e6 + usec-slot). secs-args blijven sec-totaal incl.
- * mons*30d-equiv (intern-compat). day-µs = (secs - mons*30d - time_secs)
+ * mons*30d-equiv (internal-ref-compat). day-µs = (secs - mons*30d - time_secs)
  * * 1e6 - usec (usec hoort bij de tijd-component). */
 int64_t ndb993_iv_addsub_us(int64_t monsL, int64_t secsL, int64_t timeusL,
                             int64_t monsR, int64_t secsR, int64_t timeusR,
@@ -7996,7 +7996,7 @@ int64_t ndb993_iv_addsub_us(int64_t monsL, int64_t secsL, int64_t timeusL,
 }
 
 /* =========================================================================
- * intern D2: bare interval-literal render uit component-slots.
+ * internal-ref D2: bare interval-literal render uit component-slots.
  * ndb641_interval_text_secs (splitsec-totaal) normaliseert time >= 24h weg:
  * -26 hours -> '-1 days -02:00:00', orakel -> '-26:00:00' (orakel 7sep:
  * '25 hours'::text='25:00:00', '48 hours'='48:00:00'). Deze brug houdt
@@ -8016,13 +8016,13 @@ int64_t ndb850_iv_literal_text(int64_t mons, int64_t secs, int64_t time) {
     return ndb641_strdup_ret(buf, n);
 }
 
-/* intern: µs-variant van de bare-literal render — time-secs + usec-slot
- * (parser offset_val, intern) worden naar exacte µs gecomposeerd.
+/* internal-ref: µs-variant van de bare-literal render — time-secs + usec-slot
+ * (parser offset_val, internal-ref) worden naar exacte µs gecomposeerd.
  * usec mag negatief zijn (teken van de tijd-component); de compositie
  * normaliseert |usec| < 1e6 (parser garandeert dat na de secs-carry). */
 int64_t ndb993_iv_literal_text_us(int64_t mons, int64_t secs, int64_t time,
                                   int64_t usec) {
-    /* intern N4-fix: day-component = totale seconden minus maand-equiv
+    /* internal-ref N4-fix: day-component = totale seconden minus maand-equiv
      * minus de VOLLEDIGE tijd-component (secs+frac). Voorheen werd de
      * frac er dubbel afgetrokken (time bevat alleen hele sec) -> '1 day
      * 0.5 seconds' verloor de dag. Tijd-µs = time*1e6+usec exact. */
@@ -8035,7 +8035,7 @@ int64_t ndb993_iv_literal_text_us(int64_t mons, int64_t secs, int64_t time,
 
 
 /* =========================================================================
- * intern: PG boolean input-syntax parse. 'true'/'false'/'t'/'f'/'1'/'0'/
+ * internal-ref: PG boolean input-syntax parse. 'true'/'false'/'t'/'f'/'1'/'0'/
  * 'yes'/'no'/'on'/'off' (case-insensitive, omringende spaties ok).
  * Retourneert 1/0 bij geldige input, -1 bij ongeldige (PG 22P02-klasse).
  * Gebruikt door de executor voor STRING vs BOOLEAN-vergelijkingen (ORM/
@@ -8062,21 +8062,21 @@ int64_t ndb_parse_bool_text(int64_t s) {
     }
     buf[n] = '\0';
     if (strcmp(buf, "true") == 0 || strcmp(buf, "t") == 0
-        || strcmp(buf, "yes") == 0 || strcmp(buf, "y") == 0   /* intern: PG18.1-orakel: 'y'/'n' geldig */
+        || strcmp(buf, "yes") == 0 || strcmp(buf, "y") == 0   /* internal-ref: PG18.1-orakel: 'y'/'n' geldig */
         || strcmp(buf, "on") == 0
         || strcmp(buf, "1") == 0) return 1;
     if (strcmp(buf, "false") == 0 || strcmp(buf, "f") == 0
-        || strcmp(buf, "no") == 0 || strcmp(buf, "n") == 0     /* intern */
+        || strcmp(buf, "no") == 0 || strcmp(buf, "n") == 0     /* internal-ref */
         || strcmp(buf, "off") == 0
         || strcmp(buf, "0") == 0) return 0;
     return -1;
 }
 
 /* ======================================================================
- * intern: date/time typed literals + ::date/::timestamp/::time casts +
+ * internal-ref: date/time typed literals + ::date/::timestamp/::time casts +
  * to_date/to_char/to_timestamp (minimale PG-formaten YYYY YY MM DD HH24 MI
  * SS Day Dy + FM-prefix). Alle datumtypes zijn intern TEXT-stamps
- * (intern-conventie): date = "YYYY-MM-DD", timestamp = "YYYY-MM-DD
+ * (internal-ref-conventie): date = "YYYY-MM-DD", timestamp = "YYYY-MM-DD
  * HH:MM:SS", time = "HH:MM:SS". Retour 0 = caller zet error-vlag.
  * ==================================================================== */
 
@@ -8155,7 +8155,7 @@ static int ndb569_parse_loose(const char *s, int64_t slen,
     }
     /* trailing whitespace/tz overslaan; andere rommel = syntax-fout */
     while (i < slen && (s[i] == ' ' || s[i] == '\t')) i++;
-    /* intern: fractionele seconden ".ffffff" overslaan (PG now()-stamp
+    /* internal-ref: fractionele seconden ".ffffff" overslaan (PG now()-stamp
      * is "YYYY-MM-DD HH:MM:SS.ffffff+TZ"; de interne stamp heeft deze
      * vorm nu ook — parsen blijft op seconde-nauwkeurigheid, micros
      * worden bewust genegeerd, net als de tz). */
@@ -8165,7 +8165,7 @@ static int ndb569_parse_loose(const char *s, int64_t slen,
     }
     if (i < slen) {
         /* timezone-suffix '+HH' van '+HH:MM' van 'Z' accepteren en negeren
-         * (NDB-stamps zijn naive; intern-conventie) */
+         * (NDB-stamps zijn naive; internal-ref-conventie) */
         if (s[i] == 'Z' && i + 1 == slen) { /* ok, val door naar checks */ }
         else if (s[i] == '+' || s[i] == '-') {
             i++;
@@ -8194,7 +8194,7 @@ static int ndb569_parse_time(const char *s, int64_t slen,
     if (slen >= 8 && s[5] == ':') {
         *sec = (s[6]-'0')*10 + (s[7]-'0');
         i = 8;
-        /* intern G1: fractie-seconden ".f..." accepteren (parse-only;
+        /* internal-ref G1: fractie-seconden ".f..." accepteren (parse-only;
          * int-sec-model rondt de fractie weg — randdekking). */
         if (i < slen && s[i] == '.') {
             i++;
@@ -8221,7 +8221,7 @@ static int ndb569_parse_time(const char *s, int64_t slen,
  * 2=timestamp ("YYYY-MM-DD HH:MM:SS"), 3=time ("HH:MM:SS").
  * Retour: malloc'd NUL-string, of 0 (caller error). Errcode via *erc:
  * 0=ok, 1=syntax (22007), 2=range (22008). */
-/* intern: tijd-component "HH:MM:SS" uit een stamp of kale time-string.
+/* internal-ref: tijd-component "HH:MM:SS" uit een stamp of kale time-string.
  * Accepteert "HH:MM[:SS]" direct, of de tijd-component van een volle
  * stamp "YYYY-MM-DD HH:MM:SS(.ffffff)(+TZ)". 0 = geen geldige tijd. */
 int64_t ndb714_time_part(int64_t sptr, int64_t slen) {
@@ -8252,7 +8252,7 @@ int64_t ndb569_normalize(int64_t sptr, int64_t slen, int64_t mode, int64_t *erc)
     char *buf;
     int rc;
     if (mode == 3) {
-        /* intern G1: fractie-seconden achterhalen vóór de parse; de
+        /* internal-ref G1: fractie-seconden achterhalen vóór de parse; de
          * canonical render krijgt ".ffffff" terug (orakel behoudt
          * '12:00:30.5' als time-waarde; int-sec-aritmetiek rondt af). */
         const char *fr = NULL;
@@ -8271,7 +8271,7 @@ int64_t ndb569_normalize(int64_t sptr, int64_t slen, int64_t mode, int64_t *erc)
         }
         rc = ndb569_parse_time(s, slen, &h, &mi, &sec);
         if (rc == 0) {
-            /* intern: geen kale time — probeer de tijd-component van een
+            /* internal-ref: geen kale time — probeer de tijd-component van een
              * volle stamp (now()::time was stil-NULL: parse_time wees de
              * "YYYY-MM-DD HH..."-vorm af). Range-checks via parse_loose. */
             int y2, mo2, d2, h2 = 0, mi2 = 0, sec2 = 0, hast2 = 0;
@@ -8296,7 +8296,7 @@ int64_t ndb569_normalize(int64_t sptr, int64_t slen, int64_t mode, int64_t *erc)
     rc = ndb569_parse_loose(s, slen, &y, &mo, &d, &h, &mi, &sec, &has_time);
     if (rc == 0) { *erc = 1; return 0; }
     if (rc == 2) { *erc = 2; return 0; }
-    /* intern P8: mode 4 = timestamptz — stamp + offset behouden
+    /* internal-ref P8: mode 4 = timestamptz — stamp + offset behouden
      * (orakel: '2026-09-02 15:30:45+02' blijft '+02'; geen offset in
      * input -> lokale zone). Offset-tekst zit achter het tijddeel. */
     if (mode == 4) {
@@ -8343,7 +8343,7 @@ int64_t ndb569_normalize(int64_t sptr, int64_t slen, int64_t mode, int64_t *erc)
         snprintf(buf, 11, "%04d-%02d-%02d", y, mo, d);
         return (int64_t)(intptr_t)buf;
     }
-    /* intern: fractie behouden ("2026-09-03 12:34:56.789" — PG
+    /* internal-ref: fractie behouden ("2026-09-03 12:34:56.789" — PG
      * timestamp_out houdt de fractie; extract(second/microseconds)
      * leest hem via ndb729_frac_us). parse_loose SKIPT de fractie
      * alleen, dus hier opnieuw afleiden van de bron-string. */
@@ -8456,7 +8456,7 @@ int64_t ndb569_to_date(int64_t sptr, int64_t slen,
     if (mo < 1 || mo > 12) { *erc = 2; return 0; }
     if (d < 1 || d > ndb569_days_in_month(y, mo)) { *erc = 2; return 0; }
     if (h > 23 || mi > 59 || sec > 59) { *erc = 2; return 0; }
-    /* intern: mét tijd-patroon (HH24/MI/SS) een volledige timestamp-
+    /* internal-ref: mét tijd-patroon (HH24/MI/SS) een volledige timestamp-
      * stamp retourneren (to_timestamp-pad); zonder tijd date-only. */
     if (has_time) {
         char *buf = (char*)malloc(20);
@@ -8471,11 +8471,11 @@ int64_t ndb569_to_date(int64_t sptr, int64_t slen,
 }
 
 /* ========================================================================
- * intern: to_char(interval, fmt) — PG-pariteit op het interval-pad.
+ * internal-ref: to_char(interval, fmt) — PG-pariteit op het interval-pad.
  * Vóór deze fix: exec_eval_expr(AST_EXPR_INTERVAL) = kale tijd-seconden
  * (int64) -> to_char-dispatch deed ndb_c_safe_strlen(5400) ->
  * strnlen((char*)5400) = deterministische SEGV op het publieke endpoint
- * (6/6, internal ticket).
+ * (6/6, ticket internal-ref).
  *
  * Model: t_secs = tijd-component van het interval (sec/min/hour-units +
  * sub-dag-restanten van dag/week-fracties; dag/week/maand/jaar-gehele
@@ -8567,7 +8567,7 @@ int64_t ndb859_to_char_interval(int64_t t_secs, int64_t fptr, int64_t flen) {
 /* to_char(stamp, fmt) — PG-patronen: YYYY YY MM DD HH24 MI SS, Day (vol),
  * DY (afk), FM-prefix (leading-space/zero suppress), literals passeren.
  * stamp = canonical date of ts-stamp. Retour malloc'd string, 0 bij faal. */
-/* intern chunk 3 v2: datum to_char — PG18 DCH-parser-semantiek.
+/* internal-ref chunk 3 v2: datum to_char — PG18 DCH-parser-semantiek.
  * - tokens case-insensitief gematcht; naam-output casing: UPPER/lower/Cap
  * - FM-prefix geldt voor de volgende node (token of 1e literaal-teken)
  * - TH/th-suffix: geconsumeerd; ordinaal alléén bij numerieke tokens
@@ -8576,10 +8576,10 @@ int64_t ndb859_to_char_interval(int64_t t_secs, int64_t fptr, int64_t flen) {
  * - enkele M/H/S/I/C/R/O/T zijn géén tokens (letterlijk), zoals PG
  * Kalibratie: 70 orakel-cases :54330 (cases_dt.txt). */
 /* =================================================================
- * intern: PG18.1 to_char-pariteit - helpers en NUM_processor-port.
+ * internal-ref: PG18.1 to_char-pariteit - helpers en NUM_processor-port.
  * Kalibratie: 125/125 orakel-cases :54330 (cases_num.txt / cases_dt.txt).
  * =============================================================== */
-/* intern chunk 1: helpers */
+/* internal-ref chunk 1: helpers */
 static double ndb833_round_half_away(double v, int frac) {
     double r, rr, scale = 1.0;
     int i;
@@ -8612,7 +8612,7 @@ static int ndb833_itoa_pad(long long val, int width, int zero_pad, char *out, in
     }
     return p;
 }
-/* intern chunk 2: roman + ordinal + datum-struct + iso_week */
+/* internal-ref chunk 2: roman + ordinal + datum-struct + iso_week */
 static int ndb833_roman(long long n, int lowercase, char *out) {
     static const char *hund[10] = {"", "C", "CC", "CCC", "CD", "D", "DC", "DCC", "DCCC", "CM"};
     static const char *tens[10] = {"", "X", "XX", "XXX", "XL", "L", "LX", "LXX", "LXXX", "XC"};
@@ -8646,7 +8646,7 @@ static const char *ndb833_ordinal(long long n) {
 
 typedef struct {
     int y, mo, d, h, mi, sec, wday, yday;
-    int usec;            /* intern: fractie 0..999999 (truncatie >6 digits) */
+    int usec;            /* internal-ref: fractie 0..999999 (truncatie >6 digits) */
     long long days;
 } ndb833_dt;
 
@@ -8667,7 +8667,7 @@ static int ndb833_parse_stamp(const char *s, int64_t slen, ndb833_dt *dt) {
         sec = (s[17]-'0')*10 + (s[18]-'0');
     }
     {
-        /* intern: fractie direct na de seconden; kanon is index 19.
+        /* internal-ref: fractie direct na de seconden; kanon is index 19.
          * Alleen bij aanwezige tijd (s[10]==' '); date-only heeft geen '.'. */
         if (slen > 19 && s[10] == ' ' && s[19] == '.') {
             int k, mul = 100000;
@@ -8728,7 +8728,7 @@ static void ndb833_iso_week(const ndb833_dt *dt, int *iso_y, int *iso_w, int *is
     *iso_dow = dow;
     *iso_doy = (int)(jdn - monday_wk1) + 1;
 }
-/* intern chunk 4a: numeric tokenizer + NUMDesc (PG18 formatting.c port) */
+/* internal-ref chunk 4a: numeric tokenizer + NUMDesc (PG18 formatting.c port) */
 enum {
     N833_9, N833_0, N833_COMMA, N833_DOT, N833_D, N833_G, N833_L,
     N833_MI, N833_PL, N833_SG, N833_S, N833_PR, N833_RN, N833_rn,
@@ -8878,16 +8878,16 @@ static void ndb833_desc_prepare(ndb833_numdesc *num, int kind) {
         break;
     }
 }
-/* intern: NUMDesc_prepare-pariteit voor to_char(numeric, fmt).
- * Port van de intern-validatiepass (to_number-pad) naar het
+/* internal-ref: NUMDesc_prepare-pariteit voor to_char(numeric, fmt).
+ * Port van de internal-ref-validatiepass (to_number-pad) naar het
  * to_char-num-pad: illegale patroon-combinaties die PG 18.1 met 42601
- * weigert, werden hier STIL geaccepteerd (intern-klasse, intern-rest).
+ * weigert, werden hier STIL geaccepteerd (internal-ref-klasse, internal-ref-rest).
  * Self-contained scan over de raw format-string (806-stijl) en NIET
  * over de 833-node-array: de 833-tokenizer heeft geen SP-token (de
  * 'S'+P2-branch is onbereikbaar — 'S' matched eerder), dus SP zou als
  * S-node overkomen en vals err 4/5/11 geven op legale patronen
  * (orakel: SP9999PR en 9999SPPR zijn legaal, '   42 ').
- * Orakel :54330 (59 metingen, testwerk/noo1043/):
+ * Orakel :54330 (59 metingen, run-scratch/noo1043/):
  *   - 9/0 na PR-token (PR9999, 9PR9, 99PR999, FMPR9999, pr9999, ...):
  *     "9" must be ahead of "PR"
  *   - PR + S/PL/MI/SG: cannot use "PR" and "S"/"PL"/"MI"/"SG" together
@@ -8998,14 +8998,14 @@ static int ndb1043_fmt_check(const char *f, int64_t flen) {
     return 0;
 }
 
-/* intern: patroon-foutcode van ndb569_to_char_num (0 = geen).
+/* internal-ref: patroon-foutcode van ndb569_to_char_num (0 = geen).
  * 806-foutcode-familie; bericht via ndb806_err_msg (executor) en
  * wire-classify 42601. Sticky tot de volgende to_char-num call. */
 static int g_noo1043_err = 0;
 
 int64_t ndb1043_err_get(void) { return (int64_t)g_noo1043_err; }
 void ndb1043_err_clear(void) { g_noo1043_err = 0; }
-/* intern chunk 4b: NUM_processor-to_char (PG18 formatting.c port).
+/* internal-ref chunk 4b: NUM_processor-to_char (PG18 formatting.c port).
  * Exact kalibratie: 49 metingen :54330 (oracle_833g/h/i.py), zie
  * - S = LSIGN: anker aan getal (PRE vóór digits / POST via pre_lsign_num-flip)
  * - SG/MI/PL/PR = vaste kolommen op tokenpositie
@@ -9300,7 +9300,7 @@ int64_t ndb569_to_char(int64_t sptr, int64_t slen,
         }
         fm = pending_fm;
 
-        /* --- meridiem AM/A.M./PM/P.M. (intern fix4) ---
+        /* --- meridiem AM/A.M./PM/P.M. (internal-ref fix4) ---
          * PG DCH_PM/DCH_P.M.: token begint met A of P (+32 lower),
          * optionele '.', dan M, optionele '.'. Output is DYNAMISCH op
          * het uur (<12 -> A-variant, >=12 -> P-variant) — het patroon
@@ -9354,7 +9354,7 @@ int64_t ndb569_to_char(int64_t sptr, int64_t slen,
                 }
             }
         }
-        /* --- FF1..FF6: fractionele seconden, TRUNCATIE (intern;
+        /* --- FF1..FF6: fractionele seconden, TRUNCATIE (internal-ref;
          * orakel PG18 :54330: .789123 FF1..FF6 -> 7/78/789/7891/78912/789123,
          * .9995 MS -> 999; input zonder fractie -> nullen). --- */
         if ((c == 'F' || c == 'f') && fi + 2 < flen
@@ -9486,7 +9486,7 @@ int64_t ndb569_to_char(int64_t sptr, int64_t slen,
             fi += 2; tok_kind = 1; is_num_tok = 1;
             goto suffix_check;
         }
-        /* --- MS: milliseconden (truncatie, intern) --- */
+        /* --- MS: milliseconden (truncatie, internal-ref) --- */
         if ((c == 'M' || c == 'm') && fi + 1 < flen
             && (f[fi+1] == 'S' || f[fi+1] == 's')) {
             NDB833_EMIT_NUM(dt.usec / 1000, 3, 1);
@@ -9500,7 +9500,7 @@ int64_t ndb569_to_char(int64_t sptr, int64_t slen,
             fi += 2; tok_kind = 1; is_num_tok = 1;
             goto suffix_check;
         }
-        /* --- US: microseconden --- */
+        /* --- US: microseconden (internal-ref) --- */
         if ((c == 'U' || c == 'u') && fi + 1 < flen
             && (f[fi+1] == 'S' || f[fi+1] == 's')) {
             NDB833_EMIT_NUM(dt.usec, 6, 1);
@@ -9604,14 +9604,14 @@ int64_t ndb569_to_char(int64_t sptr, int64_t slen,
                 && (f[fi+2] == 'S' || f[fi+2] == 's')
                 && (f[fi+3] == 'S' || f[fi+3] == 's')
                 && (f[fi+4] == 'S' || f[fi+4] == 's')) {
-                /* intern fix4: PG SSSSS = plain itoa, nooit gepadt
+                /* internal-ref fix4: PG SSSSS = plain itoa, nooit gepadt
                  * (oracle: time '00:00:00' -> '0', '09:00' -> '32400'). */
                 NDB833_EMIT_NUM(ssss5, 1, 0);
                 fi += 5;
             } else if (fi + 3 < flen && (f[fi+1] == 'S' || f[fi+1] == 's')
                 && (f[fi+2] == 'S' || f[fi+2] == 's')
                 && (f[fi+3] == 'S' || f[fi+3] == 's')) {
-                /* intern fix4: zie SSSSS — plain itoa, geen width-4 pad. */
+                /* internal-ref fix4: zie SSSSS — plain itoa, geen width-4 pad. */
                 NDB833_EMIT_NUM(ssss, 1, 0);
                 fi += 4;
             } else if (fi + 1 < flen && (f[fi+1] == 'S' || f[fi+1] == 's')) {
@@ -9696,7 +9696,7 @@ int64_t ndb569_to_char(int64_t sptr, int64_t slen,
 /* to_char(numeric, 'FM999.00') — numeriek formaat: 9 = digit, 0 = digit
  * met leading zero, '.' = decimaal, FM = spaties/leading-null suppress,
  * D = locale-decimaal. Minimaal adequate implementatie. */
-/* intern fix4: numerieke input + niet-numeriek patroon -> PG echoot
+/* internal-ref fix4: numerieke input + niet-numeriek patroon -> PG echoot
  * het patroon LETTERLIJK (to_char(42,'TM') -> 'TM', to_char(42,'YYYY')
  * -> 'YYYY'; oracle :54330). Kopieert het patroon, stript quotes. */
 int64_t ndb833_echo_fmt(int64_t fptr, int64_t flen) {
@@ -9728,7 +9728,7 @@ int64_t ndb569_fmt_has_num_pat(int64_t fptr, int64_t flen) {
         if (c == 'V' || c == 'v') return 1;
         if (c == 'S' || c == 's') return 1;
         if (c == 'P' || c == 'p') return 1;
-        /* intern: D/G/L/C/B en FM zijn ook numeric-tokens (PG18
+        /* internal-ref: D/G/L/C/B en FM zijn ook numeric-tokens (PG18
          * formatting.c NUM_keywords) — sign/separator-only renders:
          * to_char(2446234,'G')=' ', 'C'='', 'B'='', 'FMmi'=''. */
         if (c == 'D' || c == 'd' || c == 'G' || c == 'g' || c == 'L' || c == 'l'
@@ -9742,7 +9742,7 @@ int64_t ndb569_fmt_has_num_pat(int64_t fptr, int64_t flen) {
     return 0;
 }
 
-/* intern chunk 4c: to_char-num driver — numstr-voorbereiding
+/* internal-ref chunk 4c: to_char-num driver — numstr-voorbereiding
  * (PG numeric_to_char/int4_to_char-port):
  * - round half-away naar Num.post decimalen (PG numeric_round)
  * - negatief -> sign='-' + numstr zonder '-'
@@ -9759,7 +9759,7 @@ int64_t ndb569_to_char_num(int64_t val_bits, int64_t fptr, int64_t flen) {
     ndb833_node nodes[128];
     int nn = ndb833_num_tokenize(f, flen, nodes, 128);
     if (nn <= 0) return 0;
-    /* intern: patroon-validatie vóór render (PG 42601-familie).
+    /* internal-ref: patroon-validatie vóór render (PG 42601-familie).
      * Zie ndb1043_fmt_check boven de NUM_processor; foutcode via
      * ndb1043_err_get(). */
     g_noo1043_err = 0;
@@ -9774,7 +9774,7 @@ int64_t ndb569_to_char_num(int64_t val_bits, int64_t fptr, int64_t flen) {
     if (!(Num.flags & N833_F_DECIMAL) && !(Num.flags & N833_F_ROMAN)
         && !(Num.flags & N833_F_EEEE) && !(Num.flags & N833_F_MULTI)
         && Num.pre == 0 && Num.post == 0) {
-        /* intern: alleen weigeren als er HELEMAAL geen num-token zit
+        /* internal-ref: alleen weigeren als er HELEMAAL geen num-token zit
          * (alleen CH/FM). Sign-only/separator-only patronen (MI/SG/PL/PR/
          * S/,/L/C/G/D/TH) zijn echte numeric-renders in PG:
          * to_char(2446234,'MI')=' ', (..., 'SG')='+', (..., ',')=' '.
@@ -9824,7 +9824,7 @@ int64_t ndb569_to_char_num(int64_t val_bits, int64_t fptr, int64_t flen) {
     int ol = ndb833_numproc(nodes, nn, &Num, numstr, out_pre_spaces, sign,
                             out, (int)sizeof(out));
     if (ol < 0) return 0;
-    /* intern: ol==0 is een legale EMPTY render (PG: to_char(2446234,'B')
+    /* internal-ref: ol==0 is een legale EMPTY render (PG: to_char(2446234,'B')
      * = '', 'SP' = '', 'FM' = '') — niet als fout-marker gebruiken. */
     char *buf = (char *)malloc((size_t)ol + 1);
     if (!buf) return 0;
@@ -9834,15 +9834,15 @@ int64_t ndb569_to_char_num(int64_t val_bits, int64_t fptr, int64_t flen) {
 }
 
 /* =========================================================================
- * intern/R189: date_part/age/to_number-helpers.
+ * internal-ref/R189: date_part/age/to_number-helpers.
  * ========================================================================= */
 
 /* date_part-veldnaam -> code (gedeeld met extract-parser-mapping):
  * 1=year 2=month 3=day 4=hour 5=minute 6=second. 0 = onbekend. */
-/* intern: PG 22023 voor date_part/extract met onbekend veld.
+/* internal-ref: PG 22023 voor date_part/extract met onbekend veld.
  * Bericht: unit "<f>" not recognized for type timestamp without time zone
  * Zet de executor-foutstatus (zelfde patroon als g_math329_err-familie). */
-/* intern: unit-buffer + PG-22023-bericht (orakel 18.1):
+/* internal-ref: unit-buffer + PG-22023-bericht (orakel 18.1):
  * unit "<u>" not recognized for type timestamp without time zone */
 char g_noo642_unit[16];
 int64_t g_noo642_unit_len = 0;
@@ -9857,7 +9857,7 @@ void ndb642_free_msg(int64_t p) {
     if (p != 0) ndb7_free((int64_t)(intptr_t)(void *)(intptr_t)p);
 }
 
-/* intern: 10-byte YYYY-MM-DD-literal? (digit x4 '-' digit x2 '-' digit x2) */
+/* internal-ref: 10-byte YYYY-MM-DD-literal? (digit x4 '-' digit x2 '-' digit x2) */
 int64_t ndb642_is_date_literal(int64_t sptr, int64_t slen) {
     if (sptr == 0 || slen != 10) return 0;
     const char *s = (const char *)(intptr_t)sptr;
@@ -9883,7 +9883,7 @@ int64_t ndb642_build_msg(void) {
 }
 
 int64_t ndb569_field_code(int64_t fptr, int64_t flen) {
-    /* intern: volledige veldset, gelijk aan de parser-codes van
+    /* internal-ref: volledige veldset, gelijk aan de parser-codes van
      * EXTRACT (ndb729_extract_ext). date_part deelt deze mapping. */
     const char *f = (const char *)(intptr_t)fptr;
     if (f == NULL || flen <= 0 || flen > 13) return 0;
@@ -9913,13 +9913,13 @@ int64_t ndb569_field_code(int64_t fptr, int64_t flen) {
  * volgens het 9/0-patroon; '.' of ',' in fmt = decimaalteken (PG D/G
  * locale-vorm; sweep gebruikt '.'). Niet-matchend -> 0 (NULL). */
 /* ============================================================
- * intern: to_number(input, fmt) — PG 18.1 formatting.c
- * NUM_processor(from_char) port. Vervangt de intern-scan die
+ * internal-ref: to_number(input, fmt) — PG 18.1 formatting.c
+ * NUM_processor(from_char) port. Vervangt de internal-ref-scan die
  * trailing-sign/SG/G/D-patronen stil liet vallen (NULL i.p.v.
  * -12454.8) en waarde 0.0 als NULL behandelde.
  *
- * Retour: f64-BITS in het NUMERIC-slot (12) — intern-conventie.
- * Uit-vlag *err (intern: inline &var in de call-arg):
+ * Retour: f64-BITS in het NUMERIC-slot (12) — internal-ref-conventie.
+ * Uit-vlag *err (internal-ref: inline &var in de call-arg):
  *   0 = ok (incl. waarde 0.0 — bits kunnen legitiem 0 zijn)
  *   1 = geen digits -> PG 22P02 invalid input syntax for type numeric
  *   2 = integer-digits > fmt-pre   -> PG 22003 numeric field overflow
@@ -9982,7 +9982,7 @@ int64_t ndb806_to_number(const char *s, int64_t slen,
             nk[nn++] = k;
         }
     }
-    /* intern r317: >1 decimaal-teken in het patroon (PG 18.1
+    /* internal-ref r317: >1 decimaal-teken in het patroon (PG 18.1
      * NUM_desc: "multiple decimal points" — 42601 i.p.v. waarde).
      * Oraakel :54330: '9.999D9', '9.9.9', '9D9D9' alle 42601;
      * letterlijke komma + G is géén decimaal (toegestaan). */
@@ -10004,7 +10004,7 @@ int64_t ndb806_to_number(const char *s, int64_t slen,
         default: break;
         }
     }
-    /* intern r317b: PG 18.1 NUMDesc_prepare-pariteit (42601-familie).
+    /* internal-ref r317b: PG 18.1 NUMDesc_prepare-pariteit (42601-familie).
      * Volgorde = één pass over de nodes in patroon-volgorde, elke
      * case checkt de áll gezette flags (PG formatting.c ~1185-1330,
      * getest tegen orakel :54330 — zelfde message-volgorde).
@@ -10225,7 +10225,7 @@ int64_t ndb806_to_number(const char *s, int64_t slen,
     if (out > 0 && numstr[out-1] == '.') out--;
     numstr[out] = 0;
     if (out == 0) { *err = 1; return 0; }
-    /* intern r317b: V-schaling (PG NUM_F_MULTI: waarde / 10^vmul). */
+    /* internal-ref r317b: V-schaling (PG NUM_F_MULTI: waarde / 10^vmul). */
     if (vmul806 > 0) {
         double vv = 1.0; for (int m = 0; m < vmul806; m++) vv *= 10.0;
         double cur = 0.0; int seen_d = 0; double fr = 0.0, fs = 0.1;
@@ -10268,7 +10268,7 @@ int64_t ndb806_to_number(const char *s, int64_t slen,
 }
 
 /* ============================================================
- * intern: JSON/JSONB helpers. JSON-waarden zijn in NDB altijd
+ * internal-ref: JSON/JSONB helpers. JSON-waarden zijn in NDB altijd
  * genormaliseerde NUL-terminated C-strings (PG json_out-render):
  *   {"a": 1}          (spatie na ':' — PG-render)
  *   [1, 2, null]      (json_agg/array-render: ", " tussen items)
@@ -10439,7 +10439,7 @@ static void ndb629_value(ndb629_buf* b, const char** spp, int norm) {
  * string (PG-render) of 0 bij ongeldige input (PG 22P02). is_jsonb
  * is presentatie-informatie: jsonb normaliseert identiek in dit
  * tekst-render-model (PG jsonb_out == genormaliseerde vorm). */
-/* intern residu: jsonb-canonicalisatie — PG jsonb_out rendert keys
+/* internal-ref residu: jsonb-canonicalisatie — PG jsonb_out rendert keys
  * length-first + bytewise gesorteerd, dup-keys last-wins, recursief
  * (orakel S1-S6). Werkt op de GENORMALISEERDE tekst uit json_parse. */
 typedef struct {
@@ -10622,7 +10622,7 @@ static char* ndb629_jsonb_canon(const char* s) {
     return (char*)(intptr_t)ndb629_buf_take(&b);
 }
 
-/* intern residu: unknown-operand coercion — PG resolveert een
+/* internal-ref residu: unknown-operand coercion — PG resolveert een
  * unknown-typed literal naar het operator-type (jsonb). Helper voor de
  * executor: valideert + normaliseert + canoniseert; 0 = ongeldig (22P02). */
 static char* ndb629_strdup(const char* s) {
@@ -10885,7 +10885,7 @@ int64_t ndb629_path_extract(int64_t jptr, const char* path) {
     return (int64_t)(intptr_t)out;
 }
 
-/* === intern residu: echte jsonb-containment (+ echte merge) ===
+/* === internal-ref residu: echte jsonb-containment (+ echte merge) ===
  * PG-orakel :54330 (2sep): strstr-shortcut was fout —
  *   {"a": 1} @> 1                -> false  (oud NDB: true)
  *   {"x": {"a": 1}} @> {"a": 1}  -> false  (oud NDB: true)
@@ -11161,7 +11161,7 @@ static int ndb629_contains(const char* l, const char* r) {
 }
 
 
-/* intern: JSON-string-slice (zonder quotes) vs raw tekst vergelijken.
+/* internal-ref: JSON-string-slice (zonder quotes) vs raw tekst vergelijken.
  * PG ?-semantiek: key/element als string-waarde; alleen \\/ decodemt
  * naar / (orakel: '["a\/b"]' ? 'a/b' = True); andere escapes raw. */
 static int ndb629_json_streq(const char* s, size_t sl, const char* r, size_t rl) {
@@ -11186,7 +11186,7 @@ static int ndb629_json_streq(const char* s, size_t sl, const char* r, size_t rl)
  *     0=text-waarde, 1=int (array-index), 2=pad-array '{a,b}'-tekst.
  * Retour: nieuwe string-pointer, 0=NULL-resultaat,
  *     -1=42883 (operator bestaat niet), -2=22023 (invalid parameter). */
-/* === intern-r2-helpers (standalone bewezen 37/37; n637_-prefix) === */
+/* === internal-ref-r2-helpers (standalone bewezen 37/37; n637_-prefix) === */
 /* ---------- generieke span-helpers (n637_-prefix, zelfstandig) ---------- */
 static const char *n637_ws(const char *s) { while (*s==' '||*s=='\t'||*s=='\n'||*s=='\r') s++; return s; }
 
@@ -11672,7 +11672,7 @@ static int64_t n637_jsonb_set(const char *j, const char *p, const char *v) {
 
 
 static int64_t ndb637_mid_result(ndb629_buf* b, const char* j, ndb629_path* pp, int d);
-/* --- intern: array-helpers (top-level elementen van '[...]') --- */
+/* --- internal-ref: array-helpers (top-level elementen van '[...]') --- */
 /* tel top-level elementen; j moet op '[' wijzen (na ws). 0 = misvormd. */
 static int ndb629_array_count(const char* j, int64_t* n_out) {
     const char* p = j + 1;
@@ -11718,7 +11718,7 @@ static int ndb629_array_count(const char* j, int64_t* n_out) {
     }
 }
 
-/* intern: generieke container-walkers voor '{a,b}'-PG-array-tekst
+/* internal-ref: generieke container-walkers voor '{a,b}'-PG-array-tekst
  * (ndb629_array_count/elem_at zijn [..]-only). Zelfde state-machine,
  * sluit-teken als parameter. */
 static int ndb640_cont_count(const char* j, int64_t* n_out) {
@@ -11864,11 +11864,11 @@ static int ndb629_array_elem_at(const char* j, int64_t i, const char** s_out, si
     }
 }
 
-/* --- intern: #- (path-delete) op container-hoofd ---
+/* --- internal-ref: #- (path-delete) op container-hoofd ---
  * Retourneert malloc-tekenreeks (int64), 0 = NULL-path, -1 = 42883,
  * -3 = 22P02 path element is not an integer. Semantiek: orakel Y1-Y5,
  * Z3-Z5, W5, V7, V8 (PG18.1). */
-/* intern r2: pad-delete wrapper — echte recursie zit in n637_path_delete
+/* internal-ref r2: pad-delete wrapper — echte recursie zit in n637_path_delete
  * (standalone bewezen tegen de PG18.1-orakelmatrix, 37/37). Pad via de
  * bestaande ndb629_path-parse; vertaal naar items/lens-arrays. */
 static int64_t ndb637_path_delete(const char* j, ndb629_path* pp) {
@@ -11877,12 +11877,12 @@ static int64_t ndb637_path_delete(const char* j, ndb629_path* pp) {
 
 
 
-/* === intern: SQL/JSON path-familie (@? @@ ?| ?& jsonb_path_*) ===
+/* === internal-ref: SQL/JSON path-familie (@? @@ ?| ?& jsonb_path_*) ===
  * Sweep r263: jsonb @? (jsonb_path_exists) rendert ALTIJD False (hit én
  * miss); jsonb_path_query/first/array/match/exists -> 42883; ?& -> 42601;
  * ?| idem verwacht. Root cause: '@' had alleen de '@>'-twee-teken-tak
  * (ch==64 && next==62) in de tokenizer — '@?' viel er STIL tussenuit
- * (intern-familie); daarna parste '?' de path-string als top-level
+ * (internal-ref-familie); daarna parste '?' de path-string als top-level
  * key-check ('$.a' als letterlijke key) -> nooit match -> altijd False.
  * De 6 path-functies waren ordinary function-lookup-gaten.
  *
@@ -12142,7 +12142,7 @@ static int n656_parse_path(n656_path* pp, const char* p) {
     for (;;) {
         while (*p == ' ' || *p == '\t') p++;
         if (*p == 0 || *p == '?') break;
-        /* intern r2: predicaat zonder '?'-filter-prefix — '@@'/'@?' met
+        /* internal-ref r2: predicaat zonder '?'-filter-prefix — '@@'/'@?' met
          * '$.a == 1' vorm. Breek de segment-scan op een vergelijking. */
         if ((*p == '=' && p[1] == '=') || (*p == '!' && p[1] == '=')
             || (*p == '<' && p[1] == '>') || (*p == '<' && p[1] == '=')
@@ -12636,9 +12636,9 @@ int64_t n656_keys_all(int64_t jptr, int64_t klist) {
     return n656_keys_op(jptr, klist, 1);
 }
 
-/* einde intern C-helpers */
+/* einde internal-ref C-helpers */
 
-/* === intern: net/utils-functiefamilie === */
+/* === internal-ref: net/utils-functiefamilie === */
 
 /* forward: definitie staat verderop (static) */
 static int ndb669_parse_v4(const char* s, int64_t n, uint32_t* out_ip, int* out_plen);
@@ -12651,7 +12651,7 @@ int64_t ndb872_set_hex_bits(int64_t b) { ndb872_to_hex_bits = (b == 1) ? 1 : 2; 
 int64_t ndb872_to_hex(int64_t v) {
     char buf[32];
     int64_t n;
-    /* intern r5: int-arg rendert 32-bit (orakel: to_hex(-1) = 'ffffffff');
+    /* internal-ref r5: int-arg rendert 32-bit (orakel: to_hex(-1) = 'ffffffff');
      * bigint-arg 64-bit. v_bits: 1 = 32-bit, 2 = 64-bit. */
     extern int ndb872_to_hex_bits;
     int bits = ndb872_to_hex_bits;
@@ -12780,7 +12780,7 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
         /* ->> : scalar-render (quotes strippen bij string) */
         const char* v = (const char*)(intptr_t)got;
         size_t vl = strlen(v);
-        /* intern D3: JSON-null lid -> SQL NULL (orakel: '[null]'::jsonb
+        /* internal-ref D3: JSON-null lid -> SQL NULL (orakel: '[null]'::jsonb
          * ->> 0 = NULL, '{"a":null}'::jsonb ->> 'a' = NULL). Voorheen
          * viel "null" (4 chars) door naar de tekst-render. */
         if (vl == 4 && memcmp(v, "null", 4) == 0) {
@@ -12818,7 +12818,7 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
         return got;
     }
 
-    /* intern-fix: ->> 'key' (en ->> op pad-tekst) — string-key tak.
+    /* internal-ref-fix: ->> 'key' (en ->> op pad-tekst) — string-key tak.
      * Voorheen alleen -> (42) met string-key; ->> (43) viel door alle
      * branches heen naar return -1 (42883 "operator does not exist:
      * json <> text"). PG: ->> =zelfde resolutie als ->, maar text-render
@@ -12842,7 +12842,7 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
         if (got == 0) return 0;
         const char* v = (const char*)(intptr_t)got;
         size_t vl = strlen(v);
-        /* intern D3: JSON-null -> SQL NULL (zelfde als het int-index-pad) */
+        /* internal-ref D3: JSON-null -> SQL NULL (zelfde als het int-index-pad) */
         if (vl == 4 && memcmp(v, "null", 4) == 0) {
             ndb7_free((int64_t)(intptr_t)(void*)v);
             return 0;
@@ -12866,7 +12866,7 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
         if (op == 44) return got;
         const char* v = (const char*)(intptr_t)got;
         size_t vl = strlen(v);
-        /* intern D3: JSON-null -> SQL NULL (zelfde als ->>-pad) */
+        /* internal-ref D3: JSON-null -> SQL NULL (zelfde als ->>-pad) */
         if (vl == 4 && memcmp(v, "null", 4) == 0) {
             ndb7_free((int64_t)(intptr_t)(void*)v);
             return 0;
@@ -12882,14 +12882,14 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
     }
 
     /* @> contains: PG jsonb-containment — recursief, NIET strstr.
-     * (intern residu: strstr gaf false-positives op substrings en
+     * (internal-ref residu: strstr gaf false-positives op substrings en
      * false-negatives op 1 vs 1.0; orakel-matrix P9-P12/Q1/Q5.) */
     if (op == 46) {
         if (!jr) return -1; /* NULL-rechts: executor ving al; defensief */
         return ndb629_contains(jl, jr) ? 1 : 0;
     }
 
-    /* intern D2: jsonb <@ (contained) — exacte spiegel van @>: lhs is
+    /* internal-ref D2: jsonb <@ (contained) — exacte spiegel van @>: lhs is
      * contained in rhs. Orakel :54330: '[2]'::jsonb <@ '[1,2,3]'=true,
      * '2'::jsonb <@ '[1,2,3]'=true, '{"a":1}' <@ '{"a":1,"b":2}'=true,
      * '2' <@ '2'=true. (was: 992-tekst-restklasse gaf stil 42883.) */
@@ -12945,7 +12945,7 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
                 break;
             }
     } else if (*k == '[') {
-        /* array ? tekst: PG-orakel 2sep — ? matcht ALLEEN
+        /* array ? tekst (internal-ref): PG-orakel 2sep — ? matcht ALLEEN
          * top-level STRING-elementen met exacte equality; géén substring
          * ('["xab"]' ? 'ab' = False), géén object-keys ('[{"a":1}]' ? 'a'
          * = False), géén numbers/bools/null ('[1]' ? '1' = False). */
@@ -12989,7 +12989,7 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
         }
         return 0;
     } else if (*k == '"') {
-        /* scalar-string lhs (intern, orakel 2sep): '"ab"' ? 'ab' = True,
+        /* scalar-string lhs (internal-ref, orakel 2sep): '"ab"' ? 'ab' = True,
          * '"xab"' ? 'ab' = False — equality, geen strstr. */
         const char* vs = k + 1;
         const char* ve = vs;
@@ -13000,15 +13000,15 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
         return ndb629_json_streq(vs, (size_t)(ve - vs), jr, strlen(jr));
     }
     /* geen enkele tak (getal/bool/null-lhs, of object-scan zonder hit):
-     * intern-les — zonder deze return valt de functie door (UB/garbage). */
+     * internal-ref-les — zonder deze return valt de functie door (UB/garbage). */
         return 0;
     }
 
     /* || jsonb-merge: strip buitenste braces/brackets van rechts en
      * voeg samen — alleen object||object in de matrix.
-     * intern-fix: tail was rl-1 (laatste teken jr[rl-1] bleef staan)
+     * internal-ref-fix: tail was rl-1 (laatste teken jr[rl-1] bleef staan)
      * -> '...{"b": 2}}' dubbele sluit — ongeldige JSON. Nu rl-2.
-     * intern residu: beide operanden zijn executor-kant al GENORMALISEERD
+     * internal-ref residu: beide operanden zijn executor-kant al GENORMALISEERD
      * (cast of unknown-coercion) — merge op genormaliseerde tekst;
      * empty-object {} rechts: resultaat = links (PG). */
     if (op == 24) {
@@ -13034,13 +13034,13 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
         return ndb629_buf_take(&b);
     }
 
-    /* - jsonb delete-key / array-index-delete
+    /* - jsonb delete-key / array-index-delete (internal-ref)
      * rty==1: rechts is een INT-slot (raw value, NOOIT strlen — de
-     * intern-SEGV-klasse). rty==0: text (key-delete op objecten,
+     * internal-ref-SEGV-klasse). rty==0: text (key-delete op objecten,
      * value-match-delete op arrays; orakel M11/Y10/W3). */
     if (op == 21) {
         const char* jl0 = ndb629_ws(jl);
-        /* intern M12: jsonb - text[] (multi-key delete). Rechts is de
+        /* internal-ref M12: jsonb - text[] (multi-key delete). Rechts is de
          * PG-array-render '{a,b}' (ARRAY-node gerenderd door de executor
          * vóór de call). Semantiek PG18: alle top-level keys die in de
          * array voorkomen worden verwijderd; jsonb links moet object
@@ -13061,9 +13061,9 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
                     cs640++; cl640 -= 2;
                 }
                 if (cl640 == 0) continue;
-                /* intern fix3: cs640 is een slice IN jr (pointer+length),
+                /* internal-ref fix3: cs640 is een slice IN jr (pointer+length),
                  * geen C-string. De recursieve rty=0-delete leest tot de NUL
-                 * van de hele jr-buffer -> key "a}" i.p.v. "a" (intern-les:
+                 * van de hele jr-buffer -> key "a}" i.p.v. "a" (internal-ref-les:
                  * pointer+len NOOIT als NUL-terminated behandelen). Kopieer
                  * het element naar een eigen buffer met terminator. */
                 char kbuf640[256];
@@ -13137,7 +13137,7 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
                         match637 = (cl637 - 2 == jrl637 && memcmp(cs637 + 1, jr, jrl637) == 0);
                     }
                 } else {
-                    /* intern Y10: text '1' matcht GEEN numerieke waarde 1;
+                    /* internal-ref Y10: text '1' matcht GEEN numerieke waarde 1;
                      * alleen exacte textuele match op niet-strings is géén
                      * match tenzij het om getal-vs-getal-tekst gaat (PG:
                      * vergelijkt JSON-waarde-gelijkheid; '1' != 1). */
@@ -13178,8 +13178,8 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
             /* scalar - text: PG 22023 cannot delete from scalar (Y8/Y9) */
             return -2;
         }
-        /* --- object: key-delete (rty==0, bestaande intern-logica) ---
-         * intern N3: numerieke TEXT rechts ('1') is een key-delete met
+        /* --- object: key-delete (rty==0, bestaande internal-ref-logica) ---
+         * internal-ref N3: numerieke TEXT rechts ('1') is een key-delete met
          * key "1" — niet gevonden -> unchanged (orakel N3). De 22023-val
          * geldt alléén voor echte int-slots (rty==1, hierboven). */
         {
@@ -13259,7 +13259,7 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
         return ndb629_buf_take(&b);
         }
     }
-    /* #- path-delete (intern, op==48): pad rechts (rty==2/0). */
+    /* #- path-delete (internal-ref, op==48): pad rechts (rty==2/0). */
     if (op == 48) {
         const char* path = (rty == 2 || (jr && *jr == '{')) ? jr : NULL;
         if (!jr || !path) return 0;
@@ -13277,7 +13277,7 @@ int64_t ndb629_json_op(int64_t op, int64_t l, int64_t r, int64_t rty) {
 
 /* json_agg: waarden (tekst-pointers of ints) -> '[v1, v2]' */
 
-/* ========== intern: jsonb-familie helpers ========== */
+/* ========== internal-ref: jsonb-familie helpers ========== */
 
 /* JSON-string-render met escapes (zelfde als render_json_array). */
 static void ndb653_json_string(ndb629_buf* b, const char* s) {
@@ -13541,7 +13541,7 @@ int64_t ndb653_pretty(int64_t vptr) {
     return ndb629_buf_take(&b);
 }
 
-/* intern: compacte json-render (json-type: geen spaties buiten
+/* internal-ref: compacte json-render (json-type: geen spaties buiten
  * strings) — row_to_json geeft json, niet jsonb. */
 int64_t ndb653_compact_json(int64_t vptr) {
     const char* s = (const char*)(intptr_t)vptr;
@@ -13681,7 +13681,7 @@ int64_t ndb653_ae_at(int64_t idx) {
 }
 
 
-/* intern: build_object/build_array state-machines. */
+/* internal-ref: build_object/build_array state-machines. */
 static ndb629_buf g_653_bo;
 static int g_653_bo_on = 0;
 static int g_653_bo_has = 0;
@@ -13716,7 +13716,7 @@ int64_t ndb653_bo_add_val(int64_t v, int64_t ty) {
     return 1;
 }
 
-/* intern: scale-aware frag — ty 6 (numeric) met sc >= 0 rendert via
+/* internal-ref: scale-aware frag — ty 6 (numeric) met sc >= 0 rendert via
  * ndb_real_to_str_scaled (PG dscale: to_jsonb(2.50) -> "2.50"); ty 6
  * met sc < 0 valt terug op real-shortest (NIET op ndb653_frag(6) —
  * de else-tak daar = json-door = text-deref van f64-bits = SEGV). */
@@ -13730,7 +13730,7 @@ int64_t ndb653_frag_sc(int64_t val, int64_t ty, int64_t sc) {
     return ndb653_frag(val, ty);
 }
 
-/* intern: scale-aware val-add voor build_object (zelfde frag-pad). */
+/* internal-ref: scale-aware val-add voor build_object (zelfde frag-pad). */
 int64_t ndb653_bo_add_val_sc(int64_t v, int64_t ty, int64_t sc) {
     char* f = (char*)(intptr_t)ndb653_frag_sc(v, ty, sc);
     if (f) { ndb629_buf_puts(&g_653_bo, f, strlen(f)); ndb7_free((int64_t)(intptr_t)f); }
@@ -13771,7 +13771,7 @@ int64_t ndb653_ba_add(int64_t v, int64_t ty) {
     return 1;
 }
 
-/* intern: scale-aware add voor build_array (zelfde frag-pad). */
+/* internal-ref: scale-aware add voor build_array (zelfde frag-pad). */
 int64_t ndb653_ba_add_sc(int64_t v, int64_t ty, int64_t sc) {
     if (g_653_ba_has) { ndb629_buf_putc(&g_653_ba, ','); ndb629_buf_putc(&g_653_ba, ' '); }
     char* f = (char*)(intptr_t)ndb653_frag_sc(v, ty, sc);
@@ -13803,7 +13803,7 @@ int64_t ndb629_render_json_array(int64_t* vals, int64_t* nulls, int64_t n, int64
         if (nulls[i] == 1) {
             ndb629_buf_puts(&b, "null", 4);
         } else if (is_text == 1) {
-            /* intern-fix: tekst-elementen zijn char*-pointers — alleen die
+            /* internal-ref-fix: tekst-elementen zijn char*-pointers — alleen die
              * mogen gederefteerd worden. Voorheen werd ELKE waarde als
              * char* gederefteerd: json_agg over integers dereftte de int-
              * waarde als pointer -> SEGV (hele server dood, J13).
@@ -13817,7 +13817,7 @@ int64_t ndb629_render_json_array(int64_t* vals, int64_t* nulls, int64_t n, int64
             }
             ndb629_buf_putc(&b, '"');
         } else if (is_real == 1) {
-            /* intern-fix r5: f64-bits -> tekst via een minimale
+            /* internal-ref-fix r5: f64-bits -> tekst via een minimale
              * double-render (PG: 42.5, 17.25). */
             double d;
             long long bits = (long long)vals[i];
@@ -13845,7 +13845,7 @@ int64_t ndb629_render_json_array(int64_t* vals, int64_t* nulls, int64_t n, int64
     return ndb629_buf_take(&b);
 }
 
-/* intern: scale-aware json-array render — is_real + scale >= 0 ->
+/* internal-ref: scale-aware json-array render — is_real + scale >= 0 ->
  * per-element ndb_real_to_str_scaled (PG json_agg over numeric houdt
  * dscale vast: '[2.50]', orakel :54330). Anders identiek aan legacy. */
 int64_t ndb629_render_json_array_sc(int64_t* vals, int64_t* nulls, int64_t n,
@@ -13889,7 +13889,7 @@ int64_t ndb629_json_typeof(int64_t vptr) {
     return (int64_t)(intptr_t)out;
 }
 
-/* intern: jsonb_set(j, path, newval) — object-keys ÉN array-indexen,
+/* internal-ref: jsonb_set(j, path, newval) — object-keys ÉN array-indexen,
  * PG18.1-orakelsemantiek (M14/M15/X4-X6/Y11/Y12/Z1-Z3/W4/W6/V1-V6):
  *  - pad {a,1}: a moet bestaan; [..] op a: index vervangen; oob ->
  *    append op einde; negatief oob -> prepend; -1 -> laatste.
@@ -13898,7 +13898,7 @@ int64_t ndb629_json_typeof(int64_t vptr) {
  *  - string-newval ('"z"'-vorm) VERBATIM met quotes (X6/W2).
  *  - newval mag zelf object/array zijn (Z6).
  * Retour: malloc-string, of 0 = NULL-args/-pad, -5 = 22P02. */
-/* intern r2: jsonb_set wrapper — echte recursie in n637_jsonb_set
+/* internal-ref r2: jsonb_set wrapper — echte recursie in n637_jsonb_set
  * (standalone bewezen 37/37). */
 static int64_t ndb637_jsonb_set(const char* j, const char* p, const char* v) {
     return n637_jsonb_set(j, p, v);
@@ -13921,10 +13921,10 @@ int64_t ndb629_jsonb_set(int64_t jptr, int64_t pptr, int64_t vptr) {
 
 
 /* ======================================================================
- * intern: geo/geometry-familie — C-helpers (r287-sweep: 41/41 DIFF).
- * Presentatie-model = date/jsonb: canonieke PG-render-
+ * internal-ref: geo/geometry-familie — C-helpers (r287-sweep: 41/41 DIFF).
+ * Presentatie-model = date (internal-ref)/jsonb (internal-ref): canonieke PG-render-
  * tekst in het NDB-slot; presentatie-types 26-32 (NC-zijde).
- * ABI: int64 in/out; f64 als bits; pointers als intptr.
+ * ABI: int64 in/out; f64 als bits (internal-ref); pointers als intptr.
  * String-retours = noodle_alloc'd; 0 = NULL/oom; -1 = syntax-fout (22P02).
  * Vorm-classificatie (ndb740_classify) drijft functie/operator-pariteit:
  * PG 18 heeft area/center alléén voor box+circle, = alléén voor box, && voor
@@ -13941,7 +13941,7 @@ int64_t ndb629_jsonb_set(int64_t jptr, int64_t pptr, int64_t vptr) {
 #define N740_CIRCLE  32
 
 /* scan "(x,y)" op index i; out via *xb/*yb; retour index ná ')' of -1.
- * intern: geneste vormen "((0,0),(0,3))" — leading '('-run skippen zodat
+ * internal-ref: geneste vormen "((0,0),(0,3))" — leading '('-run skippen zodat
  * de scan op de binnenste punt-haak start. */
 static int64_t ndb740_scan_pt(const char* s, int64_t n, int64_t i,
                               double* xb, double* yb) {
@@ -14180,7 +14180,7 @@ int64_t ndb740_geo_io(int64_t sptr, int64_t n, int64_t which) {
         snprintf(out + o, sizeof(out) - o, "]");
         return ndb740_strdup_p(out);
     }
-    /* path open '[' / closed '(' — intern: ::path behoudt de input-vorm
+    /* path open '[' / closed '(' — internal-ref: ::path behoudt de input-vorm
      * ('((0,0),..)' blijft closed; polygon is per definitie closed). */
     int closed = (which == N740_POLY) ? 1 : 0;
     if (which == N740_PATH_O && n > 0 && s[0] == '(') closed = 1;
@@ -14478,7 +14478,7 @@ int64_t ndb740_diameter(int64_t sptr, int64_t n) {
 }
 
 
-/* ---------- intern string-protocol wrappers (executor-dispatch) ---------- */
+/* ---------- internal-ref string-protocol wrappers (executor-dispatch) ---------- */
 
 /* point(x-bits, y-bits) -> "(x,y)" */
 int64_t ndb740_point_from_bits740(int64_t xb, int64_t yb) {
@@ -14547,11 +14547,11 @@ int64_t ndb740_contains740(int64_t sp, int64_t n, int64_t ptp, int64_t ptn) {
 
 
 /* ========================================
- * intern: array_agg-familie — array_out-tekst scan + subscript.
+ * internal-ref: array_agg-familie — array_out-tekst scan + subscript.
  * Presentatie-model: arrays zijn NUL-terminated PG array_out-tekst
- * ('{1,2,3}' / '{a,"x y"}', intern/763-patroon). Deze helpers parsen
+ * ('{1,2,3}' / '{a,"x y"}', internal-ref/763-patroon). Deze helpers parsen
  * die tekst terug voor subscript (arr[i]) en cardinality/array_length.
- * ABI: int64-slotwaarden (pointers als int64), intern-regel.
+ * ABI: int64-slotwaarden (pointers als int64), internal-ref-regel.
  * ======================================== */
 
 /* aantal elementen in array_out-tekst; -1 = geen array. */
@@ -14570,11 +14570,11 @@ int64_t ndb697_count(const char* s) {
     return n;
 }
 
-/* intern: cardinality over ALLE dimensies (PG-semantiek: "total number
+/* internal-ref: cardinality over ALLE dimensies (PG-semantiek: "total number
  * of elements across all dimensions"). ndb697_count hierboven stopt op
  * de EERSTE '}' en telt dus alleen de buitenste dimensie — correct voor
  * array_length(a,1) maar stil-fout voor cardinality(ARRAY[[1,2],[3,4]])
- * (2 i.p.v. 4, sweep r332 intern). Deze helper telt leaf-elementen:
+ * (2 i.p.v. 4, sweep r332 internal-ref). Deze helper telt leaf-elementen:
  * quoted strings (met , { } \\ erin) en kale tokens; sub-arrays zelf
  * tellen NIET, alleen hun elementen. '{{}}' -> 0, '{}' -> 0,
  * NULL-leafs tellen mee (PG). */
@@ -14646,7 +14646,7 @@ int64_t ndb697_sub_ex(const char* s, int64_t idx, int64_t* is_null) {
     return 0;
 }
 
-/* intern r2: subscript met INT-element — parse het element-tekstje
+/* internal-ref r2: subscript met INT-element — parse het element-tekstje
  * meteen naar int64 (anders levert de slot een tekst-pointer die de
  * int-getypeerde projectie als ruwe pointer over de wire gooit). */
 int64_t ndb697_sub_int(const char* s, int64_t idx, int64_t* is_null) {
@@ -14660,7 +14660,7 @@ int64_t ndb697_sub_int(const char* s, int64_t idx, int64_t* is_null) {
     return sign * v;
 }
 
-/* intern r2: subscript met REAL-element — strtod + f64-bits in het
+/* internal-ref r2: subscript met REAL-element — strtod + f64-bits in het
  * slot (NC-f64-conventie; zie ndb_i64_to_f64). */
 int64_t ndb697_sub_real(const char* s, int64_t idx, int64_t* is_null) {
     int64_t sv = ndb697_sub_ex(s, idx, is_null);
@@ -14672,7 +14672,7 @@ int64_t ndb697_sub_real(const char* s, int64_t idx, int64_t* is_null) {
     return u.b;
 }
 
-/* === intern: array-slice [l:u] op array_out-tekst ===
+/* === internal-ref: array-slice [l:u] op array_out-tekst ===
  * PG-semantiek (orakel PG18.1 :54330, 24sep):
  *   - bounds clampen: lo<1 -> 1, hi>n -> n; lo>hi -> lege array '{}'
  *   - open bounds (sentinel ±1e18) -> 1 resp. n
@@ -14732,7 +14732,7 @@ int64_t ndb1104_slice(const char* s, int64_t lo, int64_t hi) {
     return buf;
 }
 
-/* === intern: generieke array-subscript-keten (PG 18.1 :54330, 24sep) ===
+/* === internal-ref: generieke array-subscript-keten (PG 18.1 :54330, 24sep) ===
  * Eén pass over array_out-tekst voor de hele keten A[i1][i2]..[iN].
  * Input: idx[] = 1-based indices (*NA* lower/upper-paren; index i is
  * hier gewoon [1,i]), sl_lo/sl_hi = slice-bounds per positie, sl_on =
@@ -14875,7 +14875,7 @@ int64_t ndb1108_chain(const char* s, const int64_t* idx, const int64_t* sl_lo,
             nd_spec++;
         }
     }
-    /* intern lege-prepass (orakel 24sep): Eén lege range of over-
+    /* internal-ref lege-prepass (orakel 24sep): Eén lege range of over-
      * specificatie elders maakt het HELE resultaat leeg — '[]' op de
      * wire, array-dims blijven bestaan ('{{}}' bij 2-dim leeg,
      * '{}' bij 1-dim leeg; vgl. PG array_dims van lege slices):
@@ -15009,7 +15009,7 @@ static int64_t ndb1108_range_elem_out(const char* st, const int64_t* rdlo,
     return out;
 }
 
-/* intern: leaf-tekst -> int64 (ndb697_sub_int-contract, zonder de
+/* internal-ref: leaf-tekst -> int64 (ndb697_sub_int-contract, zonder de
  * sub_ex-wandeling; keten-resultaat is al het leaf-token). */
 int64_t ndb1108_txt_to_i64(const char* p) {
     if (p == NULL) return 0;
@@ -15020,7 +15020,7 @@ int64_t ndb1108_txt_to_i64(const char* p) {
     return sign * v;
 }
 
-/* intern: leaf-tekst -> f64-bits in int64-slot (ndb697_sub_real-
+/* internal-ref: leaf-tekst -> f64-bits in int64-slot (ndb697_sub_real-
  * contract). */
 int64_t ndb1108_txt_to_f64bits(const char* p) {
     if (p == NULL) return 0;
@@ -15030,7 +15030,7 @@ int64_t ndb1108_txt_to_f64bits(const char* p) {
     return u.b;
 }
 
-/* ======== intern: money/inet/cidr/macaddr/io + xmlcomment + pid ======== */
+/* ======== internal-ref: money/inet/cidr/macaddr/io + xmlcomment + pid ======== */
 
 /* money-parse: '12.50' / '$12.50' / '1,000.00' -> int64 cents.
  * -1 = ongeldig (22P02-klasse). PG accepteert ook ()-negatief en
@@ -15263,7 +15263,7 @@ int64_t ndb669_type_io(int64_t sptr, int64_t n, int64_t which) {
     return ndb740_strdup_p(out);
 }
 
-/* intern: uuid_in-pariteit (gemeten PG18.1 :54330, 22 randmetingen):
+/* internal-ref: uuid_in-pariteit (gemeten PG18.1 :54330, 22 randmetingen):
  * - exact 32 hex-cijfers [0-9a-fA-F]; dashes OPTIONEEL en alléén direct
  *   na 4/8/12/16/20 verzamelde hex (PG uuid.c: dash-kansen na byte
  *   2/4/6/8/10). Gemeten: 8-4-4-4-12 OK, 8-8-4-12 OK, 4-4-4-4-4-12 OK,
@@ -15313,7 +15313,7 @@ int64_t ndb871_uuid_io(int64_t sptr, int64_t n) {
     return (int64_t)(intptr_t)out;
 }
 
-/* intern: foutbericht "invalid input syntax for type uuid: \"<input>\""
+/* internal-ref: foutbericht "invalid input syntax for type uuid: \"<input>\""
  * (letterlijke PG18.1-vorm, georakeld :54330). Buffer = static 256 —
  * de executor kopieert hem direct in g_839_msg (memcpy_str-idiom),
  * geen eigendomsoverdracht, geen allocatie in het foutpad. */
@@ -15370,13 +15370,13 @@ int64_t ndb669_backend_pid(void) {
 }
 
 
-/* intern: forward decls (gebruikt vóór definitie hieronder) */
+/* internal-ref: forward decls (gebruikt vóór definitie hieronder) */
 static int ndb849_stamp_nonzero_check(const char *s, int64_t slen);
 static int64_t ndb849_zone_offset_at(const char *z, int64_t zlen, int64_t epoch);
 
-/* ================= intern toevoeging ================= */
+/* ================= internal-ref toevoeging ================= */
 /* ========================================================================
- * intern: timestamptz-familie — instant-rekenkunde + AT TIME ZONE.
+ * internal-ref: timestamptz-familie — instant-rekenkunde + AT TIME ZONE.
  *
  * Defect (r326 sweep, 9/9 DIFF): 'timestamp with time zone'-literal
  * parsete niet (42601) en élke afgeleide tstz-vorm gaf 42601 of
@@ -15560,7 +15560,7 @@ int64_t ndb849_tstz_add_iv(const char *s, int64_t slen, int64_t mons, int64_t se
     if (ep == 0 && ndb849_stamp_nonzero_check(s, slen) == 0) return 0;
     ep += secs;
     /* maand-shift: kalender-velden in lokale tijd, daarna terug naar
-     * epoch (clamp op laatste dag van de maand, intern-patroon). */
+     * epoch (clamp op laatste dag van de maand, internal-ref-patroon). */
     if (mons != 0) {
         time_t t = (time_t)ep;
         struct tm tmv;
@@ -15706,10 +15706,10 @@ int64_t ndb849_age_tstz(const char *a, int64_t alen, const char *b, int64_t blen
                            (int64_t)(intptr_t)lb, (int64_t)strlen(lb));
 }
 
-/* intern: heeft een stamp-tekst een tz-offset-suffix? (scan vanaf
+/* internal-ref: heeft een stamp-tekst een tz-offset-suffix? (scan vanaf
  * positie 19: ".ffffff+TZ" / "Z" / "±HH[:MM]"). 1 = ja (tstz), 0 = nee.
  * Gebruikt door de executor om tstz- vs naked-ts-waarden te routeren.
- * intern (b): de kale positie-19-scan vuurde op ELKE willekeurige
+ * internal-ref (b): de kale positie-19-scan vuurde op ELKE willekeurige
  * tekst met een toevallige "±DD"-suffix vanaf pos 19 (productie:
  * 'src/stdlib_archived_2026-03-06/json.nc' — '-03' op pos 25). Beide
  * compare-kanten >=1 -> tstz-instant-pad -> epoch-parse-faal -> vals
@@ -15720,7 +15720,7 @@ int64_t ndb849_age_tstz(const char *a, int64_t alen, const char *b, int64_t blen
 int64_t ndb849_input_has_offset(const char *s, int64_t slen) {
     if (s == NULL || slen < 10) return 0;
     struct tm tmv849;
-    /* intern: prefix-contract — een tstz-waarde heeft per definitie
+    /* internal-ref: prefix-contract — een tstz-waarde heeft per definitie
      * "YYYY-MM-DD HH:MM:SS" vóór de offset. ndb_stamp_to_tm valideert
      * exact dat prefix (en clamps maand/dag/tijd-ranges); slen=19
      * voorkomt dat de offset-suffix zelf meeparticipeert in de parse. */
@@ -15741,10 +15741,10 @@ int64_t ndb849_input_has_offset(const char *s, int64_t slen) {
 }
 
 /* ========================================
- * intern: array-familie C-helpers. Arrays zijn array_out-tekst
+ * internal-ref: array-familie C-helpers. Arrays zijn array_out-tekst
  * ('{1,2,3}'); deze helpers bouwen/transformeren die tekst voor de
  * executor (ndb646_* in noodledb_sql_executor.nc). string_dup_len
- * output = int64-pointer in het NC-slot (intern ABI).
+ * output = int64-pointer in het NC-slot (internal-ref ABI).
  * ======================================== */
 
 /* element-render: int-waarde -> tekst (ndb_int_to_str bestaat al;
@@ -15825,11 +15825,11 @@ int64_t ndb646_position(const char* s, const char* needle) {
     return 0;
 }
 
-/* ======== intern: ENUM-familie (CREATE TYPE .. AS ENUM) ========
+/* ======== internal-ref: ENUM-familie (CREATE TYPE .. AS ENUM) ========
  *
  * Registry van user-defined enum-types, session-scoped (in-memory,
  * net als de tabellen-catalogus pre-persist). Opslagmodel: kolommen
- * met enum-type slaan het LABEL als NUL-loze heap-tekst op (intern-
+ * met enum-type slaan het LABEL als NUL-loze heap-tekst op (internal-ref-
  * precedent: date/json/geo zijn ook tekst-presentatie-types), zodat
  * INSERT/coerce/persist onaangeroerd blijft; vergelijkingen en
  * sortering mappen label -> 0-based declaratie-index via deze
@@ -15864,7 +15864,7 @@ static int64_t ndb842_ieq(const char* a, int64_t alen,
     return 1;
 }
 
-/* intern: registry-introspectie voor de pg_wire-catalog-emulatie
+/* internal-ref: registry-introspectie voor de pg_wire-catalog-emulatie
  * (pg_enum/pg_type user-types). count + naam/lengte per id; labels
  * lopen via bestaande ndb842_nlabels/ndb842_label_at. */
 int64_t ndb842_registry_count(void) {
@@ -15985,7 +15985,7 @@ int64_t ndb842_is_valid_label(int64_t e, const char* label, int64_t label_len) {
     return ndb842_index_of(e, label, label_len) >= 0 ? 1 : 0;
 }
 
-/* intern: DROP TYPE — registry-unregister. Tombstone i.p.v. compactie
+/* internal-ref: DROP TYPE — registry-unregister. Tombstone i.p.v. compactie
  * (ids schuiven niet: bestaande 200+e-codes in coldefs blijven geldig;
  * her-CREATE krijgt een nieuw id: append-only op g842_count, dode
  * slots blijven bezet = never-recycle). Retourneert 1 = weg,
@@ -16006,7 +16006,7 @@ int64_t ndb977_unregister(int64_t e) {
     return 1;
 }
 
-/* intern: enum-id -> alive-vlag voor de wire-catalog (pg_type/pg_enum
+/* internal-ref: enum-id -> alive-vlag voor de wire-catalog (pg_type/pg_enum
  * tonen geen tombstones). */
 int64_t ndb977_is_alive(int64_t e) {
     if (e < 0 || e >= g842_count) return 0;
@@ -16046,7 +16046,7 @@ int64_t ndb842_col_enum(int64_t columns_ptr, int64_t col_idx) {
     return -1;
 }
 
-/* intern: colmap-schoonmaak voor enum e (alle entries met
+/* internal-ref: colmap-schoonmaak voor enum e (alle entries met
  * g842_colmap_enum == e). Compactie is hier veilig: (columns_ptr,
  * col_idx)-paren zijn uniek per fysieke kolom en niemand houdt
  * colmap-indexen vast (alle toegang via ndb842_col_enum lookup). */
@@ -16064,13 +16064,13 @@ void ndb977_purge_colmap_enum(int64_t e) {
     g842_colmap_n = w;
 }
 
-/* intern: INSERT-foutstatus (sticky per statement; executor reset vóór
+/* internal-ref: INSERT-foutstatus (sticky per statement; executor reset vóór
  * evaluatie en leest na coercie). Berichtvorm exact PG 22P02:
  *   invalid input value for enum mood: "angry"
  */
 int64_t ndb842_insert_error() { return g842_insert_err; }
 void    ndb842_insert_error_reset() { g842_insert_err = 0; g842_insert_err_e = -1; g842_insert_err_val = 0; }
-/* intern: cast-pad zet dezelfde error-context (gedeelde msg-bouw). */
+/* internal-ref: cast-pad zet dezelfde error-context (gedeelde msg-bouw). */
 void    ndb842_cast_error_set(int64_t e, int64_t val) {
     g842_insert_err = 1; g842_insert_err_e = e; g842_insert_err_val = val;
 }
@@ -16089,7 +16089,7 @@ int64_t ndb842_insert_error_msg() {
     return (int64_t)(intptr_t)m;
 }
 
-/* intern: PG-array_out-tekst van labels [lo..hi] (incl.). hi<lo -> "{}".
+/* internal-ref: PG-array_out-tekst van labels [lo..hi] (incl.). hi<lo -> "{}".
  * Geretourneerde malloc-string leeft tot session-einde (registry-arena). */
 int64_t ndb842_range_text(int64_t e, int64_t lo, int64_t hi) {
     if (e < 0 || e >= g842_count) return 0;
@@ -16124,7 +16124,7 @@ int64_t ndb842_range_text(int64_t e, int64_t lo, int64_t hi) {
     return (int64_t)(intptr_t)buf;
 }
 
-/* intern-E r9: GUC-store — C-kant. Wordt geappend aan ndb_fast_stubs.c */
+/* internal-ref-E r9: GUC-store — C-kant. Wordt geappend aan ndb_fast_stubs.c */
 
 #define N658_GUC_MAX 4
 static char *g_guc658_names[N658_GUC_MAX];
@@ -16184,7 +16184,7 @@ void ndb658_guc_reset(void) {
 }
 
 
-/* intern-E r12: PG-bericht voor current_setting-miss (42704). Leest de
+/* internal-ref-E r12: PG-bericht voor current_setting-miss (42704). Leest de
  * door de eval-tak opgeslagen param (g_658_param) — we lezen die via de
  * NC-globals met een eigen kopie hier: simpelste = de eval-tak slaat
  * ook direct in een C-slot op. */
@@ -16209,7 +16209,7 @@ const char *ndb658_render_param_err(void) {
     return buf;
 }
 
-/* intern: pg_relation_size(rows) — pagina-benadering. Orakel PG18.1:
+/* internal-ref: pg_relation_size(rows) — pagina-benadering. Orakel PG18.1:
  * lege/nagenoeg lege tabel -> 8192 (1 pagina, default block size).
  * Rijen-afhankelijk: ~90 rijen per 8kB-pagina (72-byte rows + overhead,
  * conservative). Alleen gehele pagina's tellen (PG talt ook alleen
@@ -16220,9 +16220,9 @@ int64_t ndb834_relsize(int64_t rows) {
     return pages * 8192;
 }
 
-/* ======== intern: executor-cancel-hook (statement_timeout-preemption) ========
+/* ======== internal-ref: executor-cancel-hook (statement_timeout-preemption) ========
  *
- * PG-compat-grens uit intern: de executor-epoch (execute+render onder
+ * PG-compat-grens uit internal-ref: de executor-epoch (execute+render onder
  * shared.lock, synchroon op de handler-thread) was ononderbreekbaar, dus
  * de wire-watchdog moest na 57014 de socket sluiten (wire-desync-val).
  * PG laat de sessie na een statement-timeout léven.
@@ -16247,7 +16247,7 @@ static __thread int64_t g_noo741_canceled = 0;
 
 /* Deadline (ns CLOCK_MONOTONIC-absolute) laden; 0 = niet gewapend
  * (default: geen enkele check kost ook maar een vergelijking tegen 0).
- * intern r2: de caller (pg-wire) berekent de deadline als
+ * internal-ref r2: de caller (pg-wire) berekent de deadline als
  * now + timeout-ms — de SOM is schaal-ongevoelig zolang both kanten
  * dezelfde klok gebruiken. Om klok-epoch-verschil tussen Python
  * time.monotonic() en C clock_gettime(CLOCK_MONOTONIC) uit te sluiten
@@ -16268,7 +16268,7 @@ int64_t ndb741_now_ns(void) {
 }
 
 /* =========================================================================
- * intern: ndb1293_now_unix — epoch-seconds (wall clock) voor de
+ * internal-ref: ndb1293_now_unix — epoch-seconds (wall clock) voor de
  * hash-chained mutatie-ledger. ndb741_now_ns is CLOCK_MONOTONIC (goed
  * voor deadlines, maar geen absolute tijd); ndb_now_stamp rendert TEXT.
  * De ledger heeft integer epoch-seconden nodig per entry.
@@ -16424,7 +16424,7 @@ int64_t ndb646_bit_length(const char* s) {
     return cnt;
 }
 
-/* intern: digits-tekst -> i64 (unnest int-array cel-render). */
+/* internal-ref: digits-tekst -> i64 (unnest int-array cel-render). */
 int64_t ndb646_parse_i64(const char* s) {
     if (s == NULL) return 0;
     int64_t sign = 1, v = 0;
@@ -16435,7 +16435,7 @@ int64_t ndb646_parse_i64(const char* s) {
     return sign * v;
 }
 
-/* intern: B'...'-body validatie: alléén 0/1-bytes. */
+/* internal-ref: B'...'-body validatie: alléén 0/1-bytes. */
 int64_t ndb646_bits_ok(const char* s, int64_t len) {
     if (s == NULL) return 0;
     int64_t i;
@@ -16445,7 +16445,7 @@ int64_t ndb646_bits_ok(const char* s, int64_t len) {
     return 1;
 }
 
-/* intern experiment: gelekte 64KB-blokken bijhouden (never-freed) */
+/* internal-ref experiment: gelekte 64KB-blokken bijhouden (never-freed) */
 void noo1007_leak_mark(void* raw, uint32_t nslots) {
     (void)nslots;
     extern int noo1007_keepalive;

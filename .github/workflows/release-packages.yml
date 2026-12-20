@@ -1,12 +1,13 @@
 name: release-packages
 
-# Cross-platform installers via GitHub Actions-matrix.
+# internal-ref: cross-platform installers via GitHub Actions-matrix.
 # Tag-only: bouwt .deb/.rpm/.pkg/.zip bij elke tag v* en hangt ze aan de
 # GitHub-release van die tag. workflow_dispatch = proefrun zonder release.
 # Pushes naar main raken dit niet (zelfde minuten-discipline als ci.yml).
 #
 # SIGNING/NOTARIZATION: nog niet geconfigureerd (geen certs aanwezig).
-# Unsigned packages zijn lokaal testbaar; signing staat op de backlog. Windows-zip heeft geen signing nodig om te werken (SmartScreen
+# Unsigned packages zijn lokaal testbaar; signing = Michael-cert-besluit
+# (internal-ref). Windows-zip heeft geen signing nodig om te werken (SmartScreen
 # waarschuwt alleen); macOS .pkg vereist Developer ID voor Gatekeeper.
 
 on:

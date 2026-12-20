@@ -64,6 +64,19 @@ let OP_STR_ENDS_WITH: int = 136
 let OP_STR_REPLACE: int = 137
 let OP_STR_SUBSTRING: int = 138
 let OP_METHOD_CALL: int = 139
+let OP_PUSH_STRING_CONST: int = 140
+let OP_ARRAY_LENGTH: int = 141
+let OP_CALL_INDIRECT: int = 142
+let OP_LOAD_CAPTURE: int = 143
+let OP_MAKE_CLOSURE: int = 144
+let OP_PUSH_BOOL: int = 145
+let OP_PUSH_FUNC: int = 146
+let OP_PUSH_NULL: int = 147
+let OP_STORE_CAPTURE: int = 148
+let OP_STR_CONCAT: int = 149
+let OP_STR_EQ: int = 150
+let OP_STR_LEN: int = 151
+let OP_TYPE_OF: int = 152
 
 // Additional opcodes from bytecode_engine.py
 let OP_PUSH: int = 0x01
@@ -241,8 +254,8 @@ fn vm_pop(vm: VM) -> int {
     let len: int = array_length_int(vm.value_stack)
     if (len == 0) {
         return 0
-    let value: int = vm.value_stack[len - 1]
     }
+    let value: int = vm.value_stack[len - 1]
     vm.value_stack = array_pop_int(vm.value_stack)
     return value
 
@@ -361,25 +374,21 @@ fn op_div(vm: VM) -> void {
         vm_push(vm, 0)
         vm.errors = array_push_str(vm.errors, "Division by zero")
         vm.state = VM_ERROR
-        else {
+    } else {
             vm_push(vm, a / b)
-
-    // Modulo: pop two values, push remainder
-        }
     }
 }
+    // Modulo: pop two values, push remainder
 fn op_mod(vm: VM) -> void {
         let b: int = vm_pop(vm)
         let a: int = vm_pop(vm)
         if (b == 0) {
             vm_push(vm, 0)
-            else {
+    } else {
                 vm_push(vm, a % b)
-
-        // Power: pop two values, push a^b
-            }
-        }
+    }
 }
+        // Power: pop two values, push a^b
 fn op_pow(vm: VM) -> void {
             let b: int = vm_pop(vm)
             let a: int = vm_pop(vm)
@@ -397,144 +406,125 @@ fn op_abs(vm: VM) -> void {
             let a: int = vm_pop(vm)
             if (a < 0) {
                 vm_push(vm, -a)
-                else {
+    } else {
                     vm_push(vm, a)
+    }
+}
 
             // ============================================================
             // COMPARISON OPERATIONS
             // ============================================================
 
             // Equal: pop two values, push 1 if equal, 0 otherwise
-                }
-            }
-}
 fn op_eq(vm: VM) -> void {
                 let b: int = vm_pop(vm)
                 let a: int = vm_pop(vm)
                 if (a == b) {
                     vm_push(vm, 1)
-                    else {
+    } else {
                         vm_push(vm, 0)
-
-                // Not Equal: pop two values, push 1 if not equal
-                    }
-                }
+    }
 }
+                // Not Equal: pop two values, push 1 if not equal
 fn op_ne(vm: VM) -> void {
                     let b: int = vm_pop(vm)
                     let a: int = vm_pop(vm)
                     if (a != b) {
                         vm_push(vm, 1)
-                        else {
+    } else {
                             vm_push(vm, 0)
-
-                    // Less Than
-                        }
-                    }
+    }
 }
+                    // Less Than
 fn op_lt(vm: VM) -> void {
                         let b: int = vm_pop(vm)
                         let a: int = vm_pop(vm)
                         if (a < b) {
                             vm_push(vm, 1)
-                            else {
+    } else {
                                 vm_push(vm, 0)
-
-                        // Greater Than
-                            }
-                        }
+    }
 }
+                        // Greater Than
 fn op_gt(vm: VM) -> void {
                             let b: int = vm_pop(vm)
                             let a: int = vm_pop(vm)
                             if (a > b) {
                                 vm_push(vm, 1)
-                                else {
+    } else {
                                     vm_push(vm, 0)
-
-                            // Less Than or Equal
-                                }
-                            }
+    }
 }
+                            // Less Than or Equal
 fn op_le(vm: VM) -> void {
                                 let b: int = vm_pop(vm)
                                 let a: int = vm_pop(vm)
                                 if (a <= b) {
                                     vm_push(vm, 1)
-                                    else {
+    } else {
                                         vm_push(vm, 0)
-
-                                // Greater Than or Equal
-                                    }
-                                }
+    }
 }
+                                // Greater Than or Equal
 fn op_ge(vm: VM) -> void {
                                     let b: int = vm_pop(vm)
                                     let a: int = vm_pop(vm)
                                     if (a >= b) {
                                         vm_push(vm, 1)
-                                        else {
+    } else {
                                             vm_push(vm, 0)
+    }
+}
 
                                     // ============================================================
                                     // LOGICAL OPERATIONS
                                     // ============================================================
 
                                     // Logical AND
-                                        }
-                                    }
-}
 fn op_and(vm: VM) -> void {
                                         let b: int = vm_pop(vm)
                                         let a: int = vm_pop(vm)
                                         if (a != 0 && b != 0) {
                                             vm_push(vm, 1)
-                                            else {
+    } else {
                                                 vm_push(vm, 0)
-
-                                        // Logical OR
-                                            }
-                                        }
+    }
 }
+                                        // Logical OR
 fn op_or(vm: VM) -> void {
                                             let b: int = vm_pop(vm)
                                             let a: int = vm_pop(vm)
                                             if (a != 0 || b != 0) {
                                                 vm_push(vm, 1)
-                                                else {
+    } else {
                                                     vm_push(vm, 0)
-
-                                            // Logical NOT
-                                                }
-                                            }
+    }
 }
+                                            // Logical NOT
 fn op_not(vm: VM) -> void {
                                                 let a: int = vm_pop(vm)
                                                 if (a == 0) {
                                                     vm_push(vm, 1)
-                                                    else {
+    } else {
                                                         vm_push(vm, 0)
-
-                                                // Logical XOR
-                                                    }
-                                                }
+    }
 }
+                                                // Logical XOR
 fn op_xor(vm: VM) -> void {
                                                     let b: int = vm_pop(vm)
                                                     let a: int = vm_pop(vm)
                                                     if ((a != 0) != (b != 0)) {
                                                         vm_push(vm, 1)
-                                                        else {
+    } else {
                                                             vm_push(vm, 0)
+    }
+}
 
                                                     // ============================================================
                                                     // CONTROL FLOW OPERATIONS
                                                     // ============================================================
 
                                                     // Unconditional Jump
-                                                        }
-                                                    }
-}
 fn op_jump(vm: VM, offset: int) -> void {
                                                         vm.ip = vm.ip + offset
 
@@ -544,24 +534,20 @@ fn op_jump_if_true(vm: VM, offset: int) -> void {
                                                         let cond: int = vm_pop(vm)
                                                         if (cond != 0) {
                                                             vm.ip = vm.ip + offset
-                                                            else {
+    } else {
                                                                 vm.ip = vm.ip + 1
-
-                                                        // Jump if false
-                                                            }
-                                                        }
+    }
 }
+                                                        // Jump if false
 fn op_jump_if_false(vm: VM, offset: int) -> void {
                                                             let cond: int = vm_pop(vm)
                                                             if (cond == 0) {
                                                                 vm.ip = vm.ip + offset
-                                                                else {
+    } else {
                                                                     vm.ip = vm.ip + 1
-
-                                                            // Jump if Zero (alias for JUMP_IF_FALSE)
-                                                                }
-                                                            }
+    }
 }
+                                                            // Jump if Zero (alias for JUMP_IF_FALSE)
 fn op_jz(vm: VM, offset: int) -> void {
                                                                 op_jump_if_false(vm, offset)
 
@@ -571,17 +557,16 @@ fn op_jnz(vm: VM, offset: int) -> void {
                                                                 let cond: int = vm_pop(vm)
                                                                 if (cond != 0) {
                                                                     vm.ip = vm.ip + offset
-                                                                    else {
+    } else {
                                                                         vm.ip = vm.ip + 1
+    }
+}
 
                                                                 // ============================================================
                                                                 // FUNCTION OPERATIONS
                                                                 // ============================================================
 
                                                                 // Call function
-                                                                    }
-                                                                }
-}
 fn op_call(vm: VM, func_name: str) -> void {
                                                                     // Find function by name
                                                                     let func_idx: int = vm_find_function(vm, func_name)
@@ -589,6 +574,7 @@ fn op_call(vm: VM, func_name: str) -> void {
                                                                         vm.errors = array_push_str(vm.errors, "Function not found: " + func_name)
                                                                         vm.state = VM_ERROR
                                                                         return
+                                                                    }
 
                                                                     let func: BytecodeFunction = vm.functions[func_idx]
 
@@ -600,14 +586,13 @@ fn op_call(vm: VM, func_name: str) -> void {
 
                                                                     // Pop arguments and store in locals
                                                                     let i: int = param_count - 1
-                                                                    }
                                                                     while (i >= 0) {
                                                                         let arg: int = vm_pop(vm)
                                                                         frame.locals[i] = arg
                                                                         i = i - 1
+                                                                    }
 
                                                                     // Push frame to call stack
-                                                                    }
                                                                     vm.call_stack = array_push_frame(vm.call_stack, frame)
 
                                                                     // Switch to new function
@@ -624,10 +609,10 @@ fn op_ret(vm: VM) -> void {
                                                                         // No caller, halt execution
                                                                         vm.state = VM_HALTED
                                                                         return
+                                                                    }
 
                                                                     // Pop frame from call stack
                                                                     let frame: StackFrame = vm.call_stack[frame_count - 1]
-                                                                    }
                                                                     vm.call_stack = array_pop_frame(vm.call_stack)
 
                                                                     // Return to caller
@@ -685,13 +670,13 @@ fn op_print(vm: VM) -> void {
 fn vm_step(vm: VM) -> void {
                                                                     if (vm.state != VM_RUNNING) {
                                                                         return
+                                                                    }
 
                                                                     let instr: Instruction = vm_fetch_instruction(vm)
                                                                     let opcode: int = instr.opcode
                                                                     let operand: int = instr.operand
 
                                                                     // Stack & Data
-                                                                    }
                                                                     if (opcode == OP_PUSH_CONST) {
                                                                         let value: int = vm_read_constant(vm, operand)
                                                                         vm_push(vm, value)
@@ -879,25 +864,22 @@ fn vm_run_entry(vm: VM, entry_point: str) -> int {
                                                                         let func_count: int = array_length_bcfunc(vm.functions)
                                                                         if (func_count > 0) {
                                                                             func_idx = 0
-                                                                            else {
+                                                                        } else {
                                                                                 vm.errors = array_push_str(vm.errors, "No entry point found")
                                                                                 return INTERPRET_COMPILE_ERROR
-
-                                                                            }
                                                                         }
+                                                                    }
                                                                         vm.current_function_idx = func_idx
                                                                         vm.ip = 0
                                                                         vm.state = VM_RUNNING
 
                                                                         return vm_run(vm)
-
-                                                                    // ============================================================
-                                                                    // HIGH-LEVEL API
-                                                                    // ============================================================
-
-                                                                    // Interpret bytecode from a single function
                                                                     }
-}
+                                                                // ============================================================
+                                                                // HIGH-LEVEL API
+                                                                // ============================================================
+
+                                                                // Interpret bytecode from a single function
 pub fn interpret_function(func: BytecodeFunction) -> int {
                                                                         let vm: VM = vm_new()
                                                                         vm_add_function(vm, func)

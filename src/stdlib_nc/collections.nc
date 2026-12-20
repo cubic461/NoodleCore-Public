@@ -466,15 +466,15 @@ fn size_of_dict(): int64 {
 }
 
 // Hash function for keys (FNV-1a variant)
-// intern: unroll-4 byte-lus over de 8 pointer-value bytes (intern-patroon:
+// internal-ref: unroll-4 byte-lus over de 8 pointer-value bytes (internal-ref-patroon:
 // 4 xor+mul paren per iteratie, rest-lus voor n % 4; bij n=8 zijn dat 2 volle
 // iteraties). Zelfde byte-volgorde (LSB eerst) en int64-wrap als de naive
-// byte-lus — hash-uitkomst identiek bewezen (era-A/B-harness, intern).
+// byte-lus — hash-uitkomst identiek bewezen (era-A/B-harness, internal-ref).
 // Root cause per-byte-lus: h = (h ^ b) * prime is een seriële
 // afhankelijkheidsketen (lage ILP); unroll-4 haalt inc/cmp/branch +
 // adresberekening uit de keten zodat de scheduler shifts/xors van byte
 // i+1..i+3 al tijdens de mul-latency van byte i kan plannen. Voor
-// memory-bound lussen is de winst niet automatisch (intern-les: meten).
+// memory-bound lussen is de winst niet automatisch (internal-ref-les: meten).
 fn dict_hash(key: *void): int64 {
     if key == null {
         return 0
@@ -507,8 +507,8 @@ fn dict_hash(key: *void): int64 {
 }
 
 // Find slot for key (or insertion point)
-// intern: incrementele wraparound i.p.v. (index + i) % capacity per probe
-// (patroon intern). entry_idx-volgorde identiek: oplopend vanaf index,
+// internal-ref: incrementele wraparound i.p.v. (index + i) % capacity per probe
+// (patroon internal-ref). entry_idx-volgorde identiek: oplopend vanaf index,
 // wrap bij capacity. Eerste probe (i=0) leest direct index.
 fn dict_find_slot(dict: *Dict, key: *void, hash: int64): int64 {
     let index: int64 = (hash & 0x7FFFFFFFFFFFFFFF) % dict.capacity

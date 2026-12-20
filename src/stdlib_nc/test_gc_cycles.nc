@@ -102,7 +102,7 @@ fn main(): int64 {
     print("=== GC Cycle Detection Tests ===")
     
     // Initialize GC
-    gc_init()
+    gc_init(GCConfig { max_memory_mb: 256, young_threshold: 8192, old_threshold: 32768, memory_pressure_threshold: 90, incremental_step_size: 16, incremental_time_budget_ms: 5, debug_mode: false })
     
     let passed: int64 = 0
     let failed: int64 = 0

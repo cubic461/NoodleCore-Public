@@ -253,8 +253,10 @@ pub fn eq_by(key_func, a, b) {
 
 // Length operations
 pub fn length_hint(obj, default = 0) {
-    if (obj.__len__) {
-        return obj.__len__();
+    // NC: geen dunder-dispatch (`obj.__len__`); string/array-lengte via len().
+    let n = len(obj);
+    if (n > 0) {
+        return n;
     }
     return default;
 }
@@ -277,11 +279,12 @@ pub fn is_null(obj) {
 }
 
 pub fn is_array(obj) {
-    return Array.isArray(obj);
+    // NC: array-herkenning via runtime-headercheck (zelfde regel als array_length)
+    return __nc_is_array(obj) > 0;
 }
 
 pub fn is_object(obj) {
-    return typeof(obj) == "object" && obj != null && !Array.isArray(obj);
+    return typeof(obj) == "object" && obj != null && __nc_is_array(obj) == 0;
 }
 
 pub fn is_function(obj) {
@@ -289,7 +292,7 @@ pub fn is_function(obj) {
 }
 
 pub fn is_callable(obj) {
-    return typeof(obj) == "function" || (obj && typeof(obj.__call__) == "function");
+    return typeof(obj) == "function";
 }
 
 // Utility functions

@@ -47,8 +47,8 @@ pub struct Argument {
     pub flags: list<string>;        // Command-line flags (e.g., ["-f", "--file"])
     pub help: string;              // Help text
     pub metavar: string;           // Placeholder in usage
-    pub default: any;              // Default value
-    pub type: ArgType;             // Expected type
+    pub default_value: any;        // Default value
+    pub value_type: ArgType;        // Expected type
     pub action: Action;            // What to do when argument is found
     pub nargs: Nargs;              // Number of arguments
     pub required: bool;            // Whether argument is required
@@ -87,13 +87,14 @@ pub struct ParseResult {
     pub command_args: map<string, any>; // Subcommand arguments
     pub success: bool;             // Whether parsing succeeded
     pub error: string;             // Error message (if failed)
+    pub next_index: int;           // Index after last consumed argument
 }
 
 // Parser state
-private let arguments: list<Argument> = [];
-private let subcommands: list<Subcommand> = [];
-private let config: ParserConfig;
-private let groups: list<string> = [];
+let arguments: list<Argument> = [];
+let subcommands: list<Subcommand> = [];
+let config: ParserConfig;
+let groups: list<string> = [];
 
 // Create a new parser
 pub fn new_parser(prog: string = "", description: string = ""): void {
@@ -134,11 +135,11 @@ pub fn add_argument(flags: list<string>, options: map<string, any> = {}): Argume
     // Determine name from flags
     for flag in flags {
         if flag.starts_with("--") {
-            name = flag.__slice(2).replace("-", "_");
+            name = flag.substring(2, flag.length()).replace("-", "_");
             is_positional = false;
             break;
         } else if flag.starts_with("-") {
-            name = flag.__slice(1);
+            name = flag.substring(1, flag.length());
             if name.len() > 1 {
                 name = name.replace("-", "_");
             }
@@ -151,15 +152,19 @@ pub fn add_argument(flags: list<string>, options: map<string, any> = {}): Argume
         name = flags[0].replace("-", "_");
     }
     
+    let default_nargs = Nargs::None;
+    if is_positional {
+        default_nargs = Nargs::One;
+    }
     let arg = Argument {
         name: name,
         flags: flags,
         help: options.get("help", "") as string,
         metavar: options.get("metavar", "") as string,
-        default: options.get("default", config.argument_default),
-        type: options.get("type", ArgType::String) as ArgType,
+        default_value: options.get("default", config.argument_default),
+        value_type: options.get("type", ArgType::String) as ArgType,
         action: options.get("action", Action::Store) as Action,
-        nargs: options.get("nargs", if is_positional { Nargs::One } else { Nargs::None }) as Nargs,
+        nargs: options.get("nargs", default_nargs) as Nargs,
         required: options.get("required", is_positional) as bool,
         choices: options.get("choices", []) as list<string>,
         const_value: options.get("const", null),
@@ -185,7 +190,7 @@ fn check_conflict(arg: Argument): void {
             for existing_flag in existing.flags {
                 if flag == existing_flag {
                     if config.conflict_handler == "error" {
-                        stderr.println("argparse: conflicting option: " + flag);
+                        println("argparse: conflicting option: " + flag);
                     }
                     // "resolve" would replace, but we just skip for now
                 }
@@ -196,9 +201,8 @@ fn check_conflict(arg: Argument): void {
 
 // Add a positional argument
 pub fn add_positional(name: string, options: map<string, any> = {}): Argument {
-    let opts = options.clone();
-    opts["nargs"] = Nargs::One;
-    return add_argument([name], opts);
+    options["nargs"] = Nargs::One;
+    return add_argument([name], options);
 }
 
 // Add a subcommand
@@ -230,10 +234,10 @@ fn create_argument(flags: list<string>, options: map<string, any>): Argument {
     let name = "";
     for flag in flags {
         if flag.starts_with("--") {
-            name = flag.__slice(2).replace("-", "_");
+            name = flag.substring(2, flag.length()).replace("-", "_");
             break;
         } else if flag.starts_with("-") {
-            name = flag.__slice(1);
+            name = flag.substring(1, flag.length());
         }
     }
     if name == "" and flags.len() > 0 {
@@ -245,8 +249,8 @@ fn create_argument(flags: list<string>, options: map<string, any>): Argument {
         flags: flags,
         help: options.get("help", "") as string,
         metavar: options.get("metavar", name.to_upper()) as string,
-        default: options.get("default", config.argument_default),
-        type: options.get("type", ArgType::String) as ArgType,
+        default_value: options.get("default", config.argument_default),
+        value_type: options.get("type", ArgType::String) as ArgType,
         action: options.get("action", Action::Store) as Action,
         nargs: options.get("nargs", Nargs::None) as Nargs,
         required: options.get("required", false) as bool,
@@ -268,10 +272,13 @@ pub fn parse(args: list<string>): ParseResult {
     };
     
     // Initialize defaults
-    for arg in arguments {
-        if arg.default != null {
-            result.args[arg.name] = arg.default;
+    let __i: int = 0;
+    while __i < arguments.len() {
+        let arg_it: Argument = arguments[__i];
+        if arg_it.default_value != null {
+            result.args[arg_it.name] = arg_it.default_value;
         }
+        __i = __i + 1;
     }
     
     let positional_idx = 0;
@@ -328,7 +335,7 @@ pub fn parse(args: list<string>): ParseResult {
             if positional_idx < arguments.len() {
                 let pos_arg = arguments[positional_idx];
                 if !pos_arg.flags[0].starts_with("-") {
-                    result.args[pos_arg.name] = convert_value(arg_str, pos_arg.type);
+                    result.args[pos_arg.name] = convert_value(arg_str, pos_arg.value_type);
                     positional_idx += 1;
                 }
             } else {
@@ -339,12 +346,15 @@ pub fn parse(args: list<string>): ParseResult {
     }
     
     // Check required arguments
-    for arg in arguments {
-        if arg.required and !result.args.has(arg.name) {
+    let __i: int = 0;
+    while __i < arguments.len() {
+        let arg_it: Argument = arguments[__i];
+        if arg_it.required and !result.args.has(arg_it.name) {
             result.success = false;
-            result.error = "argument --" + arg.name + " is required";
+            result.error = "argument --" + arg_it.name + " is required";
             return result;
         }
+        __i = __i + 1;
     }
     
     return result;
@@ -360,47 +370,53 @@ fn parse_option(args: list<string>, start: int, result: ParseResult): ParseResul
     
     // Parse option name
     if arg_str.starts_with("--") {
-        let full_name = arg_str.__slice(2);
+        let full_name = arg_str.substring(2, arg_str.length());
         let eq_pos = full_name.find("=");
         
         if eq_pos >= 0 {
-            opt_name = full_name.__slice(0, eq_pos);
-            opt_value = full_name.__slice(eq_pos + 1);
+            opt_name = full_name.substring(0, 0 + eq_pos);
+            opt_value = full_name.substring(eq_pos + 1, full_name.length());
         } else {
             opt_name = full_name;
         }
         
         // Find argument definition
-        for arg in arguments {
-            for flag in arg.flags {
+        let __i: int = 0;
+        while __i < arguments.len() {
+            let arg_it: Argument = arguments[__i];
+            for flag in arg_it.flags {
                 if flag == "--" + opt_name or 
                    (config.allow_abbrev and flag.starts_with("--" + opt_name)) {
-                    arg_def = arg;
+                    arg_def = arg_it;
                     found = true;
                     break;
                 }
             }
             if found { break; }
+            __i = __i + 1;
         }
     } else if arg_str.starts_with("-") and arg_str.len() > 1 {
-        opt_name = arg_str.__slice(1, 2);
+        opt_name = arg_str.substring(1, 1 + 2);
         
         // Handle combined short options like -abc
         if arg_str.len() > 2 and !arg_str.chars()[1].is_digit() {
             // Check if this is a combined option
-            for arg in arguments {
-                if arg.flags.contains("-" + opt_name) {
-                    arg_def = arg;
+            let __i: int = 0;
+            while __i < arguments.len() {
+                let arg_it: Argument = arguments[__i];
+                if arg_it.flags.contains("-" + opt_name) {
+                    arg_def = arg_it;
                     found = true;
                     break;
                 }
+                __i = __i + 1;
             }
             
             if found and arg_def.nargs == Nargs::None {
                 // It's a flag, process it and continue with rest
                 apply_action(result, arg_def, null);
                 // Re-process the remaining part
-                args[start] = "-" + arg_str.__slice(2);
+                args[start] = "-" + arg_str.substring(2, arg_str.length());
                 result.next_index = start;
                 return result;
             }
@@ -408,16 +424,19 @@ fn parse_option(args: list<string>, start: int, result: ParseResult): ParseResul
         
         // Check for attached value (-fvalue)
         if arg_str.len() > 2 {
-            opt_value = arg_str.__slice(2);
+            opt_value = arg_str.substring(2, arg_str.length());
         }
         
         // Find argument definition
-        for arg in arguments {
-            if arg.flags.contains("-" + opt_name) {
-                arg_def = arg;
+        let __i: int = 0;
+        while __i < arguments.len() {
+            let arg_it: Argument = arguments[__i];
+            if arg_it.flags.contains("-" + opt_name) {
+                arg_def = arg_it;
                 found = true;
                 break;
             }
+            __i = __i + 1;
         }
     }
     
@@ -470,15 +489,19 @@ fn parse_option(args: list<string>, start: int, result: ParseResult): ParseResul
     if needs_value {
         if opt_value != null {
             // Value was attached
-            apply_action(result, arg_def, convert_value(opt_value as string, arg_def.type));
+            apply_action(result, arg_def, convert_value(opt_value as string, arg_def.value_type));
             result.next_index = start + 1;
         } else if start + 1 < args.len() and !args[start + 1].starts_with("-") {
             // Value is next argument
-            apply_action(result, arg_def, convert_value(args[start + 1], arg_def.type));
+            apply_action(result, arg_def, convert_value(args[start + 1], arg_def.value_type));
             result.next_index = start + 2;
         } else if arg_def.nargs == Nargs::Optional {
             // Optional argument, use default or const
-            apply_action(result, arg_def, arg_def.const_value != null ? arg_def.const_value : arg_def.default);
+            let val: any = arg_def.default_value;
+            if arg_def.const_value != null {
+                val = arg_def.const_value;
+            }
+            apply_action(result, arg_def, val);
             result.next_index = start + 1;
         } else {
             result.success = false;
@@ -495,44 +518,45 @@ fn parse_option(args: list<string>, start: int, result: ParseResult): ParseResul
 
 // Apply action to result
 fn apply_action(result: ParseResult, arg: Argument, value: any): void {
-    match arg.action {
-        Action::Store | Action::StoreConst | Action::StoreTrue | Action::StoreFalse => {
-            result.args[arg.name] = value;
-        },
-        Action::Append | Action::AppendConst => {
-            if !result.args.has(arg.name) {
-                result.args[arg.name] = [];
-            }
-            (result.args[arg.name] as list<any>).push(value);
-        },
-        Action::Count => {
-            result.args[arg.name] = value;
-        },
-        _ => {}
+    if arg.action == Action::Store || arg.action == Action::StoreConst || arg.action == Action::StoreTrue || arg.action == Action::StoreFalse {
+        result.args[arg.name] = value;
+    } else if arg.action == Action::Append || arg.action == Action::AppendConst {
+        if !result.args.has(arg.name) {
+            result.args[arg.name] = [];
+        }
+        (result.args[arg.name] as list<any>).push(value);
+    } else if arg.action == Action::Count {
+        result.args[arg.name] = value;
     }
 }
 
 // Convert value to specified type
-fn convert_value(value: string, type: ArgType): any {
-    match type {
-        ArgType::String => value,
-        ArgType::Int => value.to_int(),
-        ArgType::Float => value.to_float(),
-        ArgType::Bool => value.to_lower() == "true" or value == "1" or value.to_lower() == "yes",
-        ArgType::List => value.split(","),
-        ArgType::File => value,  // Could add validation
-        ArgType::Directory => value,
-        ArgType::Path => value,
+fn convert_value(value: string, conv_type: ArgType): any {
+    if conv_type == ArgType::Int {
+        return value.to_int();
     }
+    if conv_type == ArgType::Float {
+        return value.to_float();
+    }
+    if conv_type == ArgType::Bool {
+        return value.to_lower() == "true" or value == "1" or value.to_lower() == "yes";
+    }
+    if conv_type == ArgType::List {
+        return value.split(",");
+    }
+    return value;
 }
 
 // Parse subcommand arguments
 fn parse_subcommand(cmd: Subcommand, args: list<string>, start: int, result: ParseResult): ParseResult {
     // Initialize defaults for subcommand arguments
-    for arg in cmd.arguments {
-        if arg.default != null {
-            result.command_args[arg.name] = arg.default;
+    let ai: int = 0;
+    while ai < cmd.arguments.len() {
+        let arg_it: Argument = cmd.arguments[ai];
+        if arg_it.default_value != null {
+            result.command_args[arg_it.name] = arg_it.default_value;
         }
+        ai = ai + 1;
     }
     
     let i = start;
@@ -547,19 +571,21 @@ fn parse_subcommand(cmd: Subcommand, args: list<string>, start: int, result: Par
         if arg_str.starts_with("-") {
             // Parse option for subcommand
             let found = false;
-            for arg in cmd.arguments {
-                for flag in arg.flags {
+            let bi: int = 0;
+            while bi < cmd.arguments.len() {
+                let arg_it: Argument = cmd.arguments[bi];
+                for flag in arg_it.flags {
                     if flag == arg_str or 
                        (arg_str.starts_with("--") and flag.starts_with(arg_str) and config.allow_abbrev) {
                         found = true;
-                        if arg.action == Action::StoreTrue {
-                            result.command_args[arg.name] = true;
+                        if arg_it.action == Action::StoreTrue {
+                            result.command_args[arg_it.name] = true;
                             i += 1;
-                        } else if arg.action == Action::StoreFalse {
-                            result.command_args[arg.name] = false;
+                        } else if arg_it.action == Action::StoreFalse {
+                            result.command_args[arg_it.name] = false;
                             i += 1;
                         } else if i + 1 < args.len() {
-                            result.command_args[arg.name] = convert_value(args[i + 1], arg.type);
+                            result.command_args[arg_it.name] = convert_value(args[i + 1], arg_it.value_type);
                             i += 2;
                         }
                         break;
@@ -584,38 +610,43 @@ fn parse_subcommand(cmd: Subcommand, args: list<string>, start: int, result: Par
 
 // Show help message
 pub fn show_help(): void {
-    let prog = config.prog.len() > 0 ? config.prog : "program";
-    
-    stdout.println("usage: " + prog + " [options]");
-    
-    if config.description.len() > 0 {
-        stdout.println("");
-        stdout.println(config.description);
+    let prog = config.prog;
+    if prog.len() == 0 {
+        prog = "program";
     }
     
-    stdout.println("");
-    stdout.println("options:");
+    println("usage: " + prog + " [options]");
     
-    for arg in arguments {
-        if arg.hidden { continue; }
+    if config.description.len() > 0 {
+        println("");
+        println(config.description);
+    }
+    
+    println("");
+    println("options:");
+    
+    let __i: int = 0;
+    while __i < arguments.len() {
+        let arg_it: Argument = arguments[__i];
+        if arg_it.hidden { continue; }
         
         let line = "  ";
         
         // Format flags
         let flags_str = "";
-        for flag in arg.flags {
+        for flag in arg_it.flags {
             if flags_str.len() > 0 { flags_str += ", "; }
             flags_str += flag;
             
-            if arg.nargs != Nargs::None {
-                if arg.nargs == Nargs::Optional {
-                    flags_str += " [" + arg.metavar + "]";
-                } else if arg.nargs == Nargs::ZeroOrMore {
-                    flags_str += " [" + arg.metavar + "...]";
-                } else if arg.nargs == Nargs::OneOrMore {
-                    flags_str += " " + arg.metavar + "...";
+            if arg_it.nargs != Nargs::None {
+                if arg_it.nargs == Nargs::Optional {
+                    flags_str += " [" + arg_it.metavar + "]";
+                } else if arg_it.nargs == Nargs::ZeroOrMore {
+                    flags_str += " [" + arg_it.metavar + "...]";
+                } else if arg_it.nargs == Nargs::OneOrMore {
+                    flags_str += " " + arg_it.metavar + "...";
                 } else {
-                    flags_str += " " + arg.metavar;
+                    flags_str += " " + arg_it.metavar;
                 }
             }
         }
@@ -628,63 +659,67 @@ pub fn show_help(): void {
         }
         
         // Add help text
-        line += arg.help;
+        line += arg_it.help;
         
         // Add default
-        if arg.default != null and arg.action != Action::StoreTrue and arg.action != Action::StoreFalse {
-            line += " (default: " + arg.default.to_string() + ")";
+        if arg_it.default_value != null and arg_it.action != Action::StoreTrue and arg_it.action != Action::StoreFalse {
+            line += " (default: " + arg_it.default_value.to_string() + ")";
         }
         
         // Add choices
-        if arg.choices.len() > 0 {
-            line += " {" + arg.choices.join("|") + "}";
+        if arg_it.choices.len() > 0 {
+            line += " {" + arg_it.choices.join("|") + "}";
         }
         
-        stdout.println(line);
+        println(line);
+        __i = __i + 1;
     }
     
     // Show subcommands
     if subcommands.len() > 0 {
-        stdout.println("");
-        stdout.println("commands:");
+        println("");
+        println("commands:");
         for cmd in subcommands {
             let line = "  " + cmd.name;
             while line.len() < 16 {
                 line += " ";
             }
             line += cmd.help;
-            stdout.println(line);
+            println(line);
         }
     }
     
     if config.epilog.len() > 0 {
-        stdout.println("");
-        stdout.println(config.epilog);
+        println("");
+        println(config.epilog);
     }
 }
 
 // Show subcommand help
 fn show_subcommand_help(cmd: Subcommand): void {
-    let prog = config.prog.len() > 0 ? config.prog : "program";
+    let prog = config.prog;
+    if prog.len() == 0 {
+        prog = "program";
+    }
     
-    stdout.println("usage: " + prog + " " + cmd.name + " [options]");
+    println("usage: " + prog + " " + cmd.name + " [options]");
     
     if cmd.description.len() > 0 {
-        stdout.println("");
-        stdout.println(cmd.description);
+        println("");
+        println(cmd.description);
     }
     
     if cmd.arguments.len() > 0 {
-        stdout.println("");
-        stdout.println("options:");
+        println("");
+        println("options:");
         
-        for arg in cmd.arguments {
-            if arg.hidden { continue; }
+        for arg_it in cmd.arguments {
+            if arg_it.hidden { continue; }
             
             let line = "  ";
-            let flags_str = arg.flags.join(", ");
-            if arg.nargs != Nargs::None {
-                flags_str += " " + arg.metavar;
+            let flags_str = arg_it.flags.join(", ");
+            if arg_it.nargs != Nargs::None {
+                flags_str += " " + arg_it.metavar;
             }
             line += flags_str;
             
@@ -692,32 +727,35 @@ fn show_subcommand_help(cmd: Subcommand): void {
                 line += " ";
             }
             
-            line += arg.help;
-            stdout.println(line);
+            line += arg_it.help;
+            println(line);
         }
     }
 }
 
 // Show version
 pub fn show_version(): void {
-    let prog = config.prog.len() > 0 ? config.prog : "program";
-    stdout.println(prog + " " + config.version);
+    let prog = config.prog;
+    if prog.len() == 0 {
+        prog = "program";
+    }
+    println(prog + " " + config.version);
 }
 
 // Get argument value from result
-pub fn get(result: ParseResult, name: string, default: any = null): any {
+pub fn get(result: ParseResult, name: string, default_value: any = null): any {
     if result.args.has(name) {
         return result.args[name];
     }
-    return default;
+    return default_value;
 }
 
 // Get subcommand argument value
-pub fn get_command_arg(result: ParseResult, name: string, default: any = null): any {
+pub fn get_command_arg(result: ParseResult, name: string, default_value: any = null): any {
     if result.command_args.has(name) {
         return result.command_args[name];
     }
-    return default;
+    return default_value;
 }
 
 // Check if argument was provided
@@ -741,7 +779,7 @@ pub fn has_command(result: ParseResult): bool {
 }
 
 // Convenience: Quick parse with simple options
-pub fn quick_parse(args: list<string>, options: map<string, map<string, any>>): ParseResult {
+pub fn quick_parse(args: list<string>, options: map<string, any>): ParseResult {
     new_parser();
     
     for name in options.keys() {
@@ -762,8 +800,11 @@ pub fn quick_parse(args: list<string>, options: map<string, map<string, any>>): 
 
 // Error handling
 pub fn error(message: string): void {
-    let prog = config.prog.len() > 0 ? config.prog : "program";
-    stderr.println(prog + ": error: " + message);
+    let prog = config.prog;
+    if prog.len() == 0 {
+        prog = "program";
+    }
+    println(prog + ": error: " + message);
     show_help();
     exit(2);
 }

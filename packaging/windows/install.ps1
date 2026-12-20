@@ -1,4 +1,4 @@
-# NoodleCore Windows-installer - draait uit de zip op de doelmachine.
+# NoodleCore Windows-installer (internal-ref) - draait uit de zip op de doelmachine.
 # Gebruik:  powershell -ExecutionPolicy Bypass -File .\install.ps1 [-InstallDir "C:\NoodleCore"] [-NoSelfTest]
 #
 # Stappen:

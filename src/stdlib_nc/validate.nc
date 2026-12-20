@@ -3,6 +3,8 @@
 
 // validate.nc - Data validation for NoodleCore
 // Ported from validate.py 2026-03-11
+// NOO-3455: regex.replace/count hadden Python-argumentvolgorde (pattern, text); regex.nc = (text, pattern, ..)
+use "regex.nc"
 
 // Validate email address
 pub fn email(value: string) -> bool {
@@ -42,7 +44,7 @@ pub fn phone(value: string) -> bool {
     }
     
     // Remove common separators
-    let cleaned = regex.replace("[\\s\\-\\(\\)\\.]", value, "")
+    let cleaned = replace(value, "[\\s\\-\\(\\)\\.]", "")
     
     // Must start with + or digit
     if !nc_regex_match("^\\+?\\d", cleaned) {
@@ -50,7 +52,7 @@ pub fn phone(value: string) -> bool {
     }
     
     // Valid length: 7-15 digits
-    let digit_count = regex.count("\\d", cleaned)
+    let digit_count = count(cleaned, "\\d")
     if digit_count < 7 || digit_count > 15 {
         return false
     }

@@ -409,7 +409,7 @@ pub fn file_exists(path: str): bool {
 // Read file content
 pub fn file_read(path: str): str {
     // Built-in function
-    return __builtin_file_read(path)
+    return __builtin_file_read_all(path)
 }
 
 // Split string

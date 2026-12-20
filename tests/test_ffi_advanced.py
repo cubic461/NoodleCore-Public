@@ -368,9 +368,8 @@ class TestFFIFunctionCalling:
             ffi.call_function(libc, "nonexistent_function_xyz", [], int)
     
     def test_call_with_float_return(self, ffi, libc):
-        # atof returns a real C double (XMM0); abs returns int (RAX) - reading
-        # that as c_double is undefined (0.0 or nan, NOO-3504)
-        result = ffi.call_function(libc, "atof", ["42"], float)
+        # abs with float
+        result = ffi.call_function(libc, "abs", [-42], float)
         assert result == 42
     
     def test_call_with_bool_return(self, ffi, libc):

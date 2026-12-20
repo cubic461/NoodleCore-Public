@@ -1,4 +1,4 @@
-// noodledb_security.nc — intern: Security (encryption, RBAC, RLS, audit)
+// noodledb_security.nc — internal-ref: Security (encryption, RBAC, RLS, audit)
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
 // NC-native security layer voor NDB. Volgt het CDC-patroon: int64 handles
@@ -16,7 +16,7 @@
 //   5. PRAGMA security = 0|1 — master switch (default UIT, net als
 //      jit/gpu: opt-in)
 //
-// SQL syntax (intern fase 2 — SEC dispatcher in de executor):
+// SQL syntax (internal-ref fase 2 — SEC dispatcher in de executor):
 //   PRAGMA security = 1
 //   SEC CREATE USER name PASS 'pass' ROLE admin|operator|readonly
 //   SEC LOGIN name PASS 'pass'  /  SEC LOGOUT  /  SEC WHOAMI
@@ -89,7 +89,7 @@ let SEC_AUDIT_RING_SIZE: int64 = 256
 let SEC_MAX_COL_MASKS: int64 = 64
 let SEC_MAX_COL_SCOPE: int64 = 16
 
-// intern fase 2: mask modes
+// internal-ref fase 2: mask modes
 let SEC_MASK_NULL: int64 = 1
 let SEC_MASK_REDACT: int64 = 2
 let SEC_MASK_HASH: int64 = 3
@@ -117,7 +117,7 @@ type SecTablePerm = struct {
     table_len: int64,
     user_id: int64,
     perms: int64,         // SEC_PERM_* bitmask
-    // intern fase 2: column-scope bij SELECT-grants.
+    // internal-ref fase 2: column-scope bij SELECT-grants.
     // col_scope_ptr = int64-array met column-name pointers (module-owned
     // dups), col_scope_len = aantal, col_scope_owned = 1 als de array
     // zelf gealloc'd is. cols_all = 1 -> volledige tabel (default; alleen
@@ -145,7 +145,7 @@ type SecAuditEvent = struct {
     seq: int64,
 }
 
-// intern fase 2: column-level mask. Geldt voor role (SEC_ROLE_NONE = alle
+// internal-ref fase 2: column-level mask. Geldt voor role (SEC_ROLE_NONE = alle
 // niet-admin rollen). Admin ziet nooit masks. Modes:
 //   1 = null    -> waarde wordt SQL NULL (0)
 //   2 = redact  -> waarde wordt static "***" string
@@ -174,11 +174,11 @@ let g_sec_num_perms: int64 = 0
 let g_sec_rls: *SecRlsPolicy = null_ptr()
 let g_sec_num_rls: int64 = 0
 
-// intern fase 2: column masks
+// internal-ref fase 2: column masks
 let g_sec_masks: *SecColMask = null_ptr()
 let g_sec_num_masks: int64 = 0
 
-// intern fix: generatie-teller. Elke security-state mutatie (login/logout/
+// internal-ref fix: generatie-teller. Elke security-state mutatie (login/logout/
 // grant/revoke/rls add-remove/reset/enable) verhoogt deze. De executor
 // RLS-cache (exec_rls_check) neemt hem op in de cache-key zodat verlopen
 // entries nooit hergebruikt worden over sessie-/policy-wissels heen.
@@ -195,7 +195,7 @@ let g_sec_current_role: int64 = SEC_ROLE_ADMIN  // anonymous erft admin (permiss
 let g_sec_login_count: int64 = 0
 let g_sec_denied_count: int64 = 0
 
-// intern: PBKDF2-key-cache — herderivatie van dezelfde passphrase (100k
+// internal-ref: PBKDF2-key-cache — herderivatie van dezelfde passphrase (100k
 // iter = ~40ms) skippen bij herhaalde save/load. Cache-key = SHA-256 van
 // passphrase; bewaart salt + derived key (32B). Cache-invalidatie: reset
 // of andere passphrase. De key blijft ALLEEN in memory (nooit op schijf).
@@ -455,15 +455,15 @@ pub fn ndb_sec_reset() -> void {
     while i < g_sec_num_users {
         let u: *SecUser = ndb_ptr_add_bytes(g_sec_users as int64, i * sizeof(SecUser)) as *SecUser
         if u.name != null_ptr() {
-            noodle_free(u.name as int64)
+            noodle_free(u.name)
             u.name = null_ptr()
         }
         if u.pw_salt != null_ptr() {
-            noodle_free(u.pw_salt as int64)
+            noodle_free(u.pw_salt)
             u.pw_salt = null_ptr()
         }
         if u.pw_hash != null_ptr() {
-            noodle_free(u.pw_hash as int64)
+            noodle_free(u.pw_hash)
             u.pw_hash = null_ptr()
         }
         i = i + 1
@@ -474,10 +474,10 @@ pub fn ndb_sec_reset() -> void {
     while j < g_sec_num_perms {
         let p: *SecTablePerm = ndb_ptr_add_bytes(g_sec_perms as int64, j * sizeof(SecTablePerm)) as *SecTablePerm
         if p.table != null_ptr() {
-            noodle_free(p.table as int64)
+            noodle_free(p.table)
             p.table = null_ptr()
         }
-        // intern fase 2: column-scope strings vrijgeven
+        // internal-ref fase 2: column-scope strings vrijgeven
         if p.col_scope_owned == 1 {
             if p.col_scope_ptr != 0 {
                 let ci: int64 = 0
@@ -501,27 +501,27 @@ pub fn ndb_sec_reset() -> void {
     while k < g_sec_num_rls {
         let r: *SecRlsPolicy = ndb_ptr_add_bytes(g_sec_rls as int64, k * sizeof(SecRlsPolicy)) as *SecRlsPolicy
         if r.table != null_ptr() {
-            noodle_free(r.table as int64)
+            noodle_free(r.table)
             r.table = null_ptr()
         }
         if r.column != null_ptr() {
-            noodle_free(r.column as int64)
+            noodle_free(r.column)
             r.column = null_ptr()
         }
         k = k + 1
     }
     g_sec_num_rls = 0
 
-    // intern fase 2: masks vrijgeven
+    // internal-ref fase 2: masks vrijgeven
     let m: int64 = 0
     while m < g_sec_num_masks {
         let mk: *SecColMask = ndb_ptr_add_bytes(g_sec_masks as int64, m * sizeof(SecColMask)) as *SecColMask
         if mk.table != null_ptr() {
-            noodle_free(mk.table as int64)
+            noodle_free(mk.table)
             mk.table = null_ptr()
         }
         if mk.column != null_ptr() {
-            noodle_free(mk.column as int64)
+            noodle_free(mk.column)
             mk.column = null_ptr()
         }
         m = m + 1
@@ -533,7 +533,7 @@ pub fn ndb_sec_reset() -> void {
     while a < g_sec_audit_count {
         let ev: *SecAuditEvent = ndb_ptr_add_bytes(g_sec_audit as int64, ((g_sec_audit_head + a) % SEC_AUDIT_RING_SIZE) * sizeof(SecAuditEvent)) as *SecAuditEvent
         if ev.detail != null_ptr() {
-            noodle_free(ev.detail as int64)
+            noodle_free(ev.detail)
             ev.detail = null_ptr()
         }
         a = a + 1
@@ -548,7 +548,7 @@ pub fn ndb_sec_reset() -> void {
     g_sec_denied_count = 0
     g_sec_next_user_id = 1
     g_sec_generation = g_sec_generation + 1
-    // intern: PBKDF2-key-cache wissen (key-wipe)
+    // internal-ref: PBKDF2-key-cache wissen (key-wipe)
     ndb_sec_keycache_free()
 }
 
@@ -561,7 +561,7 @@ fn sec_audit_push(event_type: int64, user_id: int64, detail: *int8, detail_len: 
     if g_sec_audit_count == SEC_AUDIT_RING_SIZE {
         let old: *SecAuditEvent = ndb_ptr_add_bytes(g_sec_audit as int64, g_sec_audit_head * sizeof(SecAuditEvent)) as *SecAuditEvent
         if old.detail != null_ptr() {
-            noodle_free(old.detail as int64)
+            noodle_free(old.detail)
             old.detail = null_ptr()
         }
         g_sec_audit_head = (g_sec_audit_head + 1) % SEC_AUDIT_RING_SIZE
@@ -654,7 +654,7 @@ pub fn ndb_sec_create_user(name: *int8, name_len: int64,
 pub fn ndb_sec_login(name: *int8, name_len: int64, password: *int8, pw_len: int64) -> int64 {
     let idx: int64 = sec_find_user(name, name_len)
     if idx < 0 {
-        // intern fix: gefaalde login beëindigt de vorige sessie — een
+        // internal-ref fix: gefaalde login beëindigt de vorige sessie — een
         // mislukte authenticatie mag nooit de oude sessie laten staan.
         g_sec_current_user_id = 0
         g_sec_current_role = SEC_ROLE_NONE
@@ -675,7 +675,7 @@ pub fn ndb_sec_login(name: *int8, name_len: int64, password: *int8, pw_len: int6
     let rc: int64 = ndb_sec_pbkdf2_sha256(password as int64, pw_len, u.pw_salt as int64, 16,
                                           u.pw_iter, verify as int64)
     if rc != 0 {
-        noodle_free(verify as int64)
+        noodle_free(verify)
         g_sec_current_user_id = 0
         g_sec_current_role = SEC_ROLE_NONE
         g_sec_generation = g_sec_generation + 1
@@ -683,7 +683,7 @@ pub fn ndb_sec_login(name: *int8, name_len: int64, password: *int8, pw_len: int6
         return 0
     }
     let ok: int64 = sec_consteq(verify as int64, u.pw_hash as int64, 32)
-    noodle_free(verify as int64)
+    noodle_free(verify)
     if ok == 1 {
         g_sec_current_user_id = u.id
         g_sec_current_role = u.role
@@ -692,7 +692,7 @@ pub fn ndb_sec_login(name: *int8, name_len: int64, password: *int8, pw_len: int6
         sec_audit_push(SEC_AUDIT_LOGIN_OK, u.id, name, name_len)
         return 1
     }
-    // intern fix: ook bij hash-mismatch de oude sessie clearen.
+    // internal-ref fix: ook bij hash-mismatch de oude sessie clearen.
     g_sec_current_user_id = 0
     g_sec_current_role = SEC_ROLE_NONE
     g_sec_generation = g_sec_generation + 1
@@ -717,7 +717,7 @@ pub fn ndb_sec_current_user_id() -> int64 {
     return g_sec_current_user_id
 }
 
-// intern fix: generatie-teller voor de executor RLS-cache-key.
+// internal-ref fix: generatie-teller voor de executor RLS-cache-key.
 pub fn ndb_sec_generation() -> int64 {
     return g_sec_generation
 }
@@ -743,7 +743,7 @@ pub fn ndb_sec_user_id_at(idx: int64) -> int64 {
     return u.id
 }
 
-// intern fase 2: user-id opzoeken op naam. Return user_id of -1.
+// internal-ref fase 2: user-id opzoeken op naam. Return user_id of -1.
 pub fn ndb_sec_find_user_id(name: *int8, name_len: int64) -> int64 {
     let idx: int64 = sec_find_user(name, name_len)
     if idx < 0 { return -1 }
@@ -751,7 +751,7 @@ pub fn ndb_sec_find_user_id(name: *int8, name_len: int64) -> int64 {
     return u.id
 }
 
-// intern fase 2: naam van user-id (module-owned; niet vrijgeven).
+// internal-ref fase 2: naam van user-id (module-owned; niet vrijgeven).
 // Return 1 = gevonden (out ptr/len gevuld), 0 = niet gevonden.
 pub fn ndb_sec_user_name_by_id(user_id: int64, out_name: *int64, out_len: *int64) -> int64 {
     let i: int64 = 0
@@ -812,7 +812,7 @@ pub fn ndb_sec_revoke(user_id: int64, table: *int8, table_len: int64, perms: int
                 if p.perms == 0 {
                     // swap-delete met laatste entry
                     if p.table != null_ptr() {
-                        noodle_free(p.table as int64)
+                        noodle_free(p.table)
                     }
                     let last: *SecTablePerm = ndb_ptr_add_bytes(g_sec_perms as int64, (g_sec_num_perms - 1) * sizeof(SecTablePerm)) as *SecTablePerm
                     p.table = last.table
@@ -831,7 +831,7 @@ pub fn ndb_sec_revoke(user_id: int64, table: *int8, table_len: int64, perms: int
 }
 
 // ========================================
-// intern FASE 2: COLUMN-SCOPE SELECT GRANTS
+// internal-ref FASE 2: COLUMN-SCOPE SELECT GRANTS
 // ========================================
 
 // Grant SELECT beperkt tot specifieke kolommen. cols = int64-array van
@@ -902,7 +902,7 @@ pub fn ndb_sec_grant_cols(user_id: int64, table: *int8, table_len: int64,
     while ci < num_cols {
         let src: *int64 = ndb_ptr_add_bytes(cols, ci * 8)
         let srclen: *int64 = ndb_ptr_add_bytes(col_lens, ci * 8)
-        // intern fix: token-text is NIET null-terminated — dup met expliciete
+        // internal-ref fix: token-text is NIET null-terminated — dup met expliciete
         // len uit de parser (nc_strlen op token-pointers leest de hele SQL-
         // string door).
         let dup: *int8 = string_dup_len(src[0] as *int8, srclen[0])
@@ -1032,7 +1032,7 @@ pub fn ndb_sec_can_ddl() -> int64 {
     return 0
 }
 
-// intern fix: per-statement write gates. can_write() gebruikte ANY-semantiek
+// internal-ref fix: per-statement write gates. can_write() gebruikte ANY-semantiek
 // (INSERT|UPDATE|DELETE) — een INSERT werd doorgelaten zolang de user één
 // van de drie rechten had. De executor heeft exacte per-statement checks nodig.
 pub fn ndb_sec_can_insert(table: *int8, table_len: int64) -> int64 {
@@ -1061,7 +1061,7 @@ pub fn ndb_sec_rls_add(table: *int8, table_len: int64,
         g_sec_rls = noodle_alloc(SEC_MAX_RLS_POLICIES * sizeof(SecRlsPolicy)) as *SecRlsPolicy
     }
     if g_sec_num_rls >= SEC_MAX_RLS_POLICIES { return -1 }
-    // intern fase 2: uniek op table+role+COLUMN — meerdere policies per
+    // internal-ref fase 2: uniek op table+role+COLUMN — meerdere policies per
     // tabel mogelijk (executor past ze met AND-semantiek toe).
     let i: int64 = 0
     while i < g_sec_num_rls {
@@ -1093,7 +1093,7 @@ pub fn ndb_sec_rls_count() -> int64 {
     return g_sec_num_rls
 }
 
-// intern fase 2: verwijder RLS policies (table + role) — ALLE policies
+// internal-ref fase 2: verwijder RLS policies (table + role) — ALLE policies
 // voor die combinatie (multi-RLS). Return 0 = minstens één verwijderd,
 // -1 = niet gevonden.
 pub fn ndb_sec_rls_drop(table: *int8, table_len: int64, role: int64) -> int64 {
@@ -1103,8 +1103,8 @@ pub fn ndb_sec_rls_drop(table: *int8, table_len: int64, role: int64) -> int64 {
         let r: *SecRlsPolicy = ndb_ptr_add_bytes(g_sec_rls as int64, i * sizeof(SecRlsPolicy)) as *SecRlsPolicy
         if r.table_len == table_len && r.role == role {
             if string_n_equals(r.table, table, table_len) != 0 {
-                if r.table != null_ptr() { noodle_free(r.table as int64) }
-                if r.column != null_ptr() { noodle_free(r.column as int64) }
+                if r.table != null_ptr() { noodle_free(r.table) }
+                if r.column != null_ptr() { noodle_free(r.column) }
                 let last: *SecRlsPolicy = ndb_ptr_add_bytes(g_sec_rls as int64, (g_sec_num_rls - 1) * sizeof(SecRlsPolicy)) as *SecRlsPolicy
                 r.table = last.table
                 r.table_len = last.table_len
@@ -1173,7 +1173,7 @@ pub fn ndb_sec_rls_get(table: *int8, table_len: int64,
     return 0
 }
 
-// intern fase 2: multi-RLS accessors. count_for = aantal actieve
+// internal-ref fase 2: multi-RLS accessors. count_for = aantal actieve
 // policies (table match + role NONE of huidige rol + security aan +
 // niet-admin). get_at = idx'de actieve policy (module-owned column ptr).
 pub fn ndb_sec_rls_count_for(table: *int8, table_len: int64) -> int64 {
@@ -1248,7 +1248,7 @@ pub fn ndb_sec_rls_allows(table: *int8, table_len: int64, row_col_value: int64) 
 }
 
 // ========================================
-// intern FASE 2: COLUMN-LEVEL MASKS
+// internal-ref FASE 2: COLUMN-LEVEL MASKS
 // ========================================
 
 // Registreer kolom-mask. Bestaande mask (table+column+role) wordt vervangen.
@@ -1299,8 +1299,8 @@ pub fn ndb_sec_mask_drop(table: *int8, table_len: int64,
             if string_n_equals(mk.table, table, table_len) != 0 {
                 if string_n_equals(mk.column, column, column_len) != 0 {
                     // swap-delete met laatste
-                    if mk.table != null_ptr() { noodle_free(mk.table as int64) }
-                    if mk.column != null_ptr() { noodle_free(mk.column as int64) }
+                    if mk.table != null_ptr() { noodle_free(mk.table) }
+                    if mk.column != null_ptr() { noodle_free(mk.column) }
                     let last: *SecColMask = ndb_ptr_add_bytes(g_sec_masks as int64, (g_sec_num_masks - 1) * sizeof(SecColMask)) as *SecColMask
                     mk.table = last.table
                     mk.table_len = last.table_len
@@ -1400,7 +1400,7 @@ pub fn ndb_sec_hash_sha256(data: *int8, data_len: int64, out32: *int8) -> int64 
     return ndb_sec_sha256(data as int64, data_len, out32 as int64)
 }
 
-// intern fase 2: hash-mask helper — stable int64 hash-code van bytes.
+// internal-ref fase 2: hash-mask helper — stable int64 hash-code van bytes.
 // Eerste 8 bytes van SHA-256 als little-endian int64. Zelfde input =
 // zelfde output (deterministisch, voor gelijkheidsvergelijking zonder
 // de waarde zelf te onthullen).
@@ -1408,7 +1408,7 @@ pub fn ndb_sec_hash_int64(data: *int8, data_len: int64) -> int64 {
     if data_len <= 0 { return 0 }
     let hbuf: *int8 = noodle_alloc(32) as *int8
     if ndb_sec_sha256(data as int64, data_len, hbuf as int64) != 0 {
-        noodle_free(hbuf as int64)
+        noodle_free(hbuf)
         return 0
     }
     let v: int64 = 0
@@ -1422,7 +1422,7 @@ pub fn ndb_sec_hash_int64(data: *int8, data_len: int64) -> int64 {
     let b7: int64 = hbuf[7]
     v = b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
     v = v | (b4 << 32) | (b5 << 40) | (b6 << 48) | (b7 << 56)
-    noodle_free(hbuf as int64)
+    noodle_free(hbuf)
     return v
 }
 
@@ -1440,7 +1440,7 @@ pub fn ndb_sec_stats(out_users: *int64, out_perms: *int64, out_rls: *int64,
 }
 
 // ========================================
-// ENCRYPTION AT REST (intern fase 2) — NDB2 container
+// ENCRYPTION AT REST (internal-ref fase 2) — NDB2 container
 // ========================================
 // Whole-file encryptie van een persist-image:
 //   [0..3]   magic "NDB2"
@@ -1490,21 +1490,21 @@ pub fn ndb_sec_encrypt_save(db: int64, path: *int8, pass: *int8, pass_len: int64
     let tmp: *int8 = ndb_sec_temp_path(path)
     let rc0: int64 = ndb_persist_save_nc(db, tmp as int64)
     if rc0 != 0 {
-        noodle_free(tmp as int64)
+        noodle_free(tmp)
         return 0 - 1
     }
     // Temp volledig inlezen
     let f: int64 = ndb_file_open(tmp as int64, 1)  // "rb"
     if f == 0 {
         ndb_file_delete(tmp as int64)
-        noodle_free(tmp as int64)
+        noodle_free(tmp)
         return 0 - 2
     }
     let img_len: int64 = ndb_file_seek_end(f)
     if img_len <= 0 {
         ndb_file_close(f)
         ndb_file_delete(tmp as int64)
-        noodle_free(tmp as int64)
+        noodle_free(tmp)
         return 0 - 3
     }
     let img: int64 = noodle_alloc(img_len)
@@ -1514,22 +1514,22 @@ pub fn ndb_sec_encrypt_save(db: int64, path: *int8, pass: *int8, pass_len: int64
     if got != img_len {
         ndb_sec_wipe(img, img_len); noodle_free(img)
         ndb_file_delete(tmp as int64)
-        noodle_free(tmp as int64)
+        noodle_free(tmp)
         return 0 - 4
     }
-    // Key derivatie (intern: met PBKDF2-key-cache — herhaalde saves met
+    // Key derivatie (internal-ref: met PBKDF2-key-cache — herhaalde saves met
     // dezelfde passphrase skippen de 100k-iter derivatie)
     let salt: int64 = noodle_alloc(16)
     let iv: int64 = noodle_alloc(16)
     let key: int64 = noodle_alloc(32)
     if ndb_sec_derive_cached(pass as int64, pass_len, salt, key) != 0 {
         ndb_sec_wipe(salt, 16); noodle_free(salt); ndb_sec_wipe(iv, 16); noodle_free(iv); ndb_sec_wipe(img, img_len); noodle_free(img)
-        ndb_file_delete(tmp as int64); noodle_free(tmp as int64)
+        ndb_file_delete(tmp as int64); noodle_free(tmp)
         return 0 - 5
     }
     if ndb_sec_random_bytes(iv, 16) != 0 {
         ndb_sec_wipe(salt, 16); noodle_free(salt); ndb_sec_wipe(iv, 16); noodle_free(iv); ndb_sec_wipe(img, img_len); noodle_free(img)
-        ndb_file_delete(tmp as int64); noodle_free(tmp as int64)
+        ndb_file_delete(tmp as int64); noodle_free(tmp)
         return 0 - 6
     }
     // Verifier: AES(key, iv2, salt) — aparte iv (salt als plaintext is
@@ -1545,7 +1545,7 @@ pub fn ndb_sec_encrypt_save(db: int64, path: *int8, pass: *int8, pass_len: int64
     if vlen != 32 {
         ndb_sec_wipe(salt, 16); noodle_free(salt); ndb_sec_wipe(iv, 16); noodle_free(iv); ndb_sec_wipe(iv2, 16); noodle_free(iv2); ndb_sec_wipe(key, 32); noodle_free(key)
         ndb_sec_wipe(verifier, 32); noodle_free(verifier); ndb_sec_wipe(img, img_len); noodle_free(img)
-        ndb_file_delete(tmp as int64); noodle_free(tmp as int64)
+        ndb_file_delete(tmp as int64); noodle_free(tmp)
         return 0 - 8
     }
     // Ciphertext
@@ -1555,7 +1555,7 @@ pub fn ndb_sec_encrypt_save(db: int64, path: *int8, pass: *int8, pass_len: int64
     if ct_len < 0 {
         ndb_sec_wipe(salt, 16); noodle_free(salt); ndb_sec_wipe(iv, 16); noodle_free(iv); ndb_sec_wipe(iv2, 16); noodle_free(iv2); ndb_sec_wipe(key, 32); noodle_free(key)
         ndb_sec_wipe(verifier, 32); noodle_free(verifier); ndb_sec_wipe(img, img_len); noodle_free(img); ndb_sec_wipe(ct, ct_cap); noodle_free(ct)
-        ndb_file_delete(tmp as int64); noodle_free(tmp as int64)
+        ndb_file_delete(tmp as int64); noodle_free(tmp)
         return 0 - 9
     }
     // Container schrijven
@@ -1563,7 +1563,7 @@ pub fn ndb_sec_encrypt_save(db: int64, path: *int8, pass: *int8, pass_len: int64
     if out == 0 {
         ndb_sec_wipe(salt, 16); noodle_free(salt); ndb_sec_wipe(iv, 16); noodle_free(iv); ndb_sec_wipe(iv2, 16); noodle_free(iv2); ndb_sec_wipe(key, 32); noodle_free(key)
         ndb_sec_wipe(verifier, 32); noodle_free(verifier); ndb_sec_wipe(img, img_len); noodle_free(img); ndb_sec_wipe(ct, ct_cap); noodle_free(ct)
-        ndb_file_delete(tmp as int64); noodle_free(tmp as int64)
+        ndb_file_delete(tmp as int64); noodle_free(tmp)
         return 0 - 10
     }
     let hdrbuf: int64 = noodle_alloc(4)
@@ -1581,7 +1581,7 @@ pub fn ndb_sec_encrypt_save(db: int64, path: *int8, pass: *int8, pass_len: int64
     ndb_file_sync(out)
     ndb_file_close(out)
     ndb_file_delete(tmp as int64)
-    noodle_free(tmp as int64)
+    noodle_free(tmp)
     ndb_sec_wipe(salt, 16); noodle_free(salt); ndb_sec_wipe(iv, 16); noodle_free(iv); ndb_sec_wipe(iv2, 16); noodle_free(iv2)
     ndb_sec_wipe(key, 32); noodle_free(key); ndb_sec_wipe(verifier, 32); noodle_free(verifier); ndb_sec_wipe(img, img_len); noodle_free(img); ndb_sec_wipe(ct, ct_cap); noodle_free(ct)
     return 0
@@ -1625,7 +1625,7 @@ pub fn ndb_sec_decrypt_load(path: *int8, pass: *int8, pass_len: int64) -> int64 
         ndb_sec_wipe(verifier, 32); noodle_free(verifier); ndb_sec_wipe(ct, ct_len); noodle_free(ct); return 0
     }
     ndb_file_close(f)
-    // Key + verifier check (intern: PBKDF2-key-cache — herhaalde loads
+    // Key + verifier check (internal-ref: PBKDF2-key-cache — herhaalde loads
     // met zelfde pass+salt skippen de derivatie)
     let key: int64 = noodle_alloc(32)
     if ndb_sec_derive_for_salt(pass as int64, pass_len, salt, key) != 0 {
@@ -1669,20 +1669,20 @@ pub fn ndb_sec_decrypt_load(path: *int8, pass: *int8, pass_len: int64) -> int64 
     if tf == 0 {
         ndb_sec_wipe(salt, 16); noodle_free(salt); ndb_sec_wipe(iv, 16); noodle_free(iv); ndb_sec_wipe(iv2, 16); noodle_free(iv2); ndb_sec_wipe(key, 32); noodle_free(key)
         ndb_sec_wipe(verifier, 32); noodle_free(verifier); ndb_sec_wipe(ct, ct_len); noodle_free(ct); ndb_sec_wipe(vbuf, 32); noodle_free(vbuf)
-        ndb_sec_wipe(img, img_cap); noodle_free(img); noodle_free(tmp as int64); return 0
+        ndb_sec_wipe(img, img_cap); noodle_free(img); noodle_free(tmp); return 0
     }
     ndb_file_write_bytes(tf, img, img_len)
     ndb_file_sync(tf)
     ndb_file_close(tf)
     let db: int64 = ndb_persist_load_nc(tmp as int64)
     ndb_file_delete(tmp as int64)
-    noodle_free(tmp as int64)
+    noodle_free(tmp)
     ndb_sec_wipe(salt, 16); noodle_free(salt); ndb_sec_wipe(iv, 16); noodle_free(iv); ndb_sec_wipe(iv2, 16); noodle_free(iv2); ndb_sec_wipe(key, 32); noodle_free(key)
     ndb_sec_wipe(verifier, 32); noodle_free(verifier); ndb_sec_wipe(ct, ct_len); noodle_free(ct); ndb_sec_wipe(vbuf, 32); noodle_free(vbuf); ndb_sec_wipe(img, img_cap); noodle_free(img)
     return db
 }
 
-// intern fase 2: verify alléén (geen decrypt) — PRAGMA decrypt = 'pass'.
+// internal-ref fase 2: verify alléén (geen decrypt) — PRAGMA decrypt = 'pass'.
 // Return 1 = correcte passphrase, 0 = fout/geen NDB2-container.
 pub fn ndb_sec_check_passphrase(path: *int8, pass: *int8, pass_len: int64) -> int64 {
     let f: int64 = ndb_file_open(path as int64, 1)

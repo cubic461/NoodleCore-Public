@@ -54,7 +54,7 @@ fn repl_state_new() -> REPLState {
     s.functions = dict_new<string, FunctionInfo>()
     s.running = true
     s.prompt = "noodle> "
-    s.history = list_new<string>()
+    s.history = list_new(8)
     return s
 }
 
@@ -140,12 +140,12 @@ fn repl_evaluate(state: REPLState, input: string) -> REPLResult {
     
     // Check for let statement
     if string_starts_with(input, "let ") {
-        let rest = string_substring(input, 4)
+        let rest = string_substring(input, 4, string_len(input))   // NOO-3455: end-argument ontbrak (arity 3)
         let eq_pos = string_find(rest, " = ")
         
         if eq_pos >= 0 {
             let name = string_substring(rest, 0, eq_pos)
-            let value_str = string_substring(rest, eq_pos + 3)
+            let value_str = string_substring(rest, eq_pos + 3, string_len(rest))   // NOO-3455: end-argument ontbrak
             
             // Infer type (simplified)
             let t = INT_TYPE

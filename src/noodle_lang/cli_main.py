@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+
+# Copyright (c) 2025-2026 NoodleCore / Michael van Erp
+# SPDX-License-Identifier: MIT
+
 """
 Noodle Lang CLI - Command line interface for the Noodle programming language
 

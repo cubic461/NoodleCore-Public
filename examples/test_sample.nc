@@ -20,7 +20,7 @@ ai_hint: "Provides instant code quality feedback"
 
 provider ai_assistant
 provider: OpenAI
-model: example-model
+model: gpt-3.5-turbo
 role: "Code assistant"
 system_prompt: "Help with NoodleCore development"
 

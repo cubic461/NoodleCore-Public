@@ -241,7 +241,10 @@ pub fn wrap(s: string, max_width: int): list<string> {
     
     for word in words {
         let word_width = strwidth(word);
-        let space_width = if current_line.len() > 0 { 1 } else { 0 };
+        let space_width = 0;
+        if current_line.len() > 0 {
+            space_width = 1;
+        }
         
         if current_width + space_width + word_width <= max_width {
             if current_line.len() > 0 {

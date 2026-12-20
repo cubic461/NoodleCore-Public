@@ -553,8 +553,9 @@ fn args_version(parser: *ArgParser): str {
     if parser == null {
         return ""
     }
-    return string_concat(parser.name, " ")
-    return string_concat(return_value, parser.version)
+    // NOO-3455: was `return ..(parser.name, " ")` gevolgd door een dode regel met een
+    // niet-gedeclareerde `return_value`; bedoeling = "<name> <version>".
+    return string_concat(parser.name, string_concat(" ", parser.version))
 }
 
 // Print help

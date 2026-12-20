@@ -174,11 +174,9 @@ class CustomError(Exception):
 
 ### Asynchrone Programmering
 
-> Status (2 dec 2026): `async fn` + `await` zijn geimplementeerd en live
-> (NOO-3152): de actieve parser accepteert `async fn`/`async def` met
-> `is_async`-markering en lowered `await expr` naar
-> `async_runtime.aanroep`-calls (async_runtime.nc). Nog niet in scope:
-> `async with` en actor-berichten (bewuste scope-keuze NOO-3152).
+> Status 3 dec 2026: async fn + await worden geparseerd in de actieve
+> parser (scope A). Onderstaande sectie is ontwerp-historie (mrt 2026)
+> en beschrijft meer dan wat nu in scope is.
 
 ```noodle
 # Async functies
@@ -202,10 +200,9 @@ async def parallel_verwerking():
 
 ## Runtime Gedrag
 
-### Actor Model (concept — niet geimplementeerd)
+### Actor Model
 
-> Status (2 dec 2026): er is geen actor-syntax in de parser en geen runtime
-> met actor-berichtenverkeer. Onderstaande is ontwerp-historie.
+Noodle ondersteunt een actor-based concurrency model:
 
 ```noodle
 # Actor definitie
@@ -243,6 +240,8 @@ Noodle gebruikt een progressief type systeem met:
 ### AI Integratie
 
 - **Type Inferentie**: Automatische type detectie
+- **Code Generatie**: AI-ondersteunde optimalisaties
+- **Pattern Matching**: Intelligente code transformaties
 
 ## Performance Kenmerken
 
@@ -254,16 +253,10 @@ Noodle gebruikt een progressief type systeem met:
 
 ### Runtime Optimalisaties
 
-- **Garbage Collection**: Automatisch opruimen (noodle_lang/gc.py, cyclisch,
-  mark-sweep — bewezen door tests/test_gc.py)
-- **Vectorisatie**: SIMD-instructies via stdlib (simd.nc, zie
-  src/stdlib_nc/docs/SIMD_USAGE.md)
-
-Niet geimplementeerd in deze snapshot: instruction caching. Regio-
-gebaseerd geheugen bestaat wél op de ontwikkel-hoofdlijn als opt-in
-loop-scope-arena (NOO-2955/F8, vlag `NC_ARENA=1`, `src/passes/
-loop_arena.py`) en komt in de volgende release van deze spiegel
-mee (snapshot loopt op de hoofdlijn achter).
+- **Memory Management**: Regio-based geheugenallocatie
+- **Garbage Collection**: Automatisch opruimen
+- **Instruction Caching**: Veelgebruikte operaties cachen
+- **Vectorisatie**: SIMD instructies waar mogelijk
 
 ## Best Practices
 

@@ -1,4 +1,4 @@
-// noodledb_cdc.nc — intern: Event/Change Streams (CDC)
+// noodledb_cdc.nc — internal-ref: Event/Change Streams (CDC)
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
 // Row-level change capture met ring buffer. INSERT/UPDATE/DELETE op de SQL
@@ -55,7 +55,7 @@ type CdcEvent = struct {
     num_cols: int64,
     cols: *int64,        // owned kopie van kolom-waarden (num_cols x int64)
     seq: int64,          // global sequence number (LSN-stijl, 1-based)
-    src_db: int64,       // intern: bron-database (echo-filter replicatie)
+    src_db: int64,       // internal-ref: bron-database (echo-filter replicatie)
 }
 
 // ========================================
@@ -90,15 +90,15 @@ fn cdc_arr_set(arr: *int64, idx: int64, val: int64) -> void {
 fn cdc_free_event_at(idx: int64) -> void {
     let ev: *CdcEvent = ndb_ptr_add_bytes(g_cdc_events, idx * sizeof(CdcEvent)) as *CdcEvent
     if ev.table != null_ptr() {
-        noodle_free(ev.table as int64)
+        noodle_free(ev.table)
         ev.table = null_ptr()
     }
     if ev.cols != null_ptr() {
-        // intern: cols is een DIEPE kopie (emit) — heapish TEXT-cellen
+        // internal-ref: cols is een DIEPE kopie (emit) — heapish TEXT-cellen
         // zijn event-eigendom en mee te bevrijden vóór de array zelf.
         extern fn ndb_free_heap_cells_deep(cols: int64, n: int64) -> void
         ndb_free_heap_cells_deep(ev.cols as int64, ev.num_cols)
-        noodle_free(ev.cols as int64)
+        noodle_free(ev.cols)
         ev.cols = null_ptr()
     }
 }
@@ -141,7 +141,7 @@ pub fn ndb_cdc_clear() -> void {
 // Filter op table naam (table_len 0 = alle tabellen). Kopieert de naam.
 pub fn ndb_cdc_set_filter(table: *int8, table_len: int64) -> void {
     if g_cdc_filter != null_ptr() {
-        noodle_free(g_cdc_filter as int64)
+        noodle_free(g_cdc_filter)
         g_cdc_filter = null_ptr()
     }
     g_cdc_filter_len = 0
@@ -200,7 +200,7 @@ pub fn ndb_cdc_emit(table_name: *int8, table_len: int64, event_type: int64,
 
     if num_cols > 0 && cols != null_ptr() {
         ev.num_cols = num_cols
-        // intern: DIEPE kopie — TEXT-cellen zijn rij-eigendom en kunnen
+        // internal-ref: DIEPE kopie — TEXT-cellen zijn rij-eigendom en kunnen
         // vóór poll worden bevrijd (DELETE/UPDATE free-paden). Shallow
         // kopie gaf use-after-free in test_cdc_text_snapshot (ASAN).
         extern fn ndb_cdc_copy_cols_deep(cols: int64, n: int64) -> int64
@@ -312,7 +312,7 @@ pub fn ndb_cdc_ev_table_len(h: int64) -> int64 {
 }
 
 // Table naam pointer van event (owned door event; geldig tot ev_free).
-// intern: gebruikt door replication applier om ndb_find_table te callen.
+// internal-ref: gebruikt door replication applier om ndb_find_table te callen.
 pub fn ndb_cdc_ev_table_name(h: int64) -> *int8 {
     let ev: *CdcEvent = h as *CdcEvent
     return ev.table
@@ -330,19 +330,19 @@ pub fn ndb_cdc_ev_free(h: int64) -> void {
     let ev: *CdcEvent = h as *CdcEvent
     if ev == null_ptr() { return }
     if ev.table != null_ptr() {
-        noodle_free(ev.table as int64)
+        noodle_free(ev.table)
     }
     if ev.cols != null_ptr() {
-        // intern: diepe kopie → heapish TEXT-cellen meevrijgeven
+        // internal-ref: diepe kopie → heapish TEXT-cellen meevrijgeven
         extern fn ndb_free_heap_cells_deep(cols: int64, n: int64) -> void
         ndb_free_heap_cells_deep(ev.cols as int64, ev.num_cols)
-        noodle_free(ev.cols as int64)
+        noodle_free(ev.cols)
     }
     noodle_free(h)
 }
 
 // ========================================
-// intern FASE 3: REMOTE EVENT CONSTRUCTOR (NoodleNet transport)
+// internal-ref FASE 3: REMOTE EVENT CONSTRUCTOR (NoodleNet transport)
 // ========================================
 
 // Bouw een owned CdcEvent uit raw velden (van het wire-formaat ontvangen

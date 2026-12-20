@@ -1,14 +1,14 @@
 // Copyright (c) 2025-2026 NoodleCore / Michael van Erp
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-// pub_codemod.nc -- intern: pub-migratie codemod, geschreven in NC zelf.
+// pub_codemod.nc -- internal-ref: pub-migratie codemod, geschreven in NC zelf.
 //
 // Doel (ticket stap 2): scan .nc-bestanden, rapporteer welke top-level
 // fn-definities cross-file gebruikt worden -> auto-pub-advies. De analyse
 // draait VOLLEDIG in NC (deze module, meegelinkt in de NDB-dylib); de
 // ctypes-driver levert alleen bestandspaden aan en leest het rapport.
 //
-// Model (C-backend realiteit, nc_to_c.py intern):
+// Model (C-backend realiteit, nc_to_c.py internal-ref):
 //   - static-marking geldt alleen fn-DEFINITIES (_module_has_pub kijkt naar
 //     module.functions); top-level let wordt door de build al static gemaakt,
 //     structs zijn types zonder linkage. Analyse = fn-definities.
@@ -34,7 +34,7 @@
 //   Conservatief: name( in comments/strings telt mee (kan alleen maar meer
 //   pub suggereren, nooit minder -- veilige richting voor gedragbehoud).
 //
-// Conventies: helpers top-level, if-haakjes, geen append/push,
+// Conventies: helpers top-level (internal-ref), if-haakjes, geen append/push,
 // x = x + 1, lengtes expliciet, geen mutable top-level let (state-handle).
 
 // ========================================
@@ -469,7 +469,7 @@ pub fn pc_report(st: int64, path: *int8) -> int64 {
 }
 
 // ========================================
-// Apply (intern stap 2 vervolg): herschrijf de gescande bestanden
+// Apply (internal-ref stap 2 vervolg): herschrijf de gescande bestanden
 // ========================================
 // pc_apply(st, dry) -> totaal toegevoegde "pub "-prefixen, of negatieve fout.
 // Voor ELK bestand in de state: elke kolom-0 "fn NAAM("-def waarvan de naam
@@ -517,7 +517,7 @@ fn pc_def_lookup(st: int64, buf: int64, after: int64, n: int64, fid: int64, dry:
     if names[nid * 6 + 2] != fid { return -1 }
     if names[nid * 6 + 3] == 1 { return -1 }
     if names[nid * 6 + 5] != 1 { return -1 }
-    // intern: markeren ook in dry-mode — overloads (dezelfde naam meerdere
+    // internal-ref: markeren ook in dry-mode — overloads (dezelfde naam meerdere
     // keren op kolom-0, bv. push x5 in turboquant.nc) moeten 1x tellen, niet
     // per def. dry is forward-only: betekent "wat doet apply op deze state".
     names[nid * 6 + 3] = 1

@@ -1,12 +1,12 @@
 /*
- * ndb_parallel.c -- NDB Parallel Query Execution (intern, fase 1)
+ * ndb_parallel.c -- NDB Parallel Query Execution (internal-ref, fase 1)
  *
  * KILLER FEATURE: queries parallel over meerdere cores.
  *
- * Architectuur (intern fase 1):
+ * Architectuur (internal-ref fase 1):
  *   - Persistent pthread worker pool (lazy init bij eerste parallelle
  *     query; pool groeit monotoor, extra workers slapen).
- *   - Parallel two-phase scan over de columnar cache:
+ *   - Parallel two-phase scan over de columnar cache (internal-ref):
  *       fase 1: elke worker scant een contiguous row-range, schrijft
  *               matches in een PRIVATE buffer (geen locks in de hot loop);
  *       fase 2: main concateneert de buffers in worker-volgorde = row-
@@ -28,9 +28,9 @@
  *
  * Configuratie: PRAGMA threads = N  (N=0 uit, N>=1 aan met N participants,
  * N=-1 auto = fysieke cores). Default UIT (opt-in, zelfde discipline als
- * JIT intern). PRAGMA parallel_stats -> diagnostiek.
+ * JIT internal-ref). PRAGMA parallel_stats -> diagnostiek.
  *
- * Work-stealing scheduler + NUMA-aware = intern fase 2/3. Fase 1 gebruikt
+ * Work-stealing scheduler + NUMA-aware = internal-ref fase 2/3. Fase 1 gebruikt
  * static range partitioning — voldoende voor uniforme scans/aggregates.
  *
  * Copyright (c) 2026 Michael van Erp. All rights reserved.
@@ -108,7 +108,7 @@ typedef struct {
     pthread_t thread;
     int64_t   wid;
     int64_t   running;
-    int64_t   done_gen;   /* intern fix: epoch per worker */
+    int64_t   done_gen;   /* internal-ref fix: epoch per worker */
 } ParWorker;
 
 static ParWorker g_par_pool[PAR_MAX_WORKERS];
@@ -120,7 +120,7 @@ static pthread_cond_t  g_par_cv_done = PTHREAD_COND_INITIALIZER;
 static int64_t   g_par_generation = 0;
 static int64_t   g_par_shutdown = 0;
 
-/* ── intern: fork-veiligheid (27sep) ────────────────────────────────
+/* ── internal-ref: fork-veiligheid (27sep) ────────────────────────────────
  * g_par_mu + condvars zijn process-global; een fork terwijl de pool-mutex
  * vastzat levert het kind een dead-locked mutex (thread die hem vrij zou
  * geven bestaat daar niet). POSIX-herstel: atfork prepare lockt, parent
@@ -211,7 +211,7 @@ static int64_t par_pool_ensure(int64_t want) {
 
 /* Voer job uit met n_participants deelnemers (main = laatste wid).
  * Blokkeert tot alle workers klaar zijn.
- * intern fix: main houdt de mutex NIET vast tijdens zijn eigen chunk —
+ * internal-ref fix: main houdt de mutex NIET vast tijdens zijn eigen chunk —
  * anders kunnen workers niet starten tot main klaar is (speedup-cap ~2x,
  * gemeten: workers=2 was 5x LANGZAMER dan serieel). Per-worker done_gen
  * epoch i.p.v. gedeelde teller: geen reset-race tussen generaties. */
@@ -267,7 +267,7 @@ static int64_t par_decide(int64_t n_rows) {
 
 #define PAR_MAX_PREDS 16
 
-/* intern: persistente per-worker scan buffers (grow-only).
+/* internal-ref: persistente per-worker scan buffers (grow-only).
  * Fase 1 malloc'te/freede per call per worker een wbuf. Bij grote ranges
  * (>= mmap-drempel, bijv. 800KB x 21 workers) kostte ElKE call mmap+munmap,
  * zero-fill page faults en TLB-shootdowns over alle cores: gemeten 4.5x
@@ -689,7 +689,7 @@ int64_t ndb_par_aggregate(const int64_t* const* col_data, int64_t n_cols_avail,
     g_par_active_workers = participants;
     return n_rows;
 }
-/* ── Parallel materiaal-fase (intern fase 2) ─────────────────────────── */
+/* ── Parallel materiaal-fase (internal-ref fase 2) ─────────────────────────── */
 
 #define PAR_GATHER_MIN_ROWS 4096
 #define ROW_DATA_OFFSET_G 8   /* spiegelt ndb_columnar.c ROW_DATA_OFFSET */

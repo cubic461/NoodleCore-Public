@@ -1,4 +1,4 @@
-// noodledb_repl_net.nc - intern FASE 3: NoodleNet TCP replication transport
+// noodledb_repl_net.nc - internal-ref FASE 3: NoodleNet TCP replication transport
 // Vervangt de in-process pull-laag door ECHT cross-process TCP transport.
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
@@ -24,7 +24,7 @@
 extern fn noodle_alloc(size: int64) -> *int8
 extern fn noodle_free(ptr: int64)
 
-// TCP primitives (ndb_fast_stubs.c — intern FASE 3)
+// TCP primitives (ndb_fast_stubs.c — internal-ref FASE 3)
 extern fn ndb_tcp_listen_impl(port: int64) -> int64
 extern fn ndb_tcp_accept_impl(listen_fd: int64) -> int64
 extern fn ndb_tcp_connect_impl(host: *int8, port: int64) -> int64
@@ -145,13 +145,13 @@ fn replnet_serve_client(fd: int64) -> int64 {
                 free_handles(send_handles, nsend)
                 result = 0 - 1
             }
-            noodle_free(send_handles as int64)
-            noodle_free(handles as int64)
+            noodle_free(send_handles)
+            noodle_free(handles)
         } else {
             result = 0 - 1
         }
     }
-    noodle_free(hdr as int64)
+    noodle_free(hdr)
     return result
 }
 
@@ -188,7 +188,7 @@ fn process_events(fd: int64, send_handles: *int64, nsend: int64) -> int64 {
                             k = k + 1
                         }
                         okc = replnet_send_i64s(fd, cols, ncols)
-                        noodle_free(cols as int64)
+                        noodle_free(cols)
                     }
                     if okc == 1 {
                         sent = sent + 1
@@ -205,7 +205,7 @@ fn process_events(fd: int64, send_handles: *int64, nsend: int64) -> int64 {
         }
         i = i + 1
     }
-    noodle_free(meta as int64)
+    noodle_free(meta)
     return sent
 }
 
@@ -299,9 +299,9 @@ fn ndb_replnet_sync(host: *int8, port: int64, replica_db: *SqlDatabase) -> int64
         } else {
             applied = 0 - 1
         }
-        noodle_free(rhdr as int64)
+        noodle_free(rhdr)
     }
-    noodle_free(hdr as int64)
+    noodle_free(hdr)
     ndb_tcp_close_impl(fd)
     return applied
 }
@@ -364,9 +364,9 @@ fn apply_remote_events(fd: int64, count: int64, db: *SqlDatabase) -> int64 {
         }
         i = i + 1
     }
-    noodle_free(meta as int64)
-    noodle_free(tbuf as int64)
-    noodle_free(cols as int64)
+    noodle_free(meta)
+    noodle_free(tbuf)
+    noodle_free(cols)
     if fail == 1 {
         return 0 - 1
     }

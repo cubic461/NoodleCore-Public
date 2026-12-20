@@ -21,7 +21,7 @@ fn type_check_result_init(t: Type, valid: bool) -> TypeCheckResult {
     let result: TypeCheckResult
     result.type_obj = t
     result.is_valid = valid
-    result.errors = list_new<NoodleError>()
+    result.errors = list_new(8)
     return result
 }
 
@@ -77,7 +77,7 @@ fn type_registry_new() -> TypeRegistry {
     let reg: TypeRegistry
     reg.variables = dict_new<string, TypeInfo>()
     reg.functions = dict_new<string, FunctionInfo>()
-    reg.scopes = list_new<Dict<string, TypeInfo>>()
+    reg.scopes = list_new(8)
     return reg
 }
 
@@ -145,8 +145,8 @@ fn type_checker_new() -> TypeChecker {
     let tc: TypeChecker
     tc.registry = type_registry_new()
     tc.inference = type_inference_engine_new()
-    tc.errors = list_new<NoodleError>()
-    tc.warnings = list_new<NoodleError>()
+    tc.errors = list_new(8)
+    tc.warnings = list_new(8)
     tc.current_function = ""
     return tc
 }
@@ -183,7 +183,7 @@ fn type_checker_check_assignment(tc: TypeChecker, target: string, value_type: Ty
         // Undefined variable error
         let error = noodle_error_undefined_variable(target)
         list_push(tc.errors, error)
-        return type_check_result_with_errors(UNKNOWN_TYPE, false, tc.errors)
+        return type_check_result_with_errors(get_unknown_type(), false, tc.errors)
     }
     
     // Check mutability
@@ -206,9 +206,9 @@ fn type_checker_check_assignment(tc: TypeChecker, target: string, value_type: Ty
 
 fn type_checker_check_if_statement(tc: TypeChecker, cond_type: Type, then_type: Type, else_type: Type) -> TypeCheckResult {
     // Condition must be boolean
-    let unify_result = type_inference_unify(tc.inference, cond_type, BOOL_TYPE)
+    let unify_result = type_inference_unify(tc.inference, cond_type, BOOL_TYPE())
     if not unify_result.is_valid {
-        let error = noodle_error_type_mismatch(BOOL_TYPE, cond_type, "in if-conditie")
+        let error = noodle_error_type_mismatch(BOOL_TYPE(), cond_type, "in if-conditie")
         list_push(tc.errors, error)
     }
     
@@ -229,24 +229,24 @@ fn type_checker_check_if_statement(tc: TypeChecker, cond_type: Type, then_type: 
 
 fn type_checker_check_while_statement(tc: TypeChecker, cond_type: Type) -> TypeCheckResult {
     // Condition must be boolean
-    let unify_result = type_inference_unify(tc.inference, cond_type, BOOL_TYPE)
+    let unify_result = type_inference_unify(tc.inference, cond_type, BOOL_TYPE())
     if not unify_result.is_valid {
-        let error = noodle_error_type_mismatch(BOOL_TYPE, cond_type, "in while-conditie")
+        let error = noodle_error_type_mismatch(BOOL_TYPE(), cond_type, "in while-conditie")
         list_push(tc.errors, error)
     }
     
-    return type_check_result_init(NONE_TYPE, true)
+    return type_check_result_init(NONE_TYPE(), true)
 }
 
 fn type_checker_check_for_statement(tc: TypeChecker, cond_type: Type) -> TypeCheckResult {
     // Condition must be boolean
-    let unify_result = type_inference_unify(tc.inference, cond_type, BOOL_TYPE)
+    let unify_result = type_inference_unify(tc.inference, cond_type, BOOL_TYPE())
     if not unify_result.is_valid {
-        let error = noodle_error_type_mismatch(BOOL_TYPE, cond_type, "in for-conditie")
+        let error = noodle_error_type_mismatch(BOOL_TYPE(), cond_type, "in for-conditie")
         list_push(tc.errors, error)
     }
     
-    return type_check_result_init(NONE_TYPE, true)
+    return type_check_result_init(NONE_TYPE(), true)
 }
 
 fn type_checker_check_return_statement(tc: TypeChecker, value_type: Type) -> TypeCheckResult {
@@ -276,79 +276,79 @@ fn type_checker_check_binary_expression(tc: TypeChecker, left_type: Type, right_
     // Arithmetic operators: both sides must be int or float
     if op == "+" or op == "-" or op == "*" or op == "/" {
         // Try int first
-        let left_int = type_inference_unify(tc.inference, left_type, INT_TYPE)
-        let right_int = type_inference_unify(tc.inference, right_type, INT_TYPE)
+        let left_int = type_inference_unify(tc.inference, left_type, INT_TYPE())
+        let right_int = type_inference_unify(tc.inference, right_type, INT_TYPE())
         
         if left_int.is_valid and right_int.is_valid {
-            return type_check_result_init(INT_TYPE, true)
+            return type_check_result_init(INT_TYPE(), true)
         }
         
         // Try float
-        let left_float = type_inference_unify(tc.inference, left_type, FLOAT_TYPE)
-        let right_float = type_inference_unify(tc.inference, right_type, FLOAT_TYPE)
+        let left_float = type_inference_unify(tc.inference, left_type, FLOAT_TYPE())
+        let right_float = type_inference_unify(tc.inference, right_type, FLOAT_TYPE())
         
         if left_float.is_valid and right_float.is_valid {
-            return type_check_result_init(FLOAT_TYPE, true)
+            return type_check_result_init(FLOAT_TYPE(), true)
         }
         
-        let error = noodle_error_type_mismatch(INT_TYPE, left_type, "in binaire expressie")
+        let error = noodle_error_type_mismatch(INT_TYPE(), left_type, "in binaire expressie")
         list_push(tc.errors, error)
-        return type_check_result_with_errors(UNKNOWN_TYPE, false, tc.errors)
+        return type_check_result_with_errors(get_unknown_type(), false, tc.errors)
     }
     
     // Comparison operators: return bool
     if op == "==" or op == "!=" or op == "<" or op == ">" or op == "<=" or op == ">=" {
-        return type_check_result_init(BOOL_TYPE, true)
+        return type_check_result_init(BOOL_TYPE(), true)
     }
     
     // Logical operators: both sides must be bool
     if op == "and" or op == "or" {
-        let left_bool = type_inference_unify(tc.inference, left_type, BOOL_TYPE)
-        let right_bool = type_inference_unify(tc.inference, right_type, BOOL_TYPE)
+        let left_bool = type_inference_unify(tc.inference, left_type, BOOL_TYPE())
+        let right_bool = type_inference_unify(tc.inference, right_type, BOOL_TYPE())
         
         if left_bool.is_valid and right_bool.is_valid {
-            return type_check_result_init(BOOL_TYPE, true)
+            return type_check_result_init(BOOL_TYPE(), true)
         }
         
-        let error = noodle_error_type_mismatch(BOOL_TYPE, left_type, "in logische expressie")
+        let error = noodle_error_type_mismatch(BOOL_TYPE(), left_type, "in logische expressie")
         list_push(tc.errors, error)
-        return type_check_result_with_errors(UNKNOWN_TYPE, false, tc.errors)
+        return type_check_result_with_errors(get_unknown_type(), false, tc.errors)
     }
     
-    return type_check_result_init(UNKNOWN_TYPE, false)
+    return type_check_result_init(get_unknown_type(), false)
 }
 
 fn type_checker_check_unary_expression(tc: TypeChecker, operand_type: Type, op: string) -> TypeCheckResult {
     if op == "-" {
         // Negation: int or float
-        let int_result = type_inference_unify(tc.inference, operand_type, INT_TYPE)
+        let int_result = type_inference_unify(tc.inference, operand_type, INT_TYPE())
         if int_result.is_valid {
-            return type_check_result_init(INT_TYPE, true)
+            return type_check_result_init(INT_TYPE(), true)
         }
         
-        let float_result = type_inference_unify(tc.inference, operand_type, FLOAT_TYPE)
+        let float_result = type_inference_unify(tc.inference, operand_type, FLOAT_TYPE())
         if float_result.is_valid {
-            return type_check_result_init(FLOAT_TYPE, true)
+            return type_check_result_init(FLOAT_TYPE(), true)
         }
         
-        let error = noodle_error_type_mismatch(INT_TYPE, operand_type, "in unaire expressie")
+        let error = noodle_error_type_mismatch(INT_TYPE(), operand_type, "in unaire expressie")
         list_push(tc.errors, error)
-        return type_check_result_with_errors(UNKNOWN_TYPE, false, tc.errors)
+        return type_check_result_with_errors(get_unknown_type(), false, tc.errors)
     }
     
     if op == "not" {
         // Logical not: must be bool
-        let bool_result = type_inference_unify(tc.inference, operand_type, BOOL_TYPE)
+        let bool_result = type_inference_unify(tc.inference, operand_type, BOOL_TYPE())
         if bool_result.is_valid {
-            return type_check_result_init(BOOL_TYPE, true)
+            return type_check_result_init(BOOL_TYPE(), true)
         }
         
-        let error = noodle_error_type_mismatch(BOOL_TYPE, operand_type, "in logische expressie")
+        let error = noodle_error_type_mismatch(BOOL_TYPE(), operand_type, "in logische expressie")
         list_push(tc.errors, error)
-        return type_check_result_with_errors(UNKNOWN_TYPE, false, tc.errors)
+        return type_check_result_with_errors(get_unknown_type(), false, tc.errors)
     }
     
-    return type_check_result_init(UNKNOWN_TYPE, false)
+    return type_check_result_init(get_unknown_type(), false)
 }
 
 fn type_checker_check_function_call(tc: TypeChecker, func_name: string, arg_types: List<Type>) -> TypeCheckResult {
@@ -357,7 +357,7 @@ fn type_checker_check_function_call(tc: TypeChecker, func_name: string, arg_type
     if not type_is_valid(func_info.type_obj.base) {
         let error = noodle_error_undefined_function(func_name)
         list_push(tc.errors, error)
-        return type_check_result_with_errors(UNKNOWN_TYPE, false, tc.errors)
+        return type_check_result_with_errors(get_unknown_type(), false, tc.errors)
     }
     
     // Check argument count
@@ -402,12 +402,12 @@ fn type_checker_check_identifier(tc: TypeChecker, name: string) -> TypeCheckResu
     
     let error = noodle_error_undefined_variable(name)
     list_push(tc.errors, error)
-    return type_check_result_with_errors(UNKNOWN_TYPE, false, tc.errors)
+    return type_check_result_with_errors(get_unknown_type(), false, tc.errors)
 }
 
 fn type_checker_check_array_literal(tc: TypeChecker, element_types: List<Type>) -> TypeCheckResult {
     if list_len(element_types) == 0 {
-        return type_check_result_init(array_type_new(UNKNOWN_TYPE), true)
+        return type_check_result_init(array_type_new(get_unknown_type()), true)
     }
     
     // All elements should have the same type
@@ -428,9 +428,9 @@ fn type_checker_check_array_literal(tc: TypeChecker, element_types: List<Type>) 
 
 fn type_checker_check_array_index(tc: TypeChecker, array_type: Type, index_type: Type) -> TypeCheckResult {
     // Index must be int
-    let unify_result = type_inference_unify(tc.inference, index_type, INT_TYPE)
+    let unify_result = type_inference_unify(tc.inference, index_type, INT_TYPE())
     if not unify_result.is_valid {
-        let error = noodle_error_type_mismatch(INT_TYPE, index_type, "in array index")
+        let error = noodle_error_type_mismatch(INT_TYPE(), index_type, "in array index")
         list_push(tc.errors, error)
     }
     
@@ -439,29 +439,29 @@ fn type_checker_check_array_index(tc: TypeChecker, array_type: Type, index_type:
         return type_check_result_init(array_type.element_type, true)
     }
     
-    return type_check_result_init(UNKNOWN_TYPE, false)
+    return type_check_result_init(get_unknown_type(), false)
 }
 
 // ==================== LITERAL TYPE CHECKERS ====================
 
 fn type_checker_check_number_literal(value: int) -> TypeCheckResult {
-    return type_check_result_init(INT_TYPE, true)
+    return type_check_result_init(INT_TYPE(), true)
 }
 
 fn type_checker_check_float_literal(value: float) -> TypeCheckResult {
-    return type_check_result_init(FLOAT_TYPE, true)
+    return type_check_result_init(FLOAT_TYPE(), true)
 }
 
 fn type_checker_check_string_literal(value: string) -> TypeCheckResult {
-    return type_check_result_init(STRING_TYPE, true)
+    return type_check_result_init(STRING_TYPE(), true)
 }
 
 fn type_checker_check_boolean_literal(value: bool) -> TypeCheckResult {
-    return type_check_result_init(BOOL_TYPE, true)
+    return type_check_result_init(BOOL_TYPE(), true)
 }
 
 fn type_checker_check_none_literal() -> TypeCheckResult {
-    return type_check_result_init(NONE_TYPE, true)
+    return type_check_result_init(NONE_TYPE(), true)
 }
 
 // ==================== PROGRAM TYPE CHECKER ====================
@@ -476,10 +476,10 @@ fn type_checker_check_program(tc: TypeChecker, statements: List<Any>) -> TypeChe
     }
     
     if list_len(tc.errors) > 0 {
-        return type_check_result_with_errors(NONE_TYPE, false, tc.errors)
+        return type_check_result_with_errors(NONE_TYPE(), false, tc.errors)
     }
     
-    return type_check_result_init(NONE_TYPE, true)
+    return type_check_result_init(NONE_TYPE(), true)
 }
 
 // ==================== UTILITY FUNCTIONS ====================
@@ -493,7 +493,7 @@ fn type_checker_get_error_count(tc: TypeChecker) -> int {
 }
 
 fn type_checker_clear_errors(tc: TypeChecker) {
-    tc.errors = list_new<NoodleError>()
+    tc.errors = list_new(8)
 }
 
 fn type_checker_get_all_variables(tc: TypeChecker) -> Dict<string, TypeInfo> {

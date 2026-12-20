@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 NoodleCore / Michael van Erp
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-// intern microbenchmarks — taal-overhead meting (NC vs handgeschreven C)
+// internal-ref microbenchmarks — taal-overhead meting (NC vs handgeschreven C)
 // Elk scenario: zelfde workload in NC en in C, zelfde -O3 -march=native vlaggen.
 
 // 1. ALLOC: 100k allocs van 8 elementen (calloc path)
@@ -76,7 +76,12 @@ fn bench_nogc() -> i64 {
 }
 
 // Dispatcher: 1 argument kiest scenario (zoals originele suite: print resultaat)
-fn main(argc: i64) -> i64 {
+// internal-ref: main(argc) conflictte met de codegen-entrada _noodle_main(void);
+// nu de standaard-entrada + nc_argc() (pariteit mysql2ndb/lexer).
+extern fn nc_argc(): int64
+
+fn _noodle_main() -> int64 {
+    let argc: int64 = nc_argc()
     if argc == 1 {
         return bench_alloc()
     }

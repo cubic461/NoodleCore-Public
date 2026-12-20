@@ -1,5 +1,5 @@
 // ============================================================================
-// noodledb_hnsw.nc — intern: HNSW-vector-index gekoppeld aan SQL VECTOR-type.
+// noodledb_hnsw.nc — internal-ref: HNSW-vector-index gekoppeld aan SQL VECTOR-type.
 //
 // DOEL (ticket): ANN-query via HNSW i.p.v. brute-force scan.
 //   - CREATE INDEX ... USING hnsw op VECTOR-kolom (SQL-DDL)
@@ -12,13 +12,13 @@
 //   - vector = f64[] in SqlRow.data[col] (int64-cel = vec-ptr; dim op ptr-8;
 //     layout zie noodledb_vector.c — ptr wijst naar de doubles)
 //   - metric = 1 - cosine-similarity (afstand in [0,2]) —zelfde metriek als
-//     het bestaande similarity()/cosine()-KNN-pad, zodat HNSW-top-k
+//     het bestaande similarity()/cosine()-KNN-pad (internal-ref), zodat HNSW-top-k
 //     dezelfde rangschikking geeft als brute-force (approximatief in DEKKING,
 //     niet in metriek).
 //   - node-id = index in per-index arrays; nodes_[i] = row-ptr. De executor
 //     levert alleen row-ptrs; de index leent de vectoren (row-owned).
 //
-// Geheugen-layout per index (intern parallel-array idioom):
+// Geheugen-layout per index (internal-ref parallel-array idioom):
 //   nodes/vecs/levels/nlinks  : per node (groei ×2)
 //   per-node link-array (nlinks[i]): [M0 slots laag 0][M slots laag 1]...
 //     slot-waarde: node-id of -1 (leeg); count = scan tot eerste -1
@@ -35,7 +35,7 @@ extern fn ndb_ptr_add_bytes(base: int64, off: int64) -> int64
 extern fn string_n_equals(a: *int8, b: *int8, len: int64) -> int64
 extern fn string_dup_len(src: *int8, len: int64) -> *int8
 
-// ---- f64-stubs (ndb_fast_stubs.c; intern ABI: raw IEEE754-bits) ----
+// ---- f64-stubs (ndb_fast_stubs.c; internal-ref ABI: raw IEEE754-bits) ----
 extern fn ndb_fadd(a: int64, b: int64) -> int64
 extern fn ndb_fmul(a: int64, b: int64) -> int64
 extern fn ndb_fdiv(a: int64, b: int64) -> int64
@@ -667,7 +667,7 @@ pub fn ndb579_build(table_ptr: int64, col_idx: int64, name_ptr: *int8, name_len:
             g_hnsw_n = g_hnsw_n + 1
         }
     }
-    // velden zetten (intern: alles expliciet)
+    // velden zetten (internal-ref: alles expliciet)
     slot.table_ptr = table_ptr
     slot.col_idx = col_idx
     slot.idx_name = 0

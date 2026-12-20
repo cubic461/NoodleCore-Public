@@ -224,7 +224,19 @@ let gc_alloc_since_collect: int64 = 0
 let gc_next_id: int64 = 1
 
 // Lock state (simple spinlock for now)
+// gc_lock bevat het ADRES van het int64 lock-woord (NOO-3455, 4e poort 5dec):
+// atomic_compare_exchange heeft een pointer nodig; de oude waarde 0 gaf een
+// dereference van adres 0. De cel wordt lazy gealloceerd (zie gc_lock_cell).
 let gc_lock: int64 = 0
+
+fn gc_lock_cell(): int64 {
+    if (gc_lock == 0) {
+        let cell: [int64] = alloc(1)
+        // Een NC-array-pointer wijst naar de 2-woorden header; element 0 zit op +16 bytes
+        gc_lock = (cell as int64) + 16
+    }
+    return gc_lock
+}
 
 // Enabled flag
 let gc_enabled: bool = true
@@ -235,21 +247,48 @@ let gc_enabled: bool = true
 
 fn gc_lock_acquire(): void {
     // Simple spinlock - will upgrade to proper mutex later
-    while atomic_compare_exchange(gc_lock, 0, 1) != 0 {
+    let cell: int64 = gc_lock_cell()
+    while nc_atomic_compare_exchange(cell, 0, 1) != 0 {
         // Spin
     }
 }
 
 fn gc_lock_release(): void {
-    gc_lock = 0
+    if (gc_lock != 0) {
+        let p: *int64 = gc_lock as *int64
+        *p = 0
+    }
 }
 
 // ========================================
 // INITIALIZATION
 // ========================================
 
+// Default-configuratie (zelfde waarden als het voorbeeld in test_gc_cycles.nc).
+// Opgebouwd via alloc + veld-toewijzing: NC heeft geen struct-literal.
+fn gc_default_config(): *GCConfig {
+    let raw: [int64] = alloc(8)
+    // Een NC-array-pointer wijst naar de 2-woorden header; data zit op +16 bytes
+    let cfg: *GCConfig = ((raw as int64) + 16) as *GCConfig
+    cfg.max_memory_mb = 256
+    cfg.young_threshold = 8192
+    cfg.old_threshold = 32768
+    cfg.memory_pressure_threshold = 90
+    cfg.incremental_step_size = 16
+    cfg.incremental_time_budget_ms = 5
+    cfg.debug_mode = false
+    return cfg
+}
+
 pub fn gc_init(config: GCConfig): void {
-    gc_config = config
+    // gc_init(0) (entry-wrapper van public_runner) gaf gc_config = NULL, waarna
+    // ELKE gc_alloc NULL+8 derefte in gc_maybe_trigger_collection
+    // (NOO-3455, 4e poort 5dec). Een null-config krijgt nu de default.
+    if (config == null) {
+        gc_config = gc_default_config()
+    } else {
+        gc_config = config
+    }
     gc_objects = null
     gc_object_count = 0
     
@@ -314,7 +353,11 @@ pub fn gc_alloc(size_bytes: int64, type_info: *TypeInfo, permanent: bool): *GCOb
     gc_lock_acquire()
     
     // Compute total size (header + data)
-    let header_size: int64 = 128  // Size of GCObject struct
+    // NOO-3455 (poort 4): 128 was KLEINER dan de echte struct (21 velden * 8 = 168,
+    // data-veld op offset 160). obj.data = ptr + 128 liet het gebruikersobject
+    // beginnen op gc_obj.next: de globale-lijst-koppeling (gc_objects.prev = obj)
+    // schreef dan in veld 1 van ELKE lijst (length) -> oneindige lus in list_copy.
+    let header_size: int64 = 168  // Size of GCObject struct (21 velden * 8)
     let total_size: int64 = header_size + size_bytes
     
     // Align to 16 bytes
@@ -1177,4 +1220,8 @@ fn gc_force_collect(): int64 {
 // ========================================
 
 extern fn time_now_ns(): int64
-extern fn atomic_compare_exchange(ptr: int64, expected: int64, new_val: int64): int64
+// Unieke naam: `atomic_compare_exchange` botst met de NC-functie uit
+// concurrent.nc (AtomicInteger-methode, non-static C-symbol) die deze extern
+// wegschaduwt en bij ptr=0 op NULL dereferenceert (NOO-3455, 4e poort 5dec).
+// Implementatie: nc_atomic_compare_exchange in nc_runtime_prims.c.
+extern fn nc_atomic_compare_exchange(ptr: int64, expected: int64, new_val: int64): int64

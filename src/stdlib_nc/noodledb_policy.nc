@@ -1,9 +1,9 @@
-// noodledb_policy.nc — intern fase 1: policy-engine in de transactionele laag
+// noodledb_policy.nc — internal-ref fase 1: policy-engine in de transactionele laag
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
 // Mutaties buiten de desired state worden VÓÓR executie geweigerd: policy
 // als constraint OP de opslaglaag zelf (vs Ansible/Puppet = post-hoc repair,
-// osquery = read-only). NDB-uniek (intern, intern fase-1-bewijs).
+// osquery = read-only). NDB-uniek (internal-ref, internal-ref fase-1-bewijs).
 //
 // Desired-state-store <db>.policy (binair):
 //   magic  : "NDBPOL1" (7 bytes)
@@ -13,7 +13,7 @@
 // Mutatie-type bits: CREATE=1 WRITE=2 RENAME=4 UNLINK=8.
 // Evaluatie: langst-matchend patroon wint; geen match = WEIGEREN
 // (deny-by-default). Engine default UIT — actief na ndb_policy_open
-// (zelfde opt-in-conventie als intern: additief, geen protocolbreuk).
+// (zelfde opt-in-conventie als internal-ref: additief, geen protocolbreuk).
 // Weigering EN acceptatie onder actieve policy -> keten-entry
 // (type 6 = DENY, type 7 = ALLOW) via ndb_ledger_append.
 //
@@ -37,7 +37,7 @@ let NDB1296_WRITE: int64 = 2
 let NDB1296_RENAME: int64 = 4
 let NDB1296_UNLINK: int64 = 8
 
-// keten-entry types (intern-ledger; 6/7 nieuw voor intern)
+// keten-entry types (internal-ref-ledger; 6/7 nieuw voor internal-ref)
 let POL_LEDG_DENY: int64 = 6
 let POL_LEDG_ALLOW: int64 = 7
 
@@ -291,7 +291,7 @@ fn ndb_pol_grow(need: int64) -> int64 {
         na[i] = g_pol_recs[i]
         i = i + 1
     }
-    if g_pol_recs != null_ptr() { noodle_free(g_pol_recs as int64) }
+    if g_pol_recs != null_ptr() { noodle_free(g_pol_recs) }
     g_pol_recs = na
     g_pol_cap = newcap
     return 0
@@ -400,14 +400,14 @@ pub fn ndb_policy_save(db_path: *int8) -> int64 {
     pathbuf[plen + 7] = 0
     let fh: int64 = ndb_file_open(pathbuf as int64, 2)
     if fh <= 0 {
-        noodle_free(pathbuf as int64)
+        noodle_free(pathbuf)
         return 0 - 3
     }
     // scratch: magic + count + per-record velden
     let scratch: *int8 = noodle_alloc(64)
     if scratch == null_ptr() {
         ndb_file_close(fh)
-        noodle_free(pathbuf as int64)
+        noodle_free(pathbuf)
         return 0 - 2
     }
     // magic "NDBPOL1"
@@ -419,9 +419,9 @@ pub fn ndb_policy_save(db_path: *int8) -> int64 {
     ndb_byte_set(scratch as int64, 5, 76)
     ndb_byte_set(scratch as int64, 6, 49)
     if ndb_file_write_bytes(fh, scratch as int64, 7) != 0 {
-        noodle_free(scratch as int64)
+        noodle_free(scratch)
         ndb_file_close(fh)
-        noodle_free(pathbuf as int64)
+        noodle_free(pathbuf)
         return 0 - 4
     }
     // count als 8 text bytes? Nee: read_i64-pad vereist raw i64. Wij schrijven
@@ -432,9 +432,9 @@ pub fn ndb_policy_save(db_path: *int8) -> int64 {
         ci = ci + 1
     }
     if ndb_file_write_bytes(fh, scratch as int64, 8) != 0 {
-        noodle_free(scratch as int64)
+        noodle_free(scratch)
         ndb_file_close(fh)
-        noodle_free(pathbuf as int64)
+        noodle_free(pathbuf)
         return 0 - 4
     }
     // records
@@ -452,16 +452,16 @@ pub fn ndb_policy_save(db_path: *int8) -> int64 {
             ki = ki + 1
         }
         if ndb_file_write_bytes(fh, scratch as int64, 8) != 0 {
-            noodle_free(scratch as int64)
+            noodle_free(scratch)
             ndb_file_close(fh)
-            noodle_free(pathbuf as int64)
+            noodle_free(pathbuf)
             return 0 - 4
         }
         if pat_len > 0 {
             if ndb_file_write_bytes(fh, pat_ptr, pat_len) != 0 {
-                noodle_free(scratch as int64)
+                noodle_free(scratch)
                 ndb_file_close(fh)
-                noodle_free(pathbuf as int64)
+                noodle_free(pathbuf)
                 return 0 - 4
             }
         }
@@ -472,9 +472,9 @@ pub fn ndb_policy_save(db_path: *int8) -> int64 {
             mi = mi + 1
         }
         if ndb_file_write_bytes(fh, scratch as int64, 8) != 0 {
-            noodle_free(scratch as int64)
+            noodle_free(scratch)
             ndb_file_close(fh)
-            noodle_free(pathbuf as int64)
+            noodle_free(pathbuf)
             return 0 - 4
         }
         // prefix
@@ -484,17 +484,17 @@ pub fn ndb_policy_save(db_path: *int8) -> int64 {
             pi = pi + 1
         }
         if ndb_file_write_bytes(fh, scratch as int64, 8) != 0 {
-            noodle_free(scratch as int64)
+            noodle_free(scratch)
             ndb_file_close(fh)
-            noodle_free(pathbuf as int64)
+            noodle_free(pathbuf)
             return 0 - 4
         }
         r = r + 1
     }
     ndb_file_sync(fh)
     ndb_file_close(fh)
-    noodle_free(scratch as int64)
-    noodle_free(pathbuf as int64)
+    noodle_free(scratch)
+    noodle_free(pathbuf)
     return 0
 }
 
@@ -524,33 +524,33 @@ pub fn ndb_policy_load(db_path: *int8) -> int64 {
     let fh: int64 = ndb_file_open(pathbuf as int64, 1)
     if fh <= 0 {
         // geen policy-bestand: lege set (deny-all zodra actief)
-        noodle_free(pathbuf as int64)
+        noodle_free(pathbuf)
         g_pol_n = 0
         return 0
     }
     let mbuf: *int8 = noodle_alloc(8)
     if mbuf == null_ptr() {
         ndb_file_close(fh)
-        noodle_free(pathbuf as int64)
+        noodle_free(pathbuf)
         return 0 - 2
     }
     if ndb_file_read_bytes(fh, mbuf as int64, 7) != 7 {
-        noodle_free(mbuf as int64)
+        noodle_free(mbuf)
         ndb_file_close(fh)
-        noodle_free(pathbuf as int64)
+        noodle_free(pathbuf)
         return 0 - 4
     }
     if ndb_pol_magic_ok(mbuf as int64) != 1 {
-        noodle_free(mbuf as int64)
+        noodle_free(mbuf)
         ndb_file_close(fh)
-        noodle_free(pathbuf as int64)
+        noodle_free(pathbuf)
         return 0 - 5
     }
     let count: int64 = ndb_file_read_i64(fh)
     if count < 0 || count > 4096 {
-        noodle_free(mbuf as int64)
+        noodle_free(mbuf)
         ndb_file_close(fh)
-        noodle_free(pathbuf as int64)
+        noodle_free(pathbuf)
         return 0 - 6
     }
     // reset set
@@ -558,34 +558,34 @@ pub fn ndb_policy_load(db_path: *int8) -> int64 {
     if count > 0 {
         let grc: int64 = ndb_pol_grow(count)
         if grc != 0 {
-            noodle_free(mbuf as int64)
+            noodle_free(mbuf)
             ndb_file_close(fh)
-            noodle_free(pathbuf as int64)
+            noodle_free(pathbuf)
             return grc
         }
     }
     let patbuf: *int8 = noodle_alloc(256)
     if patbuf == null_ptr() {
-        noodle_free(mbuf as int64)
+        noodle_free(mbuf)
         ndb_file_close(fh)
-        noodle_free(pathbuf as int64)
+        noodle_free(pathbuf)
         return 0 - 2
     }
     let r: int64 = 0
     while r < count {
         let pl: int64 = ndb_file_read_i64(fh)
         if pl <= 0 || pl > 128 {
-            noodle_free(patbuf as int64)
-            noodle_free(mbuf as int64)
+            noodle_free(patbuf)
+            noodle_free(mbuf)
             ndb_file_close(fh)
-            noodle_free(pathbuf as int64)
+            noodle_free(pathbuf)
             return 0 - 6
         }
         if ndb_file_read_bytes(fh, patbuf as int64, pl) != pl {
-            noodle_free(patbuf as int64)
-            noodle_free(mbuf as int64)
+            noodle_free(patbuf)
+            noodle_free(mbuf)
             ndb_file_close(fh)
-            noodle_free(pathbuf as int64)
+            noodle_free(pathbuf)
             return 0 - 4
         }
         let mask: int64 = ndb_file_read_i64(fh)
@@ -594,10 +594,10 @@ pub fn ndb_policy_load(db_path: *int8) -> int64 {
         let base: int64 = g_pol_n * POL_SLOTS
         let own: *int8 = noodle_alloc(pl + 1)
         if own == null_ptr() {
-            noodle_free(patbuf as int64)
-            noodle_free(mbuf as int64)
+            noodle_free(patbuf)
+            noodle_free(mbuf)
             ndb_file_close(fh)
-            noodle_free(pathbuf as int64)
+            noodle_free(pathbuf)
             return 0 - 2
         }
         let k: int64 = 0
@@ -613,10 +613,10 @@ pub fn ndb_policy_load(db_path: *int8) -> int64 {
         g_pol_n = g_pol_n + 1
         r = r + 1
     }
-    noodle_free(patbuf as int64)
-    noodle_free(mbuf as int64)
+    noodle_free(patbuf)
+    noodle_free(mbuf)
     ndb_file_close(fh)
-    noodle_free(pathbuf as int64)
+    noodle_free(pathbuf)
     return 0
 }
 

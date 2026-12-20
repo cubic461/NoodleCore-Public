@@ -104,6 +104,8 @@ class TokenType(Enum):
     TRAIN = "TRAIN"    # Training keyword
     FOREIGN = "FOREIGN"  # Multi-language support keyword
     LOOP = "LOOP"  # Infinite loop keyword
+    PUB = "PUB"  # internal-ref: public visibility modifier
+    PRIV = "PRIV"  # internal-ref: private struct-field modifier
 
     # Literals
     IDENTIFIER = "IDENTIFIER"
@@ -114,7 +116,7 @@ class TokenType(Enum):
     PLUS = "PLUS"
     MINUS = "MINUS"
     MULTIPLY = "MULTIPLY"
-    POWER = "POWER"  # intern: '**' exponentiation (was stille '*'-'*' = deref-mul)
+    POWER = "POWER"  # internal-ref: '**' exponentiation (was: geen token → * + deref)
     DIVIDE = "DIVIDE"
     MODULO = "MODULO"
     ASSIGN = "ASSIGN"
@@ -269,6 +271,8 @@ class NoodleLexer:
         'train': TokenType.TRAIN,    # AI training keyword
         'foreign': TokenType.FOREIGN,  # Multi-language support keyword
         'loop': TokenType.LOOP,  # Infinite loop
+        'pub': TokenType.PUB,  # internal-ref: public visibility modifier
+        'priv': TokenType.PRIV,  # internal-ref: private struct-field modifier
         'python': TokenType.IDENTIFIER,  # Language identifiers
         'js': TokenType.IDENTIFIER,
         'javascript': TokenType.IDENTIFIER,
@@ -312,7 +316,6 @@ class NoodleLexer:
     # Multi-character operators
     MULTI_CHAR_OPERATORS = {
         ':=': TokenType.WALRUS,  # Variable declaration with assignment
-        '**': TokenType.POWER,  # intern: exponentiation — vóór '//' en '*' getest (langste eerst)
         '==': TokenType.EQ,
         '!=': TokenType.NE,
         '<=': TokenType.LE,
@@ -325,6 +328,10 @@ class NoodleLexer:
         '=>': TokenType.FAT_ARROW,  # Arrow function bodies: fn add(a, b) => a + b
         '::': TokenType.DOUBLE_COLON,
         '//': TokenType.DIVIDE,
+        # internal-ref: '**' moest vóór '*' gematcht worden (langste eerst) —
+        # anders lexet de lexer `x ** 0.5` als `x * (*0.5)` en wordt de
+        # tweede '*' een deref: ** degradeerde stil tot vermenigvuldiging.
+        '**': TokenType.POWER,
         '...': TokenType.DOTDOTDOT,  # Variadic functions
         '..': TokenType.DOTDOT,  # Range operator
         '??': TokenType.NULL_COALESCE,  # Null coalescing operator
@@ -574,6 +581,34 @@ class NoodleLexer:
                     value += '\\'
                 elif escape_char == quote_char:
                     value += quote_char
+                elif escape_char == 'u':
+                    # NOO-3455: unicode escape \uXXXX (bv. '\ufeff' BOM in lexer.nc)
+                    # Position is on 'u', read 4 hex chars AFTER it
+                    hex_start = self.position + 1
+                    hex_digits = self.source[hex_start:hex_start + 4] if hex_start + 4 <= len(self.source) else self.source[hex_start:]
+                    if len(hex_digits) == 4 and all(c in '0123456789abcdefABCDEF' for c in hex_digits):
+                        value += chr(int(hex_digits, 16))
+                        self.position += 4
+                        self.column += 4
+                    else:
+                        location = SourceLocation(self.filename, self.line, self.column, self.position)
+                        error = LexerError(
+                            error_code=ErrorCode.INVALID_ESCAPE_SEQUENCE,
+                            message=f"Invalid unicode escape sequence: \\u{hex_digits}",
+                            location=location,
+                            severity="error",
+                            source_lines=build_source_context(self.source, location),
+                            suggestions=[
+                                ErrorSuggestion(
+                                    message="Use four hex digits after \\u (e.g., \\uFEFF)",
+                                    confidence=0.9
+                                )
+                            ],
+                            help_text="Unicode escape sequences must be in the format \\uNNNN"
+                        )
+                        self.errors.append(error)
+                        self.error_reporter.add_error(error)
+                        value += escape_char
                 elif escape_char == 'x':
                     # Hex escape sequence: \xNN
                     # Position is on 'x', read 2 chars AFTER it
@@ -716,6 +751,12 @@ class NoodleLexer:
             while self.position < len(stripped):
                 self._skip_whitespace_inline()
                 
+                # NOO-3455: skip_whitespace kan op het regel-eind uitkomen
+                # (trailing space) — dan is deze regel klaar, lees NIET voorbij
+                # het einde ('\0' phantom-fout).
+                if self.position >= len(stripped):
+                    break
+                
                 # Skip comments
                 if self._current_char() == '/' and self._peek_char() == '/':
                     break  # Rest of line is comment
@@ -761,7 +802,7 @@ class NoodleLexer:
                     continue
                 
                 # Unknown character
-                self.errors.append(f"Unknown character: {current_char}")
+                self.errors.append(f"Unknown character: {current_char!r} (line {line_num} pos={self.position}/{len(stripped)} tail={stripped[-12:]!r})")
                 self.position += 1
             
             # After tokenizing the line, update brace/bracket depth by

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Noodle Lang::FFI - Foreign Function Interface
-Copyright (c) 2025-2026 Michael van Erp. All rights reserved.
+Copyright (c) 2025 Michael van Erp. All rights reserved.
 
 This file is part of the NoodleCore project.
 Licensed under the PolyForm Noncommercial License 1.0.0 - see LICENSE file for details.
@@ -777,7 +777,7 @@ def _converteer_naar_python(waarde: Any, doel_type: Optional[type] = None) -> An
     
     if isinstance(waarde, c_char):
         raw = waarde.value
-        # Null-contract: geen waarde of NUL-byte (b'\x00' is truthy!) -> None (NOO-1557)
+        # Null-contract: geen waarde óf NUL-byte (b'\x00' is truthy!) → None (internal-ref)
         if not raw or raw == b'\x00':
             return None
         return raw.decode('ascii', errors='replace')
@@ -1391,7 +1391,7 @@ class FFI:
             ptr = ffi.malloc(100)
             ffi.free(ptr)
         """
-        if ptr is None or ptr.value is None or ptr.value == 0:
+        if ptr is None or not ptr.value:
             return
         
         try:
@@ -1473,7 +1473,7 @@ class FFI:
             ffi.write_string(ptr, "Hello")
             s = ffi.read_string(ptr)  # "Hello"
         """
-        if ptr is None or ptr.value is None or ptr.value == 0:
+        if ptr is None or not ptr.value:
             return ""
         
         try:
@@ -1501,7 +1501,7 @@ class FFI:
             ptr = ffi.malloc(100)
             ffi.write_string(ptr, "Hello World!")
         """
-        if ptr is None or ptr.value is None or ptr.value == 0:
+        if ptr is None or not ptr.value:
             raise FoutMemory("Ongeldige pointer voor write_string")
         
         try:
@@ -1519,25 +1519,25 @@ class FFI:
     
     def read_int(self, ptr: c_void_p) -> int:
         """Lees integer van pointer"""
-        if ptr is None or ptr.value is None or ptr.value == 0:
+        if ptr is None or not ptr.value:
             raise FoutMemory("Ongeldige pointer")
         return cast(ptr, POINTER(c_int)).contents.value
     
     def write_int(self, ptr: c_void_p, value: int) -> None:
         """Schrijf integer naar pointer"""
-        if ptr is None or ptr.value is None or ptr.value == 0:
+        if ptr is None or not ptr.value:
             raise FoutMemory("Ongeldige pointer")
         cast(ptr, POINTER(c_int)).contents.value = value
     
     def read_float(self, ptr: c_void_p) -> float:
         """Lees float van pointer"""
-        if ptr is None or ptr.value is None or ptr.value == 0:
+        if ptr is None or not ptr.value:
             raise FoutMemory("Ongeldige pointer")
         return cast(ptr, POINTER(c_float)).contents.value
     
     def write_float(self, ptr: c_void_p, value: float) -> None:
         """Schrijf float naar pointer"""
-        if ptr is None or ptr.value is None or ptr.value == 0:
+        if ptr is None or not ptr.value:
             raise FoutMemory("Ongeldige pointer")
         cast(ptr, POINTER(c_float)).contents.value = value
     

@@ -1,4 +1,4 @@
-// noodledb_graph.nc — intern: Native graph engine (nodes, edges, traversals)
+// noodledb_graph.nc — internal-ref: Native graph engine (nodes, edges, traversals)
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
 // Fase 1: graph storage + adjacency (forward/reverse) + BFS/Dijkstra.
@@ -18,7 +18,7 @@
 //
 // CODEGEN NOTE: parameternamen src/dst (NIET from/to — die confligeren met
 // de range-syntax keywords in de NC parser en laten statements stilletjes
-// verdwijnen in nc_to_c.py codegen, intern bevonden).
+// verdwijnen in nc_to_c.py codegen, internal-ref bevonden).
 
 extern fn noodle_alloc(size: int64) -> *int8
 extern fn noodle_free(ptr: int64)
@@ -78,7 +78,7 @@ fn graph_arr_grow(old: *int64, old_cap: int64, new_cap: int64, fill: int64) -> *
         graph_arr_set(new_arr, i, fill)
         i = i + 1
     }
-    noodle_free(old as int64)
+    noodle_free(old)
     return new_arr
 }
 
@@ -146,15 +146,15 @@ pub fn graph_free(g: int64) -> void {
         }
         i = i + 1
     }
-    noodle_free(gr.n_label as int64)
-    noodle_free(gr.adjf as int64)
-    noodle_free(gr.adjr as int64)
-    noodle_free(gr.e_src as int64)
-    noodle_free(gr.e_dst as int64)
-    noodle_free(gr.e_weight as int64)
-    noodle_free(gr.e_label as int64)
-    noodle_free(gr.e_next_out as int64)
-    noodle_free(gr.e_next_in as int64)
+    noodle_free(gr.n_label)
+    noodle_free(gr.adjf)
+    noodle_free(gr.adjr)
+    noodle_free(gr.e_src)
+    noodle_free(gr.e_dst)
+    noodle_free(gr.e_weight)
+    noodle_free(gr.e_label)
+    noodle_free(gr.e_next_out)
+    noodle_free(gr.e_next_in)
     noodle_free(g)
 }
 
@@ -371,10 +371,10 @@ pub fn graph_reach(g: int64, src: int64, dst: int64) -> int64 {
     let queue: *int64 = noodle_alloc(n * 8) as *int64
     if visited == null_ptr() || queue == null_ptr() {
         if visited != null_ptr() {
-            noodle_free(visited as int64)
+            noodle_free(visited)
         }
         if queue != null_ptr() {
-            noodle_free(queue as int64)
+            noodle_free(queue)
         }
         return 0
     }
@@ -414,8 +414,8 @@ pub fn graph_reach(g: int64, src: int64, dst: int64) -> int64 {
             qh = qt
         }
     }
-    noodle_free(visited as int64)
-    noodle_free(queue as int64)
+    noodle_free(visited)
+    noodle_free(queue)
     return found
 }
 
@@ -436,10 +436,10 @@ pub fn graph_dfs_reach(g: int64, src: int64, dst: int64) -> int64 {
     let stack: *int64 = noodle_alloc(n * 8) as *int64
     if visited == null_ptr() || stack == null_ptr() {
         if visited != null_ptr() {
-            noodle_free(visited as int64)
+            noodle_free(visited)
         }
         if stack != null_ptr() {
-            noodle_free(stack as int64)
+            noodle_free(stack)
         }
         return 0
     }
@@ -478,8 +478,8 @@ pub fn graph_dfs_reach(g: int64, src: int64, dst: int64) -> int64 {
             sp = 0
         }
     }
-    noodle_free(visited as int64)
-    noodle_free(stack as int64)
+    noodle_free(visited)
+    noodle_free(stack)
     return found
 }
 
@@ -506,7 +506,7 @@ fn graph_write_path(src: int64, dst: int64, prev: *int64, out_path: *int64, n: i
         graph_arr_set(out_path, j, graph_arr_get(tmp, plen - 1 - j))
         j = j + 1
     }
-    noodle_free(tmp as int64)
+    noodle_free(tmp)
     return plen
 }
 
@@ -529,13 +529,13 @@ pub fn graph_shortest_path(g: int64, src: int64, dst: int64, out_path: *int64) -
     let prev: *int64 = noodle_alloc(n * 8) as *int64
     if visited == null_ptr() || queue == null_ptr() || prev == null_ptr() {
         if visited != null_ptr() {
-            noodle_free(visited as int64)
+            noodle_free(visited)
         }
         if queue != null_ptr() {
-            noodle_free(queue as int64)
+            noodle_free(queue)
         }
         if prev != null_ptr() {
-            noodle_free(prev as int64)
+            noodle_free(prev)
         }
         return -1
     }
@@ -581,9 +581,9 @@ pub fn graph_shortest_path(g: int64, src: int64, dst: int64, out_path: *int64) -
     if found == 1 {
         result = graph_write_path(src, dst, prev, out_path, n)
     }
-    noodle_free(visited as int64)
-    noodle_free(queue as int64)
-    noodle_free(prev as int64)
+    noodle_free(visited)
+    noodle_free(queue)
+    noodle_free(prev)
     return result
 }
 
@@ -607,13 +607,13 @@ pub fn graph_dijkstra(g: int64, src: int64, dst: int64, out_path: *int64) -> int
     let done: *int64 = noodle_alloc(n * 8) as *int64
     if dist == null_ptr() || prev == null_ptr() || done == null_ptr() {
         if dist != null_ptr() {
-            noodle_free(dist as int64)
+            noodle_free(dist)
         }
         if prev != null_ptr() {
-            noodle_free(prev as int64)
+            noodle_free(prev)
         }
         if done != null_ptr() {
-            noodle_free(done as int64)
+            noodle_free(done)
         }
         return -1
     }
@@ -672,8 +672,8 @@ pub fn graph_dijkstra(g: int64, src: int64, dst: int64, out_path: *int64) -> int
             result = graph_arr_get(dist, dst - 1)
         }
     }
-    noodle_free(dist as int64)
-    noodle_free(prev as int64)
-    noodle_free(done as int64)
+    noodle_free(dist)
+    noodle_free(prev)
+    noodle_free(done)
     return result
 }

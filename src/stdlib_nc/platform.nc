@@ -4,10 +4,11 @@
 // platform.nc - Platform detection module for Noodle stdlib
 // Provides runtime platform, OS, and architecture detection
 
-module stdlib.platform;
+module platform;
 
+use "file.nc"
 /// Current platform type
-public enum Platform {
+pub enum Platform {
     Unknown,
     Windows,
     MacOS,
@@ -19,7 +20,7 @@ public enum Platform {
 }
 
 /// Architecture type
-public enum Architecture {
+pub enum Architecture {
     Unknown,
     X86,
     X64,
@@ -30,54 +31,54 @@ public enum Architecture {
 }
 
 /// Endianness
-public enum Endianness {
+pub enum Endianness {
     Unknown,
     Little,
     Big
 }
 
 /// Platform info structure
-public struct PlatformInfo {
-    public platform: Platform;
-    public architecture: Architecture;
-    public endianness: Endianness;
-    public os_version: string;
-    public hostname: string;
+pub struct PlatformInfo {
+    pub platform: Platform;
+    pub architecture: Architecture;
+    pub endianness: Endianness;
+    pub os_version: string;
+    pub hostname: string;
 }
 
 /// Get current platform
-public fn current() -> Platform {
+pub fn current() -> Platform {
     // Detection via environment
-    if env::exists("WASM") {
+    if __env_get("WASM", "") != "" {
         return Platform::Web;
     }
-    
+
     let os = __env_get("OS", "");
     if os == "Windows_NT" {
         return Platform::Windows;
     }
-    
-    let uname = sys::exec("uname", "-s");
+
+    let uname = __builtin_exec(concat("uname", "-s"));
     if uname != "" {
-        if string::contains(uname, "Darwin") {
+        if uname.contains("Darwin") {
             return Platform::MacOS;
         }
-        if string::contains(uname, "Linux") {
-            if env::exists("ANDROID_ROOT") {
+        if uname.contains("Linux") {
+            if __env_get("ANDROID_ROOT", "") != "" {
                 return Platform::Android;
             }
             return Platform::Linux;
         }
-        if string::contains(uname, "FreeBSD") {
+        if uname.contains("FreeBSD") {
             return Platform::FreeBSD;
         }
     }
-    
+
     return Platform::Unknown;
 }
 
 /// Get current architecture
-public fn architecture() -> Architecture {
+pub fn architecture() -> Architecture {
     let arch = __env_get("PROCESSOR_ARCHITECTURE", "");
     if arch != "" {
         if arch == "AMD64" || arch == "x64" {
@@ -93,8 +94,8 @@ public fn architecture() -> Architecture {
             return Architecture::ARM;
         }
     }
-    
-    let uname_m = sys::exec("uname", "-m");
+
+    let uname_m = __builtin_exec(concat("uname", "-m"));
     if uname_m != "" {
         if uname_m == "x86_64" || uname_m == "amd64" {
             return Architecture::X64;
@@ -112,12 +113,12 @@ public fn architecture() -> Architecture {
             return Architecture::RISCV;
         }
     }
-    
+
     return Architecture::Unknown;
 }
 
 /// Detect endianness
-public fn endianness() -> Endianness {
+pub fn endianness() -> Endianness {
     // Check via byte order of integer
     let test: i32 = 1;
     let bytes = bytes::from_i32_le(test);
@@ -128,7 +129,7 @@ public fn endianness() -> Endianness {
 }
 
 /// Get full platform info
-public fn info() -> PlatformInfo {
+pub fn info() -> PlatformInfo {
     let mut info = PlatformInfo {
         platform: current(),
         architecture: architecture(),
@@ -140,89 +141,90 @@ public fn info() -> PlatformInfo {
 }
 
 /// Get OS version string
-public fn os_version() -> string {
+pub fn os_version() -> string {
     let plat = current();
-    
+
     if plat == Platform::Windows {
         return __env_get("OS", "Windows");
     }
-    
+
     if plat == Platform::MacOS {
-        return sys::exec("sw_vers", "-productVersion");
+        return __builtin_exec(concat("sw_vers", "-productVersion"));
     }
-    
+
     if plat == Platform::Linux {
-        if fs::exists("/etc/os-release") {
-            let content = fs::read_text("/etc/os-release");
-            for line in string::lines(content) {
+        if __builtin_file_exists("/etc/os-release") != 0 {
+            let content = __builtin_file_read_all("/etc/os-release");
+            for line in content.lines() {
                 if nc___starts_with(line, "PRETTY_NAME=") {
-                    return string::trim(string::slice(line, 12), "\"");
+                    let v: string = substring(line, 12, line.length());
+                    return v.trim();
                 }
             }
         }
-        return sys::exec("uname", "-r");
+        return __builtin_exec(concat("uname", "-r"));
     }
-    
+
     return "Unknown";
 }
 
 /// Get hostname
-public fn hostname() -> string {
+pub fn hostname() -> string {
     let plat = current();
-    
+
     if plat == Platform::Windows {
         return __env_get("COMPUTERNAME", "unknown");
     }
-    
-    return sys::exec("hostname", "");
+
+    return __builtin_exec(concat("hostname", ""));
 }
 
 /// Check if running on Windows
-public fn is_windows() -> bool {
+pub fn is_windows() -> bool {
     return current() == Platform::Windows;
 }
 
 /// Check if running on macOS
-public fn is_macos() -> bool {
+pub fn is_macos() -> bool {
     return current() == Platform::MacOS;
 }
 
 /// Check if running on Linux
-public fn is_linux() -> bool {
+pub fn is_linux() -> bool {
     return current() == Platform::Linux;
 }
 
 /// Check if running on Unix-like system
-public fn is_unix() -> bool {
+pub fn is_unix() -> bool {
     let plat = current();
-    return plat == Platform::MacOS 
-        || plat == Platform::Linux 
+    return plat == Platform::MacOS
+        || plat == Platform::Linux
         || plat == Platform::FreeBSD
         || plat == Platform::Android
         || plat == Platform::IOS;
 }
 
 /// Check if running on mobile
-public fn is_mobile() -> bool {
+pub fn is_mobile() -> bool {
     let plat = current();
     return plat == Platform::Android || plat == Platform::IOS;
 }
 
 /// Check if running in browser (WASM)
-public fn is_web() -> bool {
+pub fn is_web() -> bool {
     return current() == Platform::Web;
 }
 
 /// Check if 64-bit
-public fn is_64bit() -> bool {
+pub fn is_64bit() -> bool {
     let arch = architecture();
-    return arch == Architecture::X64 
-        || arch == Architecture::ARM64 
+    return arch == Architecture::X64
+        || arch == Architecture::ARM64
         || arch == Architecture::RISCV;
 }
 
 /// Get platform-specific line ending
-public fn line_ending() -> string {
+pub fn line_ending() -> string {
     if is_windows() {
         return "\r\n";
     }
@@ -230,7 +232,7 @@ public fn line_ending() -> string {
 }
 
 /// Get platform-specific path separator
-public fn path_separator() -> string {
+pub fn path_separator() -> string {
     if is_windows() {
         return "\\";
     }
@@ -238,7 +240,7 @@ public fn path_separator() -> string {
 }
 
 /// Get platform-specific path delimiter (for PATH env var)
-public fn path_delimiter() -> string {
+pub fn path_delimiter() -> string {
     if is_windows() {
         return ";";
     }
@@ -246,7 +248,7 @@ public fn path_delimiter() -> string {
 }
 
 /// Get home directory
-public fn home_dir() -> string {
+pub fn home_dir() -> string {
     if is_windows() {
         return __env_get("USERPROFILE", "");
     }
@@ -254,7 +256,7 @@ public fn home_dir() -> string {
 }
 
 /// Get temp directory
-public fn temp_dir() -> string {
+pub fn temp_dir() -> string {
     if is_windows() {
         return __env_get("TEMP", __env_get("TMP", "C:\\Temp"));
     }
@@ -262,52 +264,52 @@ public fn temp_dir() -> string {
 }
 
 /// Get config directory for application
-public fn config_dir(app_name: string) -> string {
+pub fn config_dir(app_name: string) -> string {
     let home = home_dir();
     if is_windows() {
-        return __path_join(__env_get("APPDATA", home), app_name);
+        return join_path(__env_get("APPDATA", home), app_name);
     }
     if is_macos() {
-        return __path_join(home, "Library/Application Support", app_name);
+        return join_path(join_path(home, "Library/Application Support"), app_name);
     }
     // Linux/Unix - XDG Base Directory
     let xdg = __env_get("XDG_CONFIG_HOME", "");
     if xdg != "" {
-        return __path_join(xdg, app_name);
+        return join_path(xdg, app_name);
     }
-    return __path_join(home, ".config", app_name);
+    return join_path(join_path(home, ".config"), app_name);
 }
 
 /// Get data directory for application
-public fn data_dir(app_name: string) -> string {
+pub fn data_dir(app_name: string) -> string {
     let home = home_dir();
     if is_windows() {
-        return __path_join(__env_get("LOCALAPPDATA", home), app_name);
+        return join_path(__env_get("LOCALAPPDATA", home), app_name);
     }
     if is_macos() {
-        return __path_join(home, "Library/Application Support", app_name);
+        return join_path(join_path(home, "Library/Application Support"), app_name);
     }
     // Linux/Unix - XDG Base Directory
     let xdg = __env_get("XDG_DATA_HOME", "");
     if xdg != "" {
-        return __path_join(xdg, app_name);
+        return join_path(xdg, app_name);
     }
-    return __path_join(home, ".local/share", app_name);
+    return join_path(join_path(home, ".local/share"), app_name);
 }
 
 /// Get cache directory for application
-public fn cache_dir(app_name: string) -> string {
+pub fn cache_dir(app_name: string) -> string {
     let home = home_dir();
     if is_windows() {
-        return __path_join(__env_get("LOCALAPPDATA", home), app_name, "Cache");
+        return join_path(join_path(__env_get("LOCALAPPDATA", home), app_name), "Cache");
     }
     if is_macos() {
-        return __path_join(home, "Library/Caches", app_name);
+        return join_path(join_path(home, "Library/Caches"), app_name);
     }
     // Linux/Unix - XDG Base Directory
     let xdg = __env_get("XDG_CACHE_HOME", "");
     if xdg != "" {
-        return __path_join(xdg, app_name);
+        return join_path(xdg, app_name);
     }
-    return __path_join(home, ".cache", app_name);
+    return join_path(join_path(home, ".cache"), app_name);
 }

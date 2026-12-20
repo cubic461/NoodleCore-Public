@@ -263,7 +263,7 @@ void nc_gelu_f32(const float *NC_RESTRICT x, float *NC_RESTRICT y, int n) {
 
 /* ============================================================
  * SwiGLU activation: swiglu(x) = silu(x_gate) * x_up
- * SwiGLU-style FFN: FFN(x) = down(silu(gate(x)) * up(x))
+ * Used in LLaMA / Qwen style FFN: FFN(x) = down(silu(gate(x)) * up(x))
  * ============================================================ */
 
 void nc_swiglu_f32(

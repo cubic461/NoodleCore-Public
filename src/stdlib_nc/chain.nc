@@ -39,30 +39,33 @@ pub fn flat(arr: list) -> list {
 }
 
 // Recursively flatten all levels of nesting
+// NOO-3455: was een geneste fn met capture van `result` en `depth` (NOO-645:
+// fn-in-fn; de capture gaf strict-fout). Top-level helper met alle bindings als
+// parameter; `result` is een lijst-handle, append muteert dezelfde lijst.
+fn _chain_deepflat_into(result: list, obj: any, current_depth: int, depth: int) {
+    if depth >= 0 && current_depth > depth {
+        result.append(obj)
+        return
+    }
+    
+    if is_string(obj) {
+        result.append(obj)
+        return
+    }
+    
+    if is_list(obj) || is_tuple(obj) {
+        for item in obj {
+            _chain_deepflat_into(result, item, current_depth + 1, depth)
+        }
+    } else {
+        result.append(obj)
+    }
+}
+
 pub fn deepflat(arr: list, depth: int = -1) -> list {
     let result = []
     
-    fn flatten(obj: any, current_depth: int) {
-        if depth >= 0 && current_depth > depth {
-            result.append(obj)
-            return
-        }
-        
-        if is_string(obj) {
-            result.append(obj)
-            return
-        }
-        
-        if is_list(obj) || is_tuple(obj) {
-            for item in obj {
-                flatten(item, current_depth + 1)
-            }
-        } else {
-            result.append(obj)
-        }
-    }
-    
-    flatten(arr, 0)
+    _chain_deepflat_into(result, arr, 0, depth)
     return result
 }
 

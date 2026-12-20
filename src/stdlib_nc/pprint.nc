@@ -2,384 +2,668 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 // pprint.nc - Pretty-print data structures for Noodle
-// Python's pprint module equivalent
+// Ported from Python's pprint module equivalent
+//
+// NOO-3455: de vorige versie was JavaScript-dialect (typeof, Object.keys,
+// dict-literalen, " " * n, parts.push/join/slice, closure-stream) met nul
+// definities in de NC-stdlib en nul gebruikers. Nu herschreven op het
+// NC-typecontract, zelfde route als parallel/workerpool/ultra_memory_manager.
+//
+// WAARDE-MODEL ( eerlijk ): NC is statisch getypt en heeft geen typeof, dus
+// pprint werkt op een getypte tagwaarde PpValue. Bouw waarden met de
+// pp_*-constructors:
+//   pp_null() / pp_int(v) / pp_float(v) / pp_str(s) / pp_bool(b)
+//   pp_list(n) + pp_list_push(l, item)      // genummerde lijst, n = startcap
+//   pp_map() + pp_map_put(m, k, v)          // afwisselend k,v in een lijst
+// De opbouwvolgorde van een lijst/map is de afdrukvolgorde (no key lookup).
+//
+// DEVIATIES t.o.v. Python pprint (gedocumenteerd, niet genegeerd):
+//   - floats: vaste 6 decimalen (__builtin_float_to_string_fixed), geen
+//     shortest-round-trip-repr; NC heeft die primitive niet.
+//   - sort_dicts: sorteert op de compacte repr van de key (bytes-lexico-
+//     grafisch), niet op een native key-ordering.
+//   - diepte-limiet: depth = -1 betekent onbeperkt; bij overschrijving van
+//     de limiet staat "..." (cyclische structuren stoppen daardoor ook).
 
-// Configuration
-let default_config = {
-    indent: 4,
-    width: 80,
-    depth: null,
-    compact: false,
-    sort_dicts: false
-};
+use "string.nc"
+use "collections.nc"
+use "gc.nc"
+use "format.nc"
 
-// Helper: Check if value is primitive
-fn is_primitive(value) {
-    let t = typeof(value);
-    return t == "number" || t == "string" || t == "boolean" || value == null;
+// ---------------------------------------------------------------
+// Tagwaarden
+// ---------------------------------------------------------------
+// PP_NULL = 0, PP_INT = 1, PP_FLOAT = 2, PP_STR = 3, PP_BOOL = 4,
+// PP_LIST = 5, PP_MAP = 6
+
+pub struct PpValue {
+    tag: int64
+    i: int64        // int-waarde of bool (0/1)
+    f: float64      // float-waarde
+    s: str          // string-waarde
+    l: *List        // lijst-elementen of afwisselend k/v-paren (map)
 }
 
-// Helper: Check if object is array-like
-fn is_array_like(value) {
-    return Array.isArray(value);
+fn pp_size() -> int64 {
+    return 40  // 5 velden * 8 bytes
 }
 
-// Helper: Check if object is dict-like
-fn is_dict_like(value) {
-    return typeof(value) == "object" && value != null && !Array.isArray(value);
+fn pp_new(tag: int64) -> *PpValue {
+    let o: *GCObject = gc_alloc(pp_size(), null, false)
+    if o == null {
+        return null
+    }
+    let v: *PpValue = o.data as *PpValue
+    v.tag = tag
+    v.i = 0
+    v.f = 0.0
+    v.s = ""
+    v.l = null
+    return v
 }
 
-// Helper: Get readable representation
-pub fn repr(value) {
-    if (value == null) return "null";
-    if (typeof(value) == "string") return "\"" + escape_string(value) + "\"";
-    if (typeof(value) == "number") return str(value);
-    if (typeof(value) == "boolean") return value ? "true" : "false";
-    if (typeof(value) == "function") return "<function>";
-    return str(value);
+// ---------------------------------------------------------------
+// Constructors
+// ---------------------------------------------------------------
+
+pub fn pp_null() -> *PpValue {
+    return pp_new(0)
 }
 
-// Helper: Escape string for printing
-pub fn escape_string(s) {
-    let result = "";
-    for (let i = 0; i < len(s); i = i + 1) {
-        let c = s[i];
-        if (c == "\n") {
-            result = result + "\\n";
-        } else if (c == "\r") {
-            result = result + "\\r";
-        } else if (c == "\t") {
-            result = result + "\\t";
-        } else if (c == "\"") {
-            result = result + "\\\"";
-        } else if (c == "\\") {
-            result = result + "\\\\";
+pub fn pp_int(v: int64) -> *PpValue {
+    let x: *PpValue = pp_new(1)
+    if x == null {
+        return null
+    }
+    x.i = v
+    return x
+}
+
+pub fn pp_float(v: float64) -> *PpValue {
+    let x: *PpValue = pp_new(2)
+    if x == null {
+        return null
+    }
+    x.f = v
+    return x
+}
+
+pub fn pp_str(s: str) -> *PpValue {
+    let x: *PpValue = pp_new(3)
+    if x == null {
+        return null
+    }
+    x.s = s
+    return x
+}
+
+pub fn pp_bool(b: bool) -> *PpValue {
+    let x: *PpValue = pp_new(4)
+    if x == null {
+        return null
+    }
+    x.i = 0
+    if b {
+        x.i = 1
+    }
+    return x
+}
+
+pub fn pp_list(n: int64) -> *PpValue {
+    let x: *PpValue = pp_new(5)
+    if x == null {
+        return null
+    }
+    let cap: int64 = n
+    if cap < 1 {
+        cap = 8
+    }
+    x.l = list_new(cap)
+    if x.l == null {
+        return null
+    }
+    return x
+}
+
+pub fn pp_list_push(list: *PpValue, item: *PpValue) -> bool {
+    if list == null || list.l == null {
+        return false
+    }
+    return list_append(list.l, item as *void)
+}
+
+pub fn pp_list_len(list: *PpValue) -> int64 {
+    if list == null || list.l == null {
+        return 0
+    }
+    return list_len(list.l)
+}
+
+pub fn pp_list_get(list: *PpValue, i: int64) -> *PpValue {
+    if list == null || list.l == null {
+        return null
+    }
+    if i < 0 || i >= list_len(list.l) {
+        return null
+    }
+    return list_get(list.l, i) as *PpValue
+}
+
+pub fn pp_map() -> *PpValue {
+    let x: *PpValue = pp_new(6)
+    if x == null {
+        return null
+    }
+    x.l = list_new(8)
+    if x.l == null {
+        return null
+    }
+    return x
+}
+
+pub fn pp_map_put(m: *PpValue, k: *PpValue, v: *PpValue) -> bool {
+    if m == null || m.l == null {
+        return false
+    }
+    let ok1: bool = list_append(m.l, k as *void)
+    let ok2: bool = list_append(m.l, v as *void)
+    return ok1 and ok2
+}
+
+pub fn pp_map_len(m: *PpValue) -> int64 {
+    if m == null || m.l == null {
+        return 0
+    }
+    return list_len(m.l) / 2
+}
+
+pub fn pp_map_key_at(m: *PpValue, i: int64) -> *PpValue {
+    if m == null || m.l == null {
+        return null
+    }
+    if i < 0 || i * 2 >= list_len(m.l) {
+        return null
+    }
+    return list_get(m.l, i * 2) as *PpValue
+}
+
+pub fn pp_map_val_at(m: *PpValue, i: int64) -> *PpValue {
+    if m == null || m.l == null {
+        return null
+    }
+    if i < 0 || i * 2 + 1 >= list_len(m.l) {
+        return null
+    }
+    return list_get(m.l, i * 2 + 1) as *PpValue
+}
+
+// ---------------------------------------------------------------
+// String-helpers
+// ---------------------------------------------------------------
+
+// internal-ref: __builtin_char_from_code geeft int64 terug; NC-string
+// expects de conversie via een typed wrapper (zelfde patroon als base64.nc).
+fn char_from_code(code: int64): str {
+    return __builtin_char_from_code(code)
+}
+
+fn pp_repeat(s: str, n: int64) -> str {
+    let out: str = ""
+    let i: int64 = 0
+    while i < n {
+        out = string_concat(out, s)
+        i = i + 1
+    }
+    return out
+}
+
+fn pp_str_lt(a: str, b: str) -> bool {
+    let la: int64 = string_len(a)
+    let lb: int64 = string_len(b)
+    let n: int64 = la
+    if lb < n {
+        n = lb
+    }
+    let i: int64 = 0
+    while i < n {
+        let ca: int64 = string_char_at(a, i)
+        let cb: int64 = string_char_at(b, i)
+        if ca < cb {
+            return true
+        }
+        if ca > cb {
+            return false
+        }
+        i = i + 1
+    }
+    return la < lb
+}
+
+// Escape een string voor printen: \n \r \t \" \\ \0
+// LET OP: string_char_at(s, i) geeft een ASCII-int64 (geen str!).
+pub fn escape_string(s: str) -> str {
+    if s == null {
+        return ""
+    }
+    let out: str = ""
+    let n: int64 = string_len(s)
+    let i: int64 = 0
+    while i < n {
+        let code: int64 = string_char_at(s, i)
+        if code == 10 {
+            out = string_concat(out, "\\n")
+        } else if code == 13 {
+            out = string_concat(out, "\\r")
+        } else if code == 9 {
+            out = string_concat(out, "\\t")
+        } else if code == 34 {
+            out = string_concat(out, "\\\"")
+        } else if code == 92 {
+            out = string_concat(out, "\\\\")
+        } else if code == 0 {
+            out = string_concat(out, "\\0")
         } else {
-            result = result + c;
+            out = string_concat(out, char_from_code(code))
         }
+        i = i + 1
     }
-    return result;
+    return out
 }
 
-// Internal recursive pretty printer
-fn _pprint_impl(value, stream, indent_level, config, current_depth) {
-    // Check depth limit
-    if (config.depth != null && current_depth > config.depth) {
-        stream.write("...");
-        return;
-    }
-    
-    // Primitives
-    if (is_primitive(value)) {
-        stream.write(repr(value));
-        return;
-    }
-    
-    // Functions
-    if (typeof(value) == "function") {
-        stream.write("<function>");
-        return;
-    }
-    
-    // Arrays
-    if (is_array_like(value)) {
-        _pprint_array(value, stream, indent_level, config, current_depth);
-        return;
-    }
-    
-    // Objects/dicts
-    if (is_dict_like(value)) {
-        _pprint_dict(value, stream, indent_level, config, current_depth);
-        return;
-    }
-    
-    // Fallback
-    stream.write(str(value));
+// ---------------------------------------------------------------
+// Compacte (single-line) representatie
+// ---------------------------------------------------------------
+
+fn pp_repr_float(v: float64) -> str {
+    return __builtin_float_to_string_fixed(v, 6)
 }
 
-fn _pprint_array(arr, stream, indent_level, config, current_depth) {
-    if (len(arr) == 0) {
-        stream.write("[]");
-        return;
+fn pp_repr_scalar(v: *PpValue) -> str {
+    if v == null {
+        return "null"
     }
-    
-    let single_line = _can_fit_array_single_line(arr, indent_level, config);
-    
-    if (config.compact || single_line) {
-        stream.write("[");
-        for (let i = 0; i < len(arr); i = i + 1) {
-            if (i > 0) {
-                stream.write(", ");
+    let t: int64 = v.tag
+    if t == 0 {
+        return "null"
+    }
+    if t == 1 {
+        return int64_to_string(v.i)
+    }
+    if t == 2 {
+        return pp_repr_float(v.f)
+    }
+    if t == 3 {
+        return "\"" + escape_string(v.s) + "\""
+    }
+    if t == 4 {
+        if v.i != 0 {
+            return "true"
+        }
+        return "false"
+    }
+    if t == 5 {
+        return "<list>"
+    }
+    if t == 6 {
+        return "<map>"
+    }
+    return "<value>"
+}
+
+fn pp_repr_compact(v: *PpValue, max_depth: int64, depth: int64) -> str {
+    if v == null {
+        return "null"
+    }
+    let t: int64 = v.tag
+    if t <= 4 {
+        return pp_repr_scalar(v)
+    }
+    if max_depth >= 0 && depth >= max_depth {
+        return "..."
+    }
+    if t == 5 {
+        let n: int64 = pp_list_len(v)
+        if n == 0 {
+            return "[]"
+        }
+        let out: str = "["
+        let i: int64 = 0
+        while i < n {
+            if i > 0 {
+                out = string_concat(out, ", ")
             }
-            _pprint_impl(arr[i], stream, indent_level, config, current_depth + 1);
+            out = string_concat(out, pp_repr_compact(pp_list_get(v, i), max_depth, depth + 1))
+            i = i + 1
         }
-        stream.write("]");
+        out = string_concat(out, "]")
+        return out
+    }
+    if t == 6 {
+        let n: int64 = pp_map_len(v)
+        if n == 0 {
+            return "{}"
+        }
+        let out: str = "{"
+        let i: int64 = 0
+        while i < n {
+            if i > 0 {
+                out = string_concat(out, ", ")
+            }
+            out = string_concat(out, pp_repr_compact(pp_map_key_at(v, i), max_depth, depth + 1))
+            out = string_concat(out, ": ")
+            out = string_concat(out, pp_repr_compact(pp_map_val_at(v, i), max_depth, depth + 1))
+            i = i + 1
+        }
+        out = string_concat(out, "}")
+        return out
+    }
+    return "<value>"
+}
+
+// ---------------------------------------------------------------
+// Pretty-render (multi-line waar nodig)
+// ---------------------------------------------------------------
+
+fn pp_fits_inline(items_repr_len: int64, n: int64, current_indent: int64, width: int64) -> bool {
+    // 2 = open+close, 2*(n-1) = separators ", "
+    let est: int64 = 2 + items_repr_len + (n - 1) * 2
+    return current_indent + est <= width
+}
+
+fn pp_render_list(v: *PpValue, level: int64, indent: int64, width: int64, max_depth: int64, depth: int64, compact: bool, sort: bool) -> str {
+    let n: int64 = pp_list_len(v)
+    if n == 0 {
+        return "[]"
+    }
+    let current_indent: int64 = level * indent
+
+    // compact-repr-lengte voor de fit-beslissing
+    let reprs: str = ""
+    let i: int64 = 0
+    while i < n {
+        if i > 0 {
+            reprs = string_concat(reprs, ", ")
+        }
+        reprs = string_concat(reprs, pp_repr_compact(pp_list_get(v, i), max_depth, depth + 1))
+        i = i + 1
+    }
+
+    if compact or pp_fits_inline(string_len(reprs), n, current_indent, width) {
+        return "[" + reprs + "]"
+    }
+
+    // multi-line
+    let out: str = "[\n"
+    let item_indent: str = pp_repeat(" ", (level + 1) * indent)
+    let j: int64 = 0
+    while j < n {
+        out = string_concat(out, item_indent)
+        out = string_concat(out, pp_render(pp_list_get(v, j), level + 1, indent, width, max_depth, depth + 1, compact, sort))
+        if j < n - 1 {
+            out = string_concat(out, ",")
+        }
+        out = string_concat(out, "\n")
+        j = j + 1
+    }
+    let closing_indent: str = pp_repeat(" ", level * indent)
+    out = string_concat(out, closing_indent)
+    out = string_concat(out, "]")
+    return out
+}
+
+fn pp_render_map(v: *PpValue, level: int64, indent: int64, width: int64, max_depth: int64, depth: int64, compact: bool, sort: bool) -> str {
+    let n: int64 = pp_map_len(v)
+    if n == 0 {
+        return "{}"
+    }
+    let current_indent: int64 = level * indent
+
+    // keys + vals parallel; optioneel gesorteerd op key-repr
+    let keys: *List = list_new(n)
+    let vals: *List = list_new(n)
+    let key_reprs: *List = list_new(n)
+    let i: int64 = 0
+    while i < n {
+        let k: *PpValue = pp_map_key_at(v, i)
+        let val: *PpValue = pp_map_val_at(v, i)
+        list_append(keys, k as *void)
+        list_append(vals, val as *void)
+        list_append(key_reprs, pp_repr_compact(k, max_depth, depth + 1) as *void)
+        i = i + 1
+    }
+    if sort {
+        // insertion-sort op key-repr (bytes-lexicografisch), drie parallelle lijsten mee
+        let a: int64 = 1
+        while a < n {
+            let b: int64 = a - 1
+            while b >= 0 and pp_str_lt(list_get(key_reprs, a) as str, list_get(key_reprs, b) as str) {
+                let tk: *void = list_get(keys, b)
+                list_set(keys, b, list_get(keys, a))
+                list_set(keys, a, tk)
+                let tv: *void = list_get(vals, b)
+                list_set(vals, b, list_get(vals, a))
+                list_set(vals, a, tv)
+                let tr: *void = list_get(key_reprs, b)
+                list_set(key_reprs, b, list_get(key_reprs, a))
+                list_set(key_reprs, a, tr)
+                b = b - 1
+            }
+            a = a + 1
+        }
+    }
+
+    // compact-reprs voor de fit-beslissing
+    let reprs: str = ""
+    i = 0
+    while i < n {
+        if i > 0 {
+            reprs = string_concat(reprs, ", ")
+        }
+        reprs = string_concat(reprs, list_get(key_reprs, i) as str)
+        reprs = string_concat(reprs, ": ")
+        reprs = string_concat(reprs, pp_repr_compact(list_get(vals, i) as *PpValue, max_depth, depth + 1))
+        i = i + 1
+    }
+
+    if compact or pp_fits_inline(string_len(reprs), n, current_indent, width) {
+        return "{" + reprs + "}"
+    }
+
+    // multi-line
+    let out: str = "{\n"
+    let item_indent: str = pp_repeat(" ", (level + 1) * indent)
+    let j: int64 = 0
+    while j < n {
+        out = string_concat(out, item_indent)
+        out = string_concat(out, list_get(key_reprs, j) as str)
+        out = string_concat(out, ": ")
+        out = string_concat(out, pp_render(list_get(vals, j) as *PpValue, level + 1, indent, width, max_depth, depth + 1, compact, sort))
+        if j < n - 1 {
+            out = string_concat(out, ",")
+        }
+        out = string_concat(out, "\n")
+        j = j + 1
+    }
+    let closing_indent: str = pp_repeat(" ", level * indent)
+    out = string_concat(out, closing_indent)
+    out = string_concat(out, "}")
+    return out
+}
+
+fn pp_render(v: *PpValue, level: int64, indent: int64, width: int64, max_depth: int64, depth: int64, compact: bool, sort: bool) -> str {
+    if v == null {
+        return "null"
+    }
+    let t: int64 = v.tag
+    if t <= 4 {
+        return pp_repr_scalar(v)
+    }
+    if max_depth >= 0 && depth >= max_depth {
+        return "..."
+    }
+    if t == 5 {
+        return pp_render_list(v, level, indent, width, max_depth, depth, compact, sort)
+    }
+    if t == 6 {
+        return pp_render_map(v, level, indent, width, max_depth, depth, compact, sort)
+    }
+    return "<value>"
+}
+
+// ---------------------------------------------------------------
+// Main API
+// ---------------------------------------------------------------
+
+pub fn pformat(value: *PpValue, indent: int64 = 4, width: int64 = 80, depth: int64 = -1, compact: bool = false, sort_dicts: bool = false) -> str {
+    return pp_render(value, 0, indent, width, depth, 0, compact, sort_dicts)
+}
+
+pub fn pprint(value: *PpValue, indent: int64 = 4, width: int64 = 80, depth: int64 = -1, compact: bool = false, sort_dicts: bool = false) -> void {
+    print(pformat(value, indent, width, depth, compact, sort_dicts))
+}
+
+// ---------------------------------------------------------------
+// PrettyPrinter-instance (config als pointer-handle, zoals WorkerPool)
+// ---------------------------------------------------------------
+
+pub struct PpPrinter {
+    indent: int64
+    width: int64
+    depth: int64
+    compact: bool
+    sort_dicts: bool
+}
+
+fn ppp_size() -> int64 {
+    return 40  // 5 velden * 8 bytes
+}
+
+pub fn PrettyPrinter(indent: int64 = 4, width: int64 = 80, depth: int64 = -1, compact: bool = false, sort_dicts: bool = false) -> *PpPrinter {
+    let o: *GCObject = gc_alloc(ppp_size(), null, false)
+    if o == null {
+        return null
+    }
+    let p: *PpPrinter = o.data as *PpPrinter
+    p.indent = indent
+    p.width = width
+    p.depth = depth
+    p.compact = compact
+    p.sort_dicts = sort_dicts
+    return p
+}
+
+pub fn pp_printer_pformat(p: *PpPrinter, value: *PpValue) -> str {
+    if p == null {
+        return pformat(value)
+    }
+    return pp_render(value, 0, p.indent, p.width, p.depth, 0, p.compact, p.sort_dicts)
+}
+
+pub fn pp_printer_pprint(p: *PpPrinter, value: *PpValue) -> void {
+    print(pp_printer_pformat(p, value))
+}
+
+pub fn pp_printer_isrecursive(p: *PpPrinter, value: *PpValue) -> bool {
+    return pp_isrecursive(value)
+}
+
+// ---------------------------------------------------------------
+// Recursie-detectie
+// ---------------------------------------------------------------
+
+fn pp_walk_cycle(v: *PpValue, seen: *List) -> bool {
+    if v == null {
+        return false
+    }
+    let t: int64 = v.tag
+    if t != 5 and t != 6 {
+        return false
+    }
+    let handle: *void = v.l as *void
+    let i: int64 = 0
+    let sl: int64 = list_len(seen)
+    while i < sl {
+        if list_get(seen, i) == handle {
+            return true
+        }
+        i = i + 1
+    }
+    list_append(seen, handle)
+    let found: bool = false
+    if t == 5 {
+        let n: int64 = pp_list_len(v)
+        let j: int64 = 0
+        while j < n {
+            if pp_walk_cycle(pp_list_get(v, j), seen) {
+                found = true
+                break
+            }
+            j = j + 1
+        }
     } else {
-        stream.write("[\n");
-        let item_indent = " " * ((indent_level + 1) * config.indent);
-        
-        for (let i = 0; i < len(arr); i = i + 1) {
-            stream.write(item_indent);
-            _pprint_impl(arr[i], stream, indent_level + 1, config, current_depth + 1);
-            if (i < len(arr) - 1) {
-                stream.write(",");
+        let n: int64 = pp_map_len(v)
+        let j: int64 = 0
+        while j < n {
+            if pp_walk_cycle(pp_map_key_at(v, j), seen) {
+                found = true
+                break
             }
-            stream.write("\n");
-        }
-        
-        let closing_indent = " " * (indent_level * config.indent);
-        stream.write(closing_indent + "]");
-    }
-}
-
-fn _pprint_dict(obj, stream, indent_level, config, current_depth) {
-    let keys = Object.keys(obj);
-    
-    if (config.sort_dicts) {
-        keys = keys.sort();
-    }
-    
-    if (len(keys) == 0) {
-        stream.write("{}");
-        return;
-    }
-    
-    let single_line = _can_fit_dict_single_line(obj, keys, indent_level, config);
-    
-    if (config.compact || single_line) {
-        stream.write("{");
-        for (let i = 0; i < len(keys); i = i + 1) {
-            if (i > 0) {
-                stream.write(", ");
+            if pp_walk_cycle(pp_map_val_at(v, j), seen) {
+                found = true
+                break
             }
-            let k = keys[i];
-            stream.write(repr(k) + ": ");
-            _pprint_impl(obj[k], stream, indent_level, config, current_depth + 1);
+            j = j + 1
         }
-        stream.write("}");
-    } else {
-        stream.write("{\n");
-        let item_indent = " " * ((indent_level + 1) * config.indent);
-        
-        for (let i = 0; i < len(keys); i = i + 1) {
-            let k = keys[i];
-            stream.write(item_indent + repr(k) + ": ");
-            _pprint_impl(obj[k], stream, indent_level + 1, config, current_depth + 1);
-            if (i < len(keys) - 1) {
-                stream.write(",");
-            }
-            stream.write("\n");
-        }
-        
-        let closing_indent = " " * (indent_level * config.indent);
-        stream.write(closing_indent + "}");
     }
+    if not found {
+        list_pop(seen)
+    }
+    return found
 }
 
-fn _can_fit_array_single_line(arr, indent_level, config) {
-    let current_indent = indent_level * config.indent;
-    let estimate = 2 + (len(arr) - 1) * 2; // brackets and separators
-    
-    for (item in arr) {
-        estimate = estimate + len(_compact_repr(item, config));
-        if (current_indent + estimate > config.width) {
-            return false;
-        }
+pub fn pp_isrecursive(value: *PpValue) -> bool {
+    let seen: *List = list_new(8)
+    if seen == null {
+        return false
     }
-    return current_indent + estimate <= config.width;
+    return pp_walk_cycle(value, seen)
 }
 
-fn _can_fit_dict_single_line(obj, keys, indent_level, config) {
-    let current_indent = indent_level * config.indent;
-    let estimate = 2 + (len(keys) - 1) * 2; // braces and separators
-    
-    for (k in keys) {
-        estimate = estimate + len(repr(k)) + 2 + len(_compact_repr(obj[k], config));
-        if (current_indent + estimate > config.width) {
-            return false;
-        }
+// ---------------------------------------------------------------
+// Utilities
+// ---------------------------------------------------------------
+
+pub fn saferepr(value: *PpValue, max_len: int64 = 200) -> str {
+    let formatted: str = pformat(value, 4, 1000000, -1, true, false)
+    let fl: int64 = string_len(formatted)
+    if fl > max_len {
+        return substring(formatted, 0, max_len - 3) + "..."
     }
-    return current_indent + estimate <= config.width;
+    return formatted
 }
 
-fn _compact_repr(value, config) {
-    if (is_primitive(value)) {
-        return repr(value);
-    }
-    if (is_array_like(value)) {
-        if (len(value) == 0) return "[]";
-        let parts = [];
-        for (item in value) {
-            parts.push(_compact_repr(item, config));
-        }
-        return "[" + parts.join(", ") + "]";
-    }
-    if (is_dict_like(value)) {
-        if (len(Object.keys(value)) == 0) return "{}";
-        let parts = [];
-        for (k in Object.keys(value)) {
-            parts.push(repr(k) + ": " + _compact_repr(value[k], config));
-        }
-        return "{" + parts.join(", ") + "}";
-    }
-    return str(value);
-}
-
-// Main API functions
-
-// Pretty-print to string
-pub fn pformat(value, indent = null, width = null, depth = null, compact = null, sort_dicts = null) {
-    let config = {
-        indent: indent != null ? indent : default_config.indent,
-        width: width != null ? width : default_config.width,
-        depth: depth != null ? depth : default_config.depth,
-        compact: compact != null ? compact : default_config.compact,
-        sort_dicts: sort_dicts != null ? sort_dicts : default_config.sort_dicts
-    };
-    
-    let parts = [];
-    let stream = {
-        write: fn(s) {
-            parts.push(s);
-        }
-    };
-    
-    _pprint_impl(value, stream, 0, config, 0);
-    return parts.join("");
-}
-
-// Pretty-print to stdout/console
-pub fn pprint(value, indent = null, width = null, depth = null, compact = null, sort_dicts = null, stream = null) {
-    let formatted = pformat(value, indent, width, depth, compact, sort_dicts);
-    
-    if (stream != null) {
-        stream.write(formatted + "\n");
-    } else {
-        print(formatted);
-    }
-}
-
-// Create a PrettyPrinter instance with persistent config
-pub fn PrettyPrinter(indent = 4, width = 80, depth = null, stream = null, compact = false, sort_dicts = false) {
-    let config = {
-        indent: indent,
-        width: width,
-        depth: depth,
-        compact: compact,
-        sort_dicts: sort_dicts
-    };
-    
-    return {
-        config: config,
-        stream: stream,
-        
-        pformat: fn(self, value) {
-            return pformat(value, self.config.indent, self.config.width, 
-                          self.config.depth, self.config.compact, self.config.sort_dicts);
-        },
-        
-        pprint: fn(self, value) {
-            let formatted = self.pformat(value);
-            if (self.stream != null) {
-                self.stream.write(formatted + "\n");
+// Print met ANSI-markering: strings tussen aanhalingstekens groen.
+pub fn pprint_color(value: *PpValue, indent: int64 = 4, width: int64 = 80) -> void {
+    let formatted: str = pformat(value, indent, width)
+    let out: str = ""
+    let in_string: bool = false
+    let n: int64 = string_len(formatted)
+    let i: int64 = 0
+    while i < n {
+        let code: int64 = string_char_at(formatted, i)
+        if code == 34 {
+            if not in_string {
+                out = string_concat(out, "\x1b[32m")
+                in_string = true
             } else {
-                print(formatted);
+                out = string_concat(out, "\x1b[0m")
+                in_string = false
             }
-        },
-        
-        isreadable: fn(self, value) {
-            // Check if formatted output is valid syntax
-            let formatted = self.pformat(value);
-            // Simplified check - in reality would need a parser
-            return true;
-        },
-        
-        isrecursive: fn(self, value) {
-            // Check for recursive structures
-            return _is_recursive(value, []);
+            out = string_concat(out, char_from_code(code))
+        } else {
+            out = string_concat(out, char_from_code(code))
         }
-    };
-}
-
-// Helper to detect recursive structures
-fn _is_recursive(value, seen) {
-    if (is_primitive(value)) return false;
-    
-    for (v in seen) {
-        if (v == value) return true;
+        i = i + 1
     }
-    
-    seen.push(value);
-    
-    if (is_array_like(value)) {
-        for (item in value) {
-            if (_is_recursive(item, seen)) return true;
-        }
-    }
-    
-    if (is_dict_like(value)) {
-        for (k in Object.keys(value)) {
-            if (_is_recursive(value[k], seen)) return true;
-        }
-    }
-    
-    seen.pop();
-    return false;
-}
-
-// Utility: Safely format with truncation
-pub fn saferepr(value, max_len = 200) {
-    let formatted = pformat(value, compact: true);
-    if (len(formatted) > max_len) {
-        return formatted.slice(0, max_len - 3) + "...";
-    }
-    return formatted;
-}
-
-// Utility: Print with syntax highlighting markers (for terminals)
-pub fn pprint_color(value, indent = null, width = null) {
-    let formatted = pformat(value, indent, width);
-    // Add ANSI color codes for basic highlighting
-    // This is a simplified version
-    let colored = _add_colors(formatted);
-    print(colored);
-}
-
-fn _add_colors(s) {
-    // Simple colorization - strings, numbers, keywords
-    let result = "";
-    let in_string = false;
-    let escape_next = false;
-    
-    for (let i = 0; i < len(s); i = i + 1) {
-        let c = s[i];
-        
-        if (escape_next) {
-            result = result + c;
-            escape_next = false;
-            continue;
-        }
-        
-        if (c == "\\" && in_string) {
-            result = result + c;
-            escape_next = true;
-            continue;
-        }
-        
-        if (c == "\"") {
-            if (!in_string) {
-                result = result + "\x1b[32m"; // Green for strings
-            }
-            result = result + c;
-            if (in_string) {
-                result = result + "\x1b[0m"; // Reset
-            }
-            in_string = !in_string;
-            continue;
-        }
-        
-        result = result + c;
-    }
-    
-    return result;
+    print(out)
 }

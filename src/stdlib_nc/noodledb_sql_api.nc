@@ -23,7 +23,7 @@ use "memory.nc"
 use "types.nc"
 use "string.nc"
 
-// intern: runtime-print uit ndb_fast_stubs.c (zelfde primitieven als de
+// internal-ref: runtime-print uit ndb_fast_stubs.c (zelfde primitieven als de
 // test-suite) voor handle-misbruik-meldingen.
 extern fn ndb_test_print_str(s: *int8) -> void
 extern fn ndb_test_print_ln() -> void
@@ -47,7 +47,7 @@ let SQL_TYPE_REAL: int64 = 3
 let SQL_TYPE_BLOB: int64 = 4
 let SQL_TYPE_NULL: int64 = 5
 
-// intern: cross-file `let`-constants (LEDG_T_SQL/LEDG_T_COMMIT uit
+// internal-ref: cross-file `let`-constants (LEDG_T_SQL/LEDG_T_COMMIT uit
 // noodledb_ledger.nc) worden door de C-backend NIET geresolved — ze worden
 // stille 0-stubs ("undeclared reg(list)") in de gegenereerde C. Zelfde
 // patroon als de overige cross-module constants hierboven: lokaal definiëren.
@@ -78,7 +78,7 @@ let NDB_WARNING: int64 = 28
 let NDB_ROW: int64 = 100
 let NDB_DONE: int64 = 101
 
-// intern: handle-magic voor NdbConnection / SqlDatabase (decimale
+// internal-ref: handle-magic voor NdbConnection / SqlDatabase (decimale
 // constanten — NC gebruikt nergens hex-literals). De twee waarden moeten
 // ONgelijk zijn: een *NdbConnection die per abuis als *NdbCursor wordt
 // gebruikt heeft cursor.conn == conn.db (*SqlDatabase) bij offset 0 — de
@@ -98,7 +98,7 @@ let NDB_ROW_TUPLE: int64 = 0      // default: returns flat int64 array
 let NDB_ROW_DICT: int64 = 1       // returns {col_name: value} pairs
 let NDB_ROW_ROW: int64 = 2       // sqlite3.Row (index by name or position)
 
-// intern: max aantal prepared statements per cursor (arena-registry)
+// internal-ref: max aantal prepared statements per cursor (arena-registry)
 let NDB_CURSOR_MAX_PREPARED: int64 = 128
 
 // ========================================
@@ -117,7 +117,7 @@ type ResultSet = struct {
     last_insert_rowid: int64,
     error: int64,
     error_msg: *int8,
-    null_masks: *int64,     // intern follow-up: per-cel NULL-bitmap (index 10)
+    null_masks: *int64,     // internal-ref follow-up: per-cel NULL-bitmap (index 10)
 }
 
 // Connection — mirrors sqlite3.Connection
@@ -132,16 +132,16 @@ type NdbConnection = struct {
     error_msg: *int8,         // last error message
     path: *int8,              // database file path (empty = in-memory)
     path_len: int64,
-    // intern: alle levende cursors (singel-linked) — ndb_api_close ruimt
+    // internal-ref: alle levende cursors (singel-linked) — ndb_api_close ruimt
     // ze op zodat vergeten cursor_close geen leak wordt.
     cursors: *NdbCursor,
-    // intern: handle-magic — achteraan toegevoegd (offsets 0..10 ongewijzigd,
-    // zelfde discipline als intern). ndb_cursor_valid() checkt dit veld via
+    // internal-ref: handle-magic — achteraan toegevoegd (offsets 0..10 ongewijzigd,
+    // zelfde discipline als internal-ref). ndb_cursor_valid() checkt dit veld via
     // de back-pointer cursor.conn zodat een per ongeluk als cursor gebruikte
     // *NdbConnection (of ander object) op byte 88 geen pointer-veld raakt en
     // netjes wordt afgewezen i.p.v. te segfaulten (ctypes/FFI-misbruik).
     magic: int64,
-    // intern (TOEKOMST-4): executor-sessie-slot + 1 (0 = legacy gedeelde
+    // internal-ref (TOEKOMST-4): executor-sessie-slot + 1 (0 = legacy gedeelde
     // scope). Achteraan toegevoegd — bestaande veld-offsets identiek.
     sess: int64,
 }
@@ -157,21 +157,21 @@ type NdbCursor = struct {
     arraysize: int64,         // default fetchmany size (default 1)
     description: *NdbColDesc, // column descriptions
     num_description: int64,
-    // intern: prepared-statement arena's van deze cursor. Elke
+    // internal-ref: prepared-statement arena's van deze cursor. Elke
     // ndb_api_prepare pusht een scope en slaat de gecapturede arena hier
     // op; ndb_api_cursor_close geeft ze allemaal vrij. Vooraan toegevoegd
     // zou bestaande offsets breken — daarom achteraan (bestaande field-
     // offsets blijven identiek).
     prepared_arenas: *int64,  // flat array NDB_CURSOR_MAX_PREPARED
     num_prepared: int64,
-    // intern: parallelle AST-handle array — execute_prepared matcht de
+    // internal-ref: parallelle AST-handle array — execute_prepared matcht de
     // registry-arena op ast-pointer (lineaire scan, 128 max).
     prepared_asts: *int64,
-    // intern: singel-linked cursor-lijst op de connection zodat
+    // internal-ref: singel-linked cursor-lijst op de connection zodat
     // ndb_api_close verweesde cursors kan opschonen (C-harnesses sluiten
     // lang niet altijd elke cursor expliciet).
     conn_next: *NdbCursor,
-    // intern: statement-cache op SQL-tekst. De sqlite3-driver cached
+    // internal-ref: statement-cache op SQL-tekst. De sqlite3-driver cached
     // prepared statements (cached_statements=128) waardoor db.execute()
     // bij herhaalde zelfde SQL de parse overslaat; NDB her-parsete elke
     // ndb_api_prepare (gemeten c3: parse = 22,3 us van de 47,5 us totaal).
@@ -214,7 +214,7 @@ type NdbRow = struct {
 
 // Connect (open) a database — mirrors sqlite3.connect()
 // path empty = in-memory database
-// intern: pub sinds intern-opt-in — pg_wire/ndb_pg_server.py:108 laadt
+// internal-ref: pub sinds internal-ref-opt-in — pg_wire/ndb_pg_server.py:108 laadt
 // dit symbool via ctypes (dlsym); non-pub = static sinds de codemod en de
 // wire-server start dan niet op verse builds (symbol not found).
 pub fn ndb_api_connect(path: *int8, path_len: int64) -> *NdbConnection {
@@ -227,20 +227,20 @@ pub fn ndb_api_connect(path: *int8, path_len: int64) -> *NdbConnection {
     conn.in_transaction = 0  // false
     conn.error_code = NDB_OK
     conn.error_msg = "no error"
-    // intern: kopie i.p.v. leen -- ctypes-temperaries (DB.encode()) worden
+    // internal-ref: kopie i.p.v. leen -- ctypes-temperaries (DB.encode()) worden
     // na return vrijgegeven; de close-WAL-checkpoint schreef anders naar
-    // freed geheugen als bestandsnaam (garbage-NDB2-twins, intern).
+    // freed geheugen als bestandsnaam (garbage-NDB2-twins, internal-ref).
     if path_len > 0 {
         conn.path = string_dup_len(path, path_len)
     } else {
         conn.path = null_ptr()
     }
     conn.path_len = path_len
-    conn.cursors = null_ptr()  // intern: cursor-lijst leeg
-    conn.magic = NDB_MAGIC_CONN  // intern
-    // intern: eigen executor-scope (register -> slot+1; -1+1=0 = legacy)
+    conn.cursors = null_ptr()  // internal-ref: cursor-lijst leeg
+    conn.magic = NDB_MAGIC_CONN  // internal-ref
+    // internal-ref: eigen executor-scope (register -> slot+1; -1+1=0 = legacy)
     conn.sess = ndb_sess_register() + 1
-    // intern (9sep): file-backed connect LAADT het bestaande bestand
+    // internal-ref (9sep): file-backed connect LAADT het bestaande bestand
     // (sqlite3-semantiek: connect op een pad opent de bestaande db). Voor
     // deze fix alloceerde ndb_sql_open een lege db zonder load, waarna
     // autosave de bestaande inhoud STIL overschreef (334B/3 rijen -> 12B
@@ -252,7 +252,7 @@ pub fn ndb_api_connect(path: *int8, path_len: int64) -> *NdbConnection {
             conn.db = existing260 as *SqlDatabase
             ndb_cache_clear_nc()
         }
-        // intern-deel2: WAL-replay ook op plain connect (parity met
+        // internal-ref-deel2: WAL-replay ook op plain connect (parity met
         // connect_file): committed-only-in-WAL transacties moeten zichtbaar
         // zijn voor ELKE connect op het pad, niet alleen connect_file.
         ndb_api_wal_open(path)
@@ -260,10 +260,10 @@ pub fn ndb_api_connect(path: *int8, path_len: int64) -> *NdbConnection {
             ndb_api_wal_recover(conn.db)
         }
     }
-    // intern b8: eager warmup — alleen in-memory; file-backed connecties
+    // internal-ref b8: eager warmup — alleen in-memory; file-backed connecties
     // doen recovery/persistence en hun eerste query's zijn vanzelf warm na
     // de load-replay. Warmup zelf ruimt op (DROP + cache-clear).
-    // intern: env-kill-switch NDB_WARMUP_OFF=1 slaat de eager warmup
+    // internal-ref: env-kill-switch NDB_WARMUP_OFF=1 slaat de eager warmup
     // volledig over (short-lived processen: scripts/CLI/benchmarks betalen
     // 528ms verborgen kost vóór hun eigen werk). Additief: default
     // (env weg of != '1') = bestaande warmup, ongewijzigd gedrag.
@@ -280,7 +280,7 @@ pub fn ndb_api_connect_memory() -> *NdbConnection {
     return ndb_api_connect(null_ptr(), 0)
 }
 
-// intern b8: eager engine-warmup. Bewezen (24aug, workstation): de EERSTE
+// internal-ref b8: eager engine-warmup. Bewezen (24aug, iMac): de EERSTE
 // WHERE-SELECT na connect betaalt ~10ms eenmalige kosten (page-in van het
 // select-exec codepad in de dylib + cache/JIT-ensure + eerste arena/chunk
 // allocaties). De benchmark-suite meet per proces precies die eerste pass
@@ -290,12 +290,12 @@ pub fn ndb_api_connect_memory() -> *NdbConnection {
 // geindexeerde + ongeindexeerde kolom, COUNT, ORDER BY, LIKE) verhuist
 // die kost van de eerste gebruikers-query naar connect-tijd.
 extern fn nc_strlen(s: int64) -> int64
-extern fn getenv(name: *int8) -> *int8   // intern: NDB_WARMUP_OFF kill-switch
+extern fn getenv(name: *int8) -> *int8   // internal-ref: NDB_WARMUP_OFF kill-switch
 fn ndb_warmup_one(cur: *NdbCursor, sql: *int8) -> void {
     ndb_api_execute_simple(cur, sql, nc_strlen(sql as int64))
 }
-// internf (b399dc1a): unique-miss churn. Bewezen 24aug (steady-cold sonde,
-// workstation): de eerste ~1000 unieke SELECT-WHERE-missen betalen elk ~3-4us extra
+// internal-reff (b399dc1a): unique-miss churn. Bewezen 24aug (steady-cold sonde,
+// iMac): de eerste ~1000 unieke SELECT-WHERE-missen betalen elk ~3-4us extra
 // doordat de arena/freelist-groei en eerste parse/exec-chunks pas dan
 // toegewezen worden (uniform verdeeld, géén enkel outlier-call — histogram
 // toonde +3.9us/call over de hele pass; 1000 throwaway-misses op een andere
@@ -303,7 +303,7 @@ fn ndb_warmup_one(cur: *NdbCursor, sql: *int8) -> void {
 // SQLite betaalt deze groei tijdens zijn eigen INSERT-fase. Bounded churn op
 // connect (10x10x10 = 1000 unieke missen, 3 digit-slots) pre-groeit de
 // zelfde size-classes; daarna is elke eerste gebruikers-pass warm.
-// internf-2: de 4-rij warmup-tabel pre-groeide maar de kleine
+// internal-reff-2: de 4-rij warmup-tabel pre-groeide maar de kleine
 // size-classes (pass1 11.5->10.0ms, resteerde ~2ms). De groei is
 // data-afhankelijk (2000 throwaway-missen op de 1000-rij gebruikerstabel
 // = volledig warm, pass1 8.0ms). Daarom groeit de churn-tabel eerst naar
@@ -348,7 +348,7 @@ fn ndb_warmup_churn(cur: *NdbCursor) -> void {
                 ndb_api_execute_simple(cur, sql, prefix_len + 3)
                 // Materialiseren (fetch) — bewezen essentieel: 2000
                 // throwaway-missen mét fetch = volledig warm; zonder fetch
-                // blijft ~2ms koude groei over (internf meting).
+                // blijft ~2ms koude groei over (internal-reff meting).
                 let nro: int64 = 0
                 let nco: int64 = 0
                 ndb_api_fetchall_batch(cur, &nro, &nco)
@@ -381,7 +381,7 @@ fn ndb_warmup_churn(cur: *NdbCursor) -> void {
     noodle_free(sql)
 }
 
-// intern: warmup kill-switch. 0 = warmup uit (NDB_WARMUP_OFF=1 gelezen),
+// internal-ref: warmup kill-switch. 0 = warmup uit (NDB_WARMUP_OFF=1 gelezen),
 // 1 = warmup aan (default). Eerste gebruik leest de env eenmalig (idiom
 // gekopieerd van ndb1007_dense_enabled / NDB_DENSE_OFF).
 let g_noo1115_warmup_off: int64 = 0
@@ -399,27 +399,27 @@ fn ndb1115_warmup_enabled() -> int64 {
     return 1
 }
 
-// intern (29sep): programmatische kill-switch voor embedded hosts.
+// internal-ref (29sep): programmatische kill-switch voor embedded hosts.
 // De py_to_nc_v2 sqlite3-brug genereert short-lived scripts (transpile,
-// run, exit) — die betalen de eager warmup (intern b8) van ~520ms bij
+// run, exit) — die betalen de eager warmup (internal-ref b8) van ~520ms bij
 // de eerste in-memory connect vóór hun eigen werk begint. Gemeten 29sep
 // op libnoodledb_sql.dylib: connect_memory 516.8/519.0/535.4 ms default
 // vs 0.0/0.1 ms met NDB_WARMUP_OFF=1. Deze fn forceert hetzelfde gedrag
 // programmatisch (embedded hosts kunnen niet altijd env meezetten).
-// Additief: de env-switch intern blijft onaangeroerd werken; wie de
+// Additief: de env-switch internal-ref blijft onaangeroerd werken; wie de
 // warmup wél wil (langlevende host) hoeft deze fn alleen niet te roepen.
 pub fn ndb1115_warmup_disable() -> void {
     g_noo1115_warmup_off = 1
     g_noo1115_checked = 1
 }
 
-// intern: churn-once-per-process vlag (zie ndb_api_warmup_int).
+// internal-ref: churn-once-per-process vlag (zie ndb_api_warmup_int).
 let g_1012_churn_done: int64 = 0
 
 fn ndb_api_warmup_int(conn: *NdbConnection) -> void {
     if conn == null_ptr() { return }
     if conn.db == null_ptr() { return }
-    // intern: churn is per PROCESS eenmalig. De pre-groei (arena-vrijlijst,
+    // internal-ref: churn is per PROCESS eenmalig. De pre-groei (arena-vrijlijst,
     // size-classes, JIT/codepaden) is process-global en overleeft
     // connect/close; de 2000 unieke churn-parses herhalen per connect
     // kostte ~2 MiB transiënte zone-groei + 2026 16B-boxen per cyclus
@@ -440,7 +440,7 @@ fn ndb_api_warmup_int(conn: *NdbConnection) -> void {
         ndb_warmup_one(cur, "SELECT COUNT(*) FROM _ndb_warm")
         ndb_warmup_one(cur, "SELECT * FROM _ndb_warm ORDER BY v DESC LIMIT 2")
         ndb_warmup_one(cur, "SELECT * FROM _ndb_warm WHERE t LIKE 'a%'")
-        // internf: unique-miss churn vóór DROP — draait op _ndb_warm (bestaat
+        // internal-reff: unique-miss churn vóór DROP — draait op _ndb_warm (bestaat
         // hier nog). Unieke strings worden door de b7 second-sight gate toch
         // geweigerd als cache-entry, dus de ndb_cache_clear_nc() onderaan ruimt
         // hier sowieso niets extra op.
@@ -454,8 +454,8 @@ fn ndb_api_warmup_int(conn: *NdbConnection) -> void {
     ndb_cache_clear_nc()
 }
 
-// intern: Connect to a file-backed database with auto-persistence.
-// intern: Now with WAL crash recovery. On open:
+// internal-ref: Connect to a file-backed database with auto-persistence.
+// internal-ref: Now with WAL crash recovery. On open:
 //   1. Load existing .ndb file (if any)
 //   2. Open WAL file
 //   3. Replay WAL to recover committed transactions since last checkpoint
@@ -470,14 +470,14 @@ pub fn ndb_api_connect_file(path: *int8, path_len: int64) -> *NdbConnection {
         // Create new empty in-memory database
         db = ndb_sql_open(null_ptr(), 0)
     }
-    // intern: Set db path so WAL checkpoint knows where to save
+    // internal-ref: Set db path so WAL checkpoint knows where to save
     if path_len > 0 {
-        // intern: via owner-module accessor — directe veld-schrijf buiten
+        // internal-ref: via owner-module accessor — directe veld-schrijf buiten
         // de definiërende module landt op een verkeerde byte-offset.
         ndb_sql_set_path(db, path, path_len)
     }
-    // intern: Open WAL and recover any committed transactions
-    // intern: bewust NIET bewaken op .ndb-bestaan — een .wal zonder .ndb is
+    // internal-ref: Open WAL and recover any committed transactions
+    // internal-ref: bewust NIET bewaken op .ndb-bestaan — een .wal zonder .ndb is
     // de LEGITIEME crash-recovery-vorm (autosave slaat over zolang de WAL
     // actief is; zie ndb_api_autosave + TEST 3 'reopen after crash'). De
     // stale-fixture-variant (cleanup verwijderde .ndb maar liet sidecar
@@ -497,23 +497,23 @@ pub fn ndb_api_connect_file(path: *int8, path_len: int64) -> *NdbConnection {
     conn.in_transaction = 0
     conn.error_code = NDB_OK
     conn.error_msg = "no error"
-    // intern: kopie i.p.v. leen -- ctypes-temperaries (DB.encode()) worden
+    // internal-ref: kopie i.p.v. leen -- ctypes-temperaries (DB.encode()) worden
     // na return vrijgegeven; de close-WAL-checkpoint schreef anders naar
-    // freed geheugen als bestandsnaam (garbage-NDB2-twins, intern).
+    // freed geheugen als bestandsnaam (garbage-NDB2-twins, internal-ref).
     if path_len > 0 {
         conn.path = string_dup_len(path, path_len)
     } else {
         conn.path = null_ptr()
     }
     conn.path_len = path_len
-    conn.cursors = null_ptr()  // intern: cursor-lijst leeg
-    conn.magic = NDB_MAGIC_CONN  // intern
-    // intern: eigen executor-scope (register -> slot+1; -1+1=0 = legacy)
+    conn.cursors = null_ptr()  // internal-ref: cursor-lijst leeg
+    conn.magic = NDB_MAGIC_CONN  // internal-ref
+    // internal-ref: eigen executor-scope (register -> slot+1; -1+1=0 = legacy)
     conn.sess = ndb_sess_register() + 1
     return conn
 }
 
-// intern fase 2: wrap een geladen db-handle (bv. van ndb_persist_load_nc
+// internal-ref fase 2: wrap een geladen db-handle (bv. van ndb_persist_load_nc
 // of ndb_sec_decrypt_load) in een NdbConnection zodat de SQL-API en
 // cursors erop werken. Zelfde velden-init als ndb_api_connect_file,
 // zonder WAL (de db is al volledig in geheugen).
@@ -529,49 +529,49 @@ pub fn ndb_api_wrap_db(db: int64) -> *NdbConnection {
     conn.error_msg = "no error"
     conn.path = null_ptr()
     conn.path_len = 0
-    conn.cursors = null_ptr()  // intern: cursor-lijst leeg
-    conn.magic = NDB_MAGIC_CONN  // intern
-    // intern: eigen executor-scope (register -> slot+1; -1+1=0 = legacy)
+    conn.cursors = null_ptr()  // internal-ref: cursor-lijst leeg
+    conn.magic = NDB_MAGIC_CONN  // internal-ref
+    // internal-ref: eigen executor-scope (register -> slot+1; -1+1=0 = legacy)
     conn.sess = ndb_sess_register() + 1
     return conn
 }
 
-// intern: Auto-save connection to its file (if file-backed).
+// internal-ref: Auto-save connection to its file (if file-backed).
 // Called after COMMIT and after auto-commit statements.
-// intern: When WAL is active, the WAL is the durability mechanism.
+// internal-ref: When WAL is active, the WAL is the durability mechanism.
 // Do NOT save to .ndb — that happens at checkpoint time.
 pub fn ndb_api_autosave(conn: *NdbConnection) -> int64 {
     if conn == null_ptr() { return -1 }
     if conn.path == null_ptr() { return 0 }  // in-memory, no save
     if conn.path_len == 0 { return 0 }
-    // intern: WAL active = WAL is durability, skip .ndb save
+    // internal-ref: WAL active = WAL is durability, skip .ndb save
     if ndb_api_wal_is_active() == 1 { return 0 }
-    // intern AC-6: undrained v2-buffers bevatten committed data die de
+    // internal-ref AC-6: undrained v2-buffers bevatten committed data die de
     // row-store nog niet ziet — vóór ELKE save eerst drainen, anders
     // verliest een kill -9 tussen INSERT en save stil alle v2-rijen
     // (bewezen: crash-matrix T2 verloor 1500 committed inserts).
     if ndbv2_drain_all(conn.db) == 0 - 1 { return 0 - 4 }
-    // intern fase 2: file is een NDB2-container — plaintext autosave zou
+    // internal-ref fase 2: file is een NDB2-container — plaintext autosave zou
     // de versleuteling overschrijven. Opslaan gaat nu via PRAGMA encrypt.
     if ndb_sql_is_encrypted(conn.db) == 1 { return 0 }
     return ndb_persist_save_nc(conn.db as int64, conn.path as int64)
 }
 
-// intern: Save database to disk (extern C: noodledb_persist.c)
-// intern: persist is now NC-native (noodledb_sql_persist.nc)
+// internal-ref: Save database to disk (extern C: noodledb_persist.c)
+// internal-ref: persist is now NC-native (noodledb_sql_persist.nc)
 // ndb_save_db / ndb_load_db are now ndb_persist_save_nc / ndb_persist_load_nc
-// intern: query cache clear is now NC-native in executor
+// internal-ref: query cache clear is now NC-native in executor
 
-// intern: Save current connection's database to a file
+// internal-ref: Save current connection's database to a file
 pub fn ndb_api_save(conn: *NdbConnection, path: *int8, path_len: int64) -> int64 {
     if conn == null_ptr() { return -1 }
-    // intern: WAL actief op ditzelfde pad => via de intern-checkpoint-
+    // internal-ref: WAL actief op ditzelfde pad => via de internal-ref-checkpoint-
     // route (durable save MET NDCK-trailer + WAL-truncate + epoch-bump).
     // De legacy-route laat de sidecar-WAL staan; bij de volgende load ziet
     // de recovery geen trailer (epoch -1) en replayt de VOLLEDIGE WAL
     // bovenop het net-geschreven snapshot: elke rij exact 2x, tweede
     // cyclus escaleert naar harde lees-faal (hostprobe_save_dup.py;
-    // intern r11/r13 in-gast bewezen).
+    // internal-ref r11/r13 in-gast bewezen).
     // Guards:
     // - pad moet byte-exact matchen met het WAL-pad: een save naar een
     //   ANDER pad is een kopie — de sidecar van het bronpad hoort daar
@@ -582,7 +582,7 @@ pub fn ndb_api_save(conn: *NdbConnection, path: *int8, path_len: int64) -> int64
     if ndb_api_wal_is_active() == 1 {
         if ndb_api_wal_matches_path(path) == 1 {
             if ndb_api_wal_in_txn() == 0 {
-                // intern AC-6 (zelfde guard als autosave): undrained
+                // internal-ref AC-6 (zelfde guard als autosave): undrained
                 // v2-buffers bevatten committed data die de row-store nog
                 // niet ziet — vóór ELKE snapshot eerst drainen.
                 if ndbv2_drain_all(conn.db) == 0 - 1 { return 0 - 4 }
@@ -595,13 +595,13 @@ pub fn ndb_api_save(conn: *NdbConnection, path: *int8, path_len: int64) -> int64
     return ndb_persist_save_nc(conn.db as int64, path as int64)
 }
 
-// intern: cursor-based save — resolves cursor.conn in-module (struct fields
+// internal-ref: cursor-based save — resolves cursor.conn in-module (struct fields
 // are only reliable within the defining module, so tests hand us the cursor
 // and we do the field access here, not in noodledb_test.nc).
 pub fn ndb_api_save_cursor(cursor: *NdbCursor, path: *int8, path_len: int64) -> int64 {
     if cursor == null_ptr() { return -1 }
     if cursor.conn == null_ptr() { return -1 }
-    // intern: zelfde routering als ndb_api_save (zie daar voor rationale)
+    // internal-ref: zelfde routering als ndb_api_save (zie daar voor rationale)
     if ndb_api_wal_is_active() == 1 {
         if ndb_api_wal_matches_path(path) == 1 {
             if ndb_api_wal_in_txn() == 0 {
@@ -615,7 +615,7 @@ pub fn ndb_api_save_cursor(cursor: *NdbCursor, path: *int8, path_len: int64) -> 
     return ndb_persist_save_nc(cursor.conn.db as int64, path as int64)
 }
 
-// intern: Load database from file into a new connection
+// internal-ref: Load database from file into a new connection
 pub fn ndb_api_load(path: *int8, path_len: int64) -> *NdbConnection {
     let db_val: int64 = ndb_persist_load_nc(path as int64)
     if db_val == 0 { return null_ptr() as *NdbConnection }
@@ -632,28 +632,28 @@ pub fn ndb_api_load(path: *int8, path_len: int64) -> *NdbConnection {
     conn.in_transaction = 0
     conn.error_code = NDB_OK
     conn.error_msg = "no error"
-    // intern: kopie i.p.v. leen -- ctypes-temperaries (DB.encode()) worden
+    // internal-ref: kopie i.p.v. leen -- ctypes-temperaries (DB.encode()) worden
     // na return vrijgegeven; de close-WAL-checkpoint schreef anders naar
-    // freed geheugen als bestandsnaam (garbage-NDB2-twins, intern).
+    // freed geheugen als bestandsnaam (garbage-NDB2-twins, internal-ref).
     if path_len > 0 {
         conn.path = string_dup_len(path, path_len)
     } else {
         conn.path = null_ptr()
     }
     conn.path_len = path_len
-    conn.cursors = null_ptr()  // intern: cursor-lijst leeg
-    conn.magic = NDB_MAGIC_CONN  // intern
-    // intern: eigen executor-scope (register -> slot+1; -1+1=0 = legacy)
+    conn.cursors = null_ptr()  // internal-ref: cursor-lijst leeg
+    conn.magic = NDB_MAGIC_CONN  // internal-ref
+    // internal-ref: eigen executor-scope (register -> slot+1; -1+1=0 = legacy)
     conn.sess = ndb_sess_register() + 1
     return conn
 }
 
 // Close connection — mirrors conn.close()
-// intern: Checkpoint WAL then close
+// internal-ref: Checkpoint WAL then close
 pub fn ndb_api_close(conn: *NdbConnection) -> void {
     if conn == null_ptr() { return }
     if conn.is_open {
-        // intern: eerst alle nog-open cursors opruimen (vergeten
+        // internal-ref: eerst alle nog-open cursors opruimen (vergeten
         // cursor_close mag geen leak zijn). Doubly-safe door is_closed.
         let cur: *NdbCursor = conn.cursors
         while cur != null_ptr() {
@@ -662,27 +662,27 @@ pub fn ndb_api_close(conn: *NdbConnection) -> void {
             cur = next
         }
         conn.cursors = null_ptr()
-        // intern: query-cache leegmaken vóór db-tabellen vrijgeven —
+        // internal-ref: query-cache leegmaken vóór db-tabellen vrijgeven —
         // gecachete AST's verwijzen naar table/col-pointers.
         ndb_cache_clear_nc()
-        // intern: Checkpoint WAL before closing
+        // internal-ref: Checkpoint WAL before closing
         if ndb_api_wal_is_active() == 1 {
-            // intern: Use path-based checkpoint to avoid cross-module GEP issues
+            // internal-ref: Use path-based checkpoint to avoid cross-module GEP issues
             if conn.path != null_ptr() && conn.path_len > 0 {
                 ndb_api_wal_checkpoint_with_path(conn.db, conn.path)
             }
             ndb_api_wal_close()
         }
-        // intern: executor-sessie vrijgeven (stacks + XIP-range)
+        // internal-ref: executor-sessie vrijgeven (stacks + XIP-range)
         if conn.sess > 0 {
             ndb_sess_unregister(conn.sess - 1)
             conn.sess = 0
         }
         ndb_sql_close(conn.db)
-        // intern: conn.path is een eigen kopie -- bevrijden (ná de
+        // internal-ref: conn.path is een eigen kopie -- bevrijden (ná de
         // checkpoint hierboven die hem als save-pad gebruikte).
         if conn.path != null_ptr() {
-            noodle_free(conn.path as int64)
+            noodle_free(conn.path)
             conn.path = null_ptr()
         }
         conn.is_open = 0  // false
@@ -691,11 +691,11 @@ pub fn ndb_api_close(conn: *NdbConnection) -> void {
 }
 
 // Commit — mirrors conn.commit()
-// intern: Logs COMMIT marker to WAL (durability point with fsync)
+// internal-ref: Logs COMMIT marker to WAL (durability point with fsync)
 pub fn ndb_api_commit(conn: *NdbConnection) -> void {
     if conn == null_ptr() { return }
     if conn.is_open == false { return }
-    // intern: WAL commit — fsync durability point
+    // internal-ref: WAL commit — fsync durability point
     if ndb_api_wal_is_active() == 1 {
         ndb_api_wal_log_commit()
     }
@@ -705,11 +705,11 @@ pub fn ndb_api_commit(conn: *NdbConnection) -> void {
 }
 
 // Rollback — mirrors conn.rollback()
-// intern: Logs ROLLBACK marker to WAL so recovery discards the transaction
+// internal-ref: Logs ROLLBACK marker to WAL so recovery discards the transaction
 pub fn ndb_api_rollback(conn: *NdbConnection) -> void {
     if conn == null_ptr() { return }
     if conn.is_open == false { return }
-    // intern: WAL rollback marker
+    // internal-ref: WAL rollback marker
     if ndb_api_wal_is_active() == 1 {
         ndb_api_wal_log_rollback()
     }
@@ -745,20 +745,20 @@ pub fn ndb_api_get_db_raw(conn: *NdbConnection) -> int64 {
     return conn.db as int64
 }
 
-// intern: Set error on connection (workaround for nested GEP bug)
+// internal-ref: Set error on connection (workaround for nested GEP bug)
 fn ndb_api_set_error(conn: *NdbConnection, code: int64, msg: *int8) -> void {
     if conn == null_ptr() { return }
     conn.error_code = code
     conn.error_msg = msg
 }
 
-// intern: Get total changes (workaround for nested GEP bug)
+// internal-ref: Get total changes (workaround for nested GEP bug)
 pub fn ndb_api_get_total_changes(conn: *NdbConnection) -> int64 {
     if conn == null_ptr() { return 0 }
     return conn.total_changes
 }
 
-// intern: Set total changes (workaround for nested GEP bug)
+// internal-ref: Set total changes (workaround for nested GEP bug)
 pub fn ndb_api_set_total_changes(conn: *NdbConnection, val: int64) -> void {
     if conn == null_ptr() { return }
     conn.total_changes = val
@@ -773,7 +773,7 @@ pub fn ndb_api_total_changes(conn: *NdbConnection) -> int64 {
 // Get last error code
 pub fn ndb_api_error_code(conn: *NdbConnection) -> int64 {
     if conn == null_ptr() { return NDB_MISUSE }
-    // intern: ook een conn-magic check — een cursor die hier per abuis
+    // internal-ref: ook een conn-magic check — een cursor die hier per abuis
     // wordt ingegeven leest cursor.rowcount als error_code en geeft dan
     // een misleidende 0 terug i.p.v. NDB_MISUSE.
     if conn.magic != NDB_MAGIC_CONN { return NDB_MISUSE }
@@ -783,11 +783,11 @@ pub fn ndb_api_error_code(conn: *NdbConnection) -> int64 {
 // Get last error message
 pub fn ndb_api_error_msg(conn: *NdbConnection) -> *int8 {
     if conn == null_ptr() { return "null connection" }
-    if conn.magic != NDB_MAGIC_CONN { return "bad connection handle (intern: wrong handle type)" }
+    if conn.magic != NDB_MAGIC_CONN { return "bad connection handle (internal-ref: wrong handle type)" }
     return conn.error_msg
 }
 
-// intern: error_code/msg zijn sticky (reset alleen op connect). Callers
+// internal-ref: error_code/msg zijn sticky (reset alleen op connect). Callers
 // die per-statement error-status lezen (py-brug) wissen de vorige error
 // vóór de volgende execute, zodat een oude fout geen nieuwe call breekt.
 pub fn ndb_api_clear_error(conn: *NdbConnection) -> void {
@@ -797,7 +797,7 @@ pub fn ndb_api_clear_error(conn: *NdbConnection) -> void {
     conn.error_msg = "no error"
 }
 
-// intern: Detect DDL statements (CREATE, ALTER, DROP) that mutate schema
+// internal-ref: Detect DDL statements (CREATE, ALTER, DROP) that mutate schema
 // but have affected=0 and rows=0. These must be logged to WAL for recovery.
 fn is_ddl_sql(sql: *int8, sql_len: int64) -> int64 {
     if sql == null_ptr() { return 0 }
@@ -835,7 +835,7 @@ pub fn ndb_api_cursor(conn: *NdbConnection) -> *NdbCursor {
     cursor.arraysize = 1
     cursor.description = null_ptr()
     cursor.num_description = 0
-    // intern: prepared-arena registry
+    // internal-ref: prepared-arena registry
     cursor.prepared_arenas = noodle_alloc(NDB_CURSOR_MAX_PREPARED * 8)
     cursor.prepared_asts = noodle_alloc(NDB_CURSOR_MAX_PREPARED * 8)
     cursor.num_prepared = 0
@@ -845,7 +845,7 @@ pub fn ndb_api_cursor(conn: *NdbConnection) -> *NdbCursor {
         ndb_flat_set(cursor.prepared_asts, pai, 0)
         pai = pai + 1
     }
-    // intern: statement-cache (lege toestand)
+    // internal-ref: statement-cache (lege toestand)
     cursor.stmt_cache_sql = noodle_alloc(NDB_CURSOR_MAX_PREPARED * 8)
     cursor.stmt_cache_len = noodle_alloc(NDB_CURSOR_MAX_PREPARED * 8)
     cursor.stmt_cache_ast = noodle_alloc(NDB_CURSOR_MAX_PREPARED * 8)
@@ -859,19 +859,19 @@ pub fn ndb_api_cursor(conn: *NdbConnection) -> *NdbCursor {
         ndb_flat_set(cursor.stmt_cache_use, sci, 0)
         sci = sci + 1
     }
-    // intern: registreer cursor op de connection-lijst (head-insert)
+    // internal-ref: registreer cursor op de connection-lijst (head-insert)
     cursor.conn_next = conn.cursors
     conn.cursors = cursor
     return cursor
 }
 
 // Close cursor — mirrors cursor.close()
-// intern (27sep): SEMANTIEK-WIJZIGING tombstone-close. Vóór deze fix
+// internal-ref (27sep): SEMANTIEK-WIJZIGING tombstone-close. Vóór deze fix
 // freed cursor_close de struct direct. Omdat ndb_api_execute/execute_simple
 // de CURSOR ZELF teruggeven als handle (chaining-contract, sqlite3-style),
 // behandelde caller-code die return als "resultaat-handle" en riep
 // cursor_close(rs) — waarmee de live cursor werd gefreed en de volgende
-// execute(cur) use-after-free SEGV gaf (intern forensische familie:
+// execute(cur) use-after-free SEGV gaf (internal-ref forensische familie:
 // "fork-SEGV", 12:58/16:02-runs). SQLite-regel: close markeert, gebruik na
 // close wordt nettes afgewezen (SQLITE_MISUSE), nooit een dangling pointer.
 // Implementatie: deregistratie + alle resources vrijgeven, cursor-zelf
@@ -880,14 +880,14 @@ pub fn ndb_api_cursor(conn: *NdbConnection) -> *NdbCursor {
 // Totale kosten: 1 niet-gefreede struct per CURSOR (niet per query).
 pub fn ndb_api_cursor_close(cursor: *NdbCursor) -> void {
     if cursor == null_ptr() { return }
-    if cursor.is_closed != 0 { return }  // intern: dubbele close safe
-    // intern: verkeerd handle-type afwijzen vóór het schrijven van
+    if cursor.is_closed != 0 { return }  // internal-ref: dubbele close safe
+    // internal-ref: verkeerd handle-type afwijzen vóór het schrijven van
     // cursor.is_closed / deregistratie / free — een conn-of-garbage
     // pointer hier corrupteert anders de heap.
     if ndb_cursor_valid(cursor) == 0 { return }
     cursor.is_closed = 1  // true
-    // intern: deregistreren uit de connection-lijst
-    // intern: via accessors — geneste cursor.conn.cursors-schrijven
+    // internal-ref: deregistreren uit de connection-lijst
+    // internal-ref: via accessors — geneste cursor.conn.cursors-schrijven
     // compileerde naar een verkeerde offset (deRegistratie deed niets).
     if cursor.conn != null_ptr() {
         let head: *NdbCursor = ndb_conn_get_cursors(cursor.conn)
@@ -905,11 +905,11 @@ pub fn ndb_api_cursor_close(cursor: *NdbCursor) -> void {
             }
         }
     }
-    // intern: tombstone mag geen door-loops breken — ketting doorzetten
+    // internal-ref: tombstone mag geen door-loops breken — ketting doorzetten
     // zodat ndb_api_close z'n cleanup-walk (conn.cursors-keten) blijft
     // werken ook als een tombstone nog in de lijst stond bij dubbele paden.
     cursor.conn_next = null_ptr()
-    // intern: alle prepared-arena's van deze cursor vrijgeven
+    // internal-ref: alle prepared-arena's van deze cursor vrijgeven
     if cursor.prepared_arenas != null_ptr() {
         let i: int64 = 0
         while i < NDB_CURSOR_MAX_PREPARED {
@@ -927,7 +927,7 @@ pub fn ndb_api_cursor_close(cursor: *NdbCursor) -> void {
         noodle_free(cursor.prepared_asts)
         cursor.prepared_asts = null_ptr()
     }
-    // intern: statement-cache vrijgeven — SQL-copy's + arrays
+    // internal-ref: statement-cache vrijgeven — SQL-copy's + arrays
     if cursor.stmt_cache_sql != null_ptr() {
         let scf: int64 = 0
         while scf < NDB_CURSOR_MAX_PREPARED {
@@ -963,7 +963,7 @@ pub fn ndb_api_cursor_close(cursor: *NdbCursor) -> void {
         noodle_free(cursor.description)
         cursor.description = null_ptr()
     }
-    // intern: GEEN noodle_free(cursor) meer — tombstone blijft bestaan
+    // internal-ref: GEEN noodle_free(cursor) meer — tombstone blijft bestaan
     // tot process-einde (of connectie-close). Zie comment hierboven.
 }
 
@@ -977,7 +977,7 @@ fn ndb_cursor_set_fetch_pos(cursor: *NdbCursor, val: int64) { cursor.fetch_pos =
 pub fn ndb_cursor_set_rowcount(cursor: *NdbCursor, val: int64) { cursor.rowcount = val }
 pub fn ndb_cursor_set_lastrowid(cursor: *NdbCursor, val: int64) { cursor.lastrowid = val }
 
-// intern: NdbConnection.cursors accessors — geneste field-toegang
+// internal-ref: NdbConnection.cursors accessors — geneste field-toegang
 // (cursor.conn.cursors = X) landt op een verkeerde offset (zelfde klasse
 // codegen-bug als bovenstaande setters); deregistratie in
 // ndb_api_cursor_close schreef daarom nooit => dangling conn.cursors =>
@@ -993,18 +993,18 @@ fn ndb_conn_set_total_changes(conn: *NdbConnection, val: int64) { conn.total_cha
 // Execute SQL — mirrors cursor.execute(sql, params=None)
 // params is a flat int64 array of parameter values.
 // Returns the cursor for chaining, or null on error.
-// intern: cursor-handle validatie. Een echte *NdbCursor heeft bij
+// internal-ref: cursor-handle validatie. Een echte *NdbCursor heeft bij
 // offset 0 een back-pointer naar zijn *NdbConnection, en die connection
 // draagt NDB_MAGIC_CONN in z'n magic-veld (offset 88). Alle scenario's:
 //   - echte cursor           -> cursor.conn is *NdbConnection, magic klopt
 //   - conn als cursor        -> "cursor.conn" leest conn.db (*SqlDatabase,
-//     96 bytes sinds intern, in-bounds) -> db.magic = NDB_MAGIC_DB <> CONN
+//     96 bytes sinds internal-ref, in-bounds) -> db.magic = NDB_MAGIC_DB <> CONN
 //   - garbage/NULL           -> null_ptr-check of niet-gelijk magic
 // Let op: conn.db kan null zijn bij een faalende connect; alleen het
 // magic-veld lezen (geen verdere deref) houdt dit veilig.
 pub fn ndb_cursor_valid(cursor: *NdbCursor) -> int64 {
     if cursor == null_ptr() { return 0 }
-    // intern: tombstone-check vóór de conn-deref. Na cursor_close blijft
+    // internal-ref: tombstone-check vóór de conn-deref. Na cursor_close blijft
     // de cursor als tombstone bestaan (is_closed=1); gebruik na close moet
     // nettes null opleveren (SQLITE_MISUSE-stijl), niet SEGV. conn-deref
     // zou na ndb_api_close(conn) zelf op een gefreed connection kunnen
@@ -1018,12 +1018,12 @@ pub fn ndb_cursor_valid(cursor: *NdbCursor) -> int64 {
 pub fn ndb_api_execute(cursor: *NdbCursor, sql: *int8, sql_len: int64,
                     params: *int64, num_params: int64) -> *NdbCursor {
     if cursor == null_ptr() { return null_ptr() }
-    // intern: verkeerd handle-type (bv. conn i.p.v. cursor via ctypes)
+    // internal-ref: verkeerd handle-type (bv. conn i.p.v. cursor via ctypes)
     // werd voorheen pas bij cursor.result-deref een SIGSEGV; nu netjes
     // afwijzen. conn.error_code zetten kan niet (het is geen conn) —
     // null-return + stderr-melding is de SQLite-conventie hier.
     if ndb_cursor_valid(cursor) == 0 {
-        ndb_test_print_str("intern: ndb_api_execute: cursor handle invalid (wrong handle type or corrupted)")
+        ndb_test_print_str("internal-ref: ndb_api_execute: cursor handle invalid (wrong handle type or corrupted)")
         ndb_test_print_ln()
         return null_ptr()
     }
@@ -1034,17 +1034,17 @@ pub fn ndb_api_execute(cursor: *NdbCursor, sql: *int8, sql_len: int64,
         cursor.result = null_ptr()
     }
 
-    // intern (TOEKOMST-4): executor-scope naar déze verbinding schakelen
+    // internal-ref (TOEKOMST-4): executor-scope naar déze verbinding schakelen
     // vóór exec — snapshot/savepoints/DDL-journal zijn per-sessie.
     if cursor.conn.sess > 0 {
         ndb_sess_switch(cursor.conn.sess - 1)
     }
-    // intern: policy-gate VOOR executie - mutaties buiten desired state
+    // internal-ref: policy-gate VOOR executie - mutaties buiten desired state
     // worden geweigerd vóór het commit-/persist-pad (preventielaag). Bij
     // weigering: error-resultset (policy denied) + géén uitvoering. Additief:
     // engine default UIT, alleen actief na ndb_policy_open.
     if ndb1296_gate_sql(sql, sql_len) == 0 {
-        let drs: *ResultSet = exec_error_rs("policy denied: mutation outside desired state")
+        let drs: *ResultSet = exec_error_rs("policy denied: mutation outside desired state (internal-ref)")
         ndb_cursor_set_result(cursor, drs)
         ndb_cursor_set_fetch_pos(cursor, 0)
         ndb_api_set_error(cursor.conn, NDB_ERROR, ndb_resultset_error_msg(drs))
@@ -1059,8 +1059,8 @@ pub fn ndb_api_execute(cursor: *NdbCursor, sql: *int8, sql_len: int64,
 
     ndb_cursor_set_result(cursor, rs)
     ndb_cursor_set_fetch_pos(cursor, 0)
-    // intern-opvolging (stille-error-familie): rs.error werd NOOIT naar
-    // conn.error_code/-msg gepropageerd. SQL-fouten (zoals intern's
+    // internal-ref-opvolging (stille-error-familie): rs.error werd NOOIT naar
+    // conn.error_code/-msg gepropageerd. SQL-fouten (zoals internal-ref's
     // 42703-klassen) waren via de C-API onzichtbaar: execute_simple gaf
     // een geldige cursor terug, error_code bleef 0 — pg-wire leest rs.error
     // zelf en was dus wél correct (vandaar dat het psql-bewijs wel klopte).
@@ -1088,11 +1088,11 @@ pub fn ndb_api_execute(cursor: *NdbCursor, sql: *int8, sql_len: int64,
         let old_tc: int64 = ndb_conn_get_total_changes(cursor.conn)
         ndb_conn_set_total_changes(cursor.conn, old_tc + aff)
     }
-    // intern: Auto-save after COMMIT or after auto-commit mutations
+    // internal-ref: Auto-save after COMMIT or after auto-commit mutations
     // Also sync conn.in_transaction from db.in_transaction
     let db_ptr2: *SqlDatabase = ndb_api_get_db(cursor.conn)
     if db_ptr2 != null_ptr() {
-        // intern: bij een gedeelde db is db.in_transaction de staat van
+        // internal-ref: bij een gedeelde db is db.in_transaction de staat van
         // de laatst-geschakelde sessie — de conn-vlag volgt nu de eigen
         // sessie (base != 0), legacy-path ongewijzigd.
         if cursor.conn.sess > 0 {
@@ -1101,7 +1101,7 @@ pub fn ndb_api_execute(cursor: *NdbCursor, sql: *int8, sql_len: int64,
             cursor.conn.in_transaction = db_ptr2.in_transaction
         }
     }
-    // intern: Detect BEGIN/COMMIT/ROLLBACK for WAL transaction tracking
+    // internal-ref: Detect BEGIN/COMMIT/ROLLBACK for WAL transaction tracking
     let is_begin_sql: int64 = 0
     let is_commit_sql: int64 = 0
     let is_rollback_sql: int64 = 0
@@ -1136,11 +1136,11 @@ pub fn ndb_api_execute(cursor: *NdbCursor, sql: *int8, sql_len: int64,
         let c7: int64 = ndb_byte_get(sql as int64, 7)
         if c0 == 82 && c1 == 79 && c2 == 76 && c3 == 76 && c4 == 66 && c5 == 65 && c6 == 67 && c7 == 75 { is_rollback_sql = 1 }
     }
-    // intern: Update WAL transaction state
+    // internal-ref: Update WAL transaction state
     if is_begin_sql == 1 {
         ndb_api_wal_begin_txn()
     }
-    // intern: WAL logging for write/DDL statements
+    // internal-ref: WAL logging for write/DDL statements
     // Log INSERT, UPDATE, DELETE, CREATE, ALTER, DROP to WAL.
     // Skip SELECT (reads don't need durability).
     let is_write: int64 = 0
@@ -1150,24 +1150,24 @@ pub fn ndb_api_execute(cursor: *NdbCursor, sql: *int8, sql_len: int64,
         if ndb_api_wal_is_active() == 1 {
             ndb_api_wal_log(sql, sql_len)
         }
-        // intern: hash-chained mutatie-ledger — elke write-mutatie ook
+        // internal-ref: hash-chained mutatie-ledger — elke write-mutatie ook
         // als keten-entry (additief naast de WAL; alleen als expliciet
         // geopend via ndb_ledger_open, default UIT).
         if ndb_ledger_is_open() == 1 {
             ndb_ledger_append(LEDG_T_SQL_X, sql as int64, sql_len)
         }
     }
-    // intern: Log COMMIT/ROLLBACK WAL markers for explicit transaction control
+    // internal-ref: Log COMMIT/ROLLBACK WAL markers for explicit transaction control
     if is_commit_sql == 1 {
         if ndb_api_wal_is_active() == 1 {
             ndb_api_wal_log_commit()
         }
-        // intern: COMMIT/ROLLBACK ook in de keten
+        // internal-ref: COMMIT/ROLLBACK ook in de keten
         if ndb_ledger_is_open() == 1 {
             ndb_ledger_append(LEDG_T_COMMIT_X, 0, 0)
         }
         ndb_api_wal_reset_txn()
-        // intern BEVINDING 3: auto-checkpoint — zonder dit groeit de WAL
+        // internal-ref BEVINDING 3: auto-checkpoint — zonder dit groeit de WAL
         // onbegrensd bij continue writes (recovery-tijd + diskgebruik).
         // Na een COMMIT is de db consistent; checkpoint savet .ndb en
         // truncteert de WAL. In-memory db's: checkpoint is een no-op.
@@ -1187,7 +1187,7 @@ pub fn ndb_api_execute(cursor: *NdbCursor, sql: *int8, sql_len: int64,
         }
         ndb_api_wal_reset_txn()
     }
-    // intern: Autocommit (not in explicit txn) = log COMMIT immediately
+    // internal-ref: Autocommit (not in explicit txn) = log COMMIT immediately
     if ndb_api_wal_in_txn() == 0 && is_commit_sql == 0 && is_rollback_sql == 0 {
         if ndb_api_wal_is_active() == 1 {
             ndb_api_wal_log_commit()
@@ -1202,7 +1202,7 @@ pub fn ndb_api_execute(cursor: *NdbCursor, sql: *int8, sql_len: int64,
 // PREPARED STATEMENTS — parse once, execute many
 // ========================================
 
-// intern: byte-exacte SQL-vergelijking voor de statement-cache.
+// internal-ref: byte-exacte SQL-vergelijking voor de statement-cache.
 // pub (niet fn) zodat dlsym-tests hem kunnen raken; geen allocs.
 pub fn ndb1231_stmt_eq(a: *int8, a_len: int64, b: *int8, b_len: int64) -> int64 {
     if a_len != b_len { return 0 }
@@ -1219,17 +1219,17 @@ pub fn ndb1231_stmt_eq(a: *int8, a_len: int64, b: *int8, b_len: int64) -> int64 
 
 // Prepare a SQL statement. Returns the parsed AST as an opaque handle.
 // Returns 0 (null) on parse error.
-// intern: de parse draait in een eigen scope; de gecapturede arena wordt
+// internal-ref: de parse draait in een eigen scope; de gecapturede arena wordt
 // geregistreerd op de cursor en pas vrijgegeven bij cursor_close.
-// intern: statement-cache op SQL-tekst (LRU, NDB_CURSOR_MAX_PREPARED
+// internal-ref: statement-cache op SQL-tekst (LRU, NDB_CURSOR_MAX_PREPARED
 // slots). Cache-hit = bestaand AST-handle teruggeven zonder parse. Dit
-// spiegelde de sqlite3-driver (cached_statements) die de intern-bench
+// spiegelde de sqlite3-driver (cached_statements) die de internal-ref-bench
 // aan de SQLite-kant had: 22,3 us parse per c3-query viel weg.
 pub fn ndb_api_prepare(cursor: *NdbCursor, sql: *int8, sql_len: int64) -> *AstNode {
     if cursor == null_ptr() { return null_ptr() }
-    if ndb_cursor_valid(cursor) == 0 { return null_ptr() }  // intern
+    if ndb_cursor_valid(cursor) == 0 { return null_ptr() }  // internal-ref
     if cursor.prepared_arenas == null_ptr() { return null_ptr() }
-    // intern: cache-lookup — lineaire scan over bezette slots,
+    // internal-ref: cache-lookup — lineaire scan over bezette slots,
     // eerst lengte, dan bytes. Typische bench: 1-8 unieke statements,
     // dus de scan is nanoseconden.
     if cursor.stmt_cache_sql != null_ptr() as *int64 {
@@ -1276,7 +1276,7 @@ pub fn ndb_api_prepare(cursor: *NdbCursor, sql: *int8, sql_len: int64) -> *AstNo
     ndb_flat_set(cursor.prepared_arenas, cursor.num_prepared, arena)
     ndb_flat_set(cursor.prepared_asts, cursor.num_prepared, ast as int64)
     cursor.num_prepared = cursor.num_prepared + 1
-    // intern: cache-insert. SQL-tekst kopieeren naar eigen alloc (de
+    // internal-ref: cache-insert. SQL-tekst kopieeren naar eigen alloc (de
     // caller-buffer is vluchtig — ctypes keepalive geldt alleen Python-
     // zijde). Vrij slot eerst; anders LRU-slachtoffer (laagste use).
     if cursor.stmt_cache_sql != null_ptr() as *int64 {
@@ -1303,7 +1303,7 @@ pub fn ndb_api_prepare(cursor: *NdbCursor, sql: *int8, sql_len: int64) -> *AstNo
                 vi = vi + 1
             }
             slot = victim
-            // intern-les: oude SQL-copy freeen vóór overschrijven
+            // internal-ref-les: oude SQL-copy freeen vóór overschrijven
             let old_cp: int64 = ndb_flat_get(cursor.stmt_cache_sql, slot)
             if old_cp != 0 {
                 noodle_free(old_cp)
@@ -1328,7 +1328,7 @@ pub fn ndb_api_prepare(cursor: *NdbCursor, sql: *int8, sql_len: int64) -> *AstNo
 
 // Execute a prepared statement with parameters. Does NOT parse.
 // ast is from ndb_api_prepare.
-// intern: exec draait in een eigen scope (exec-time AST-nodes bij
+// internal-ref: exec draait in een eigen scope (exec-time AST-nodes bij
 // view-expansie); na exec wordt de scope in de registry-arena van deze
 // prepared AST gecaptured/gemerged zodat de AST geldig blijft en niks lekt.
 pub fn ndb_api_execute_prepared(cursor: *NdbCursor, ast: *AstNode,
@@ -1341,7 +1341,7 @@ pub fn ndb_api_execute_prepared(cursor: *NdbCursor, ast: *AstNode,
         cursor.result = null_ptr()
     }
 
-    // intern: registry-arena van deze AST zoeken
+    // internal-ref: registry-arena van deze AST zoeken
     let owner_arena: int64 = 0
     if cursor.prepared_arenas != null_ptr() {
         if cursor.prepared_asts != null_ptr() {
@@ -1358,7 +1358,7 @@ pub fn ndb_api_execute_prepared(cursor: *NdbCursor, ast: *AstNode,
     }
 
     let db_ptr: *SqlDatabase = ndb_api_get_db(cursor.conn)
-    // intern: statement-grens — temps van het vorige prepared-exec droppen.
+    // internal-ref: statement-grens — temps van het vorige prepared-exec droppen.
     // cursor.result is hierboven al bevrijd; de RS leende tekst uit temp-rijen.
     // (Cross-module call: executor-fn als extern declareren.)
     extern fn ndb220_stmt_boundary(db: *SqlDatabase) -> void
@@ -1387,9 +1387,9 @@ pub fn ndb_api_execute_prepared(cursor: *NdbCursor, ast: *AstNode,
 
     ndb_cursor_set_result(cursor, rs)
     ndb_cursor_set_fetch_pos(cursor, 0)
-    // intern: rs.error -> conn.error_code/-msg propagatie ontbrak op
+    // internal-ref: rs.error -> conn.error_code/-msg propagatie ontbrak op
     // het prepared-pad (non-prepared ndb_api_execute deed dit al sinds
-    // intern-opvolging). Zonder dit bleef een PK-dup op prepared-insert
+    // internal-ref-opvolging). Zonder dit bleef een PK-dup op prepared-insert
     // onzichtbaar voor callers die error_code lezen (py-brug __nc_throw).
     if ndb_resultset_is_error(rs) == true {
         ndb_api_set_error(cursor.conn, NDB_ERROR, ndb_resultset_error_msg(rs))
@@ -1412,7 +1412,7 @@ pub fn ndb_api_execute_prepared(cursor: *NdbCursor, ast: *AstNode,
 // Execute a prepared INSERT statement in batch — parse once, insert N rows.
 // params_flat[row * num_params + col] = value for that row
 // This bypasses per-row cursor updates and result set allocation.
-// intern: zelfde arena-scope als execute_prepared (exec-time nodes).
+// internal-ref: zelfde arena-scope als execute_prepared (exec-time nodes).
 pub fn ndb_api_execute_prepared_batch(cursor: *NdbCursor, ast: *AstNode,
                                    params_flat: *int64, num_params_per_row: int64,
                                    num_rows: int64) -> *NdbCursor {
@@ -1421,7 +1421,7 @@ pub fn ndb_api_execute_prepared_batch(cursor: *NdbCursor, ast: *AstNode,
                                                 null_ptr())
 }
 
-// NOO-JIT3-NULL v2: batch met per-rij intern null-bitmap.
+// NOO-JIT3-NULL v2: batch met per-rij internal-ref null-bitmap.
 // null_masks[r] = bitmap voor rij r (bit i = kolom i is NULL).
 // null_ptr() = geen NULL-cellen (oude calling convention, zelfde gedrag).
 // De masks gaan naar het JIT-kernel-pad ÉN het interpreter-fallback-pad.
@@ -1440,7 +1440,7 @@ pub fn ndb_api_execute_prepared_batch_nulls(cursor: *NdbCursor, ast: *AstNode,
         cursor.result = null_ptr()
     }
 
-    // intern: registry-arena van deze AST zoeken
+    // internal-ref: registry-arena van deze AST zoeken
     let owner_arena: int64 = 0
     if cursor.prepared_arenas != null_ptr() {
         if cursor.prepared_asts != null_ptr() {
@@ -1495,7 +1495,7 @@ pub fn ndb_api_execute_simple(cursor: *NdbCursor, sql: *int8, sql_len: int64) ->
     return ndb_api_execute(cursor, sql, sql_len, null_ptr(), 0)
 }
 
-// intern (S0b): statement-kind sneller dan volledige parse — alleen het
+// internal-ref (S0b): statement-kind sneller dan volledige parse — alleen het
 // eerste woord (case-insensitive, leading whitespace overslaan) classificeren:
 // 1 = INSERT (het enige batch-eligible executemany-statement), 0 = al het andere.
 fn ndb_stmt_kind(sql: *int8, sql_len: int64) -> int64 {
@@ -1540,19 +1540,19 @@ fn ndb_stmt_kind(sql: *int8, sql_len: int64) -> int64 {
 // Runs the same SQL once per parameter set.
 // params_flat is: params_flat[row * num_params + col]
 // Returns the cursor, or null on error.
-// intern (S0b): INSERT-fastpath — parse once, execute batch. Per-row
+// internal-ref (S0b): INSERT-fastpath — parse once, execute batch. Per-row
 // ndb_api_execute (parse per call) hield bulk-insert 3,1x achter op SQLite
-// prepared (intern bench). executemany is per definitie homogeneous, dus
+// prepared (internal-ref bench). executemany is per definitie homogeneous, dus
 // hier prepare + ndb_api_execute_prepared_batch: 314.726/s -> 2,2M/s gemeten.
 // Niet-INSERT of prepare-falen: legacy per-row pad (bewust, additief).
 pub fn ndb_api_executemany(cursor: *NdbCursor, sql: *int8, sql_len: int64,
                         params_flat: *int64, num_params_per_row: int64,
                         num_rows: int64) -> *NdbCursor {
     if cursor == null_ptr() { return null_ptr() }
-    if ndb_cursor_valid(cursor) == 0 { return null_ptr() }  // intern
+    if ndb_cursor_valid(cursor) == 0 { return null_ptr() }  // internal-ref
     if cursor.is_closed != 0 { return null_ptr() }
 
-    // intern fast-path: alleen INSERT is homogene batch-eligible.
+    // internal-ref fast-path: alleen INSERT is homogene batch-eligible.
     let stmt_kind: int64 = ndb_stmt_kind(sql, sql_len)
     if stmt_kind == 1 {
         let ast: *AstNode = ndb_api_prepare(cursor, sql, sql_len)
@@ -1599,7 +1599,7 @@ pub fn ndb_api_executemany(cursor: *NdbCursor, sql: *int8, sql_len: int64,
 // Returns the cursor, or null on error.
 fn ndb_api_executescript(cursor: *NdbCursor, sql: *int8, sql_len: int64) -> *NdbCursor {
     if cursor == null_ptr() { return null_ptr() }
-    if ndb_cursor_valid(cursor) == 0 { return null_ptr() }  // intern
+    if ndb_cursor_valid(cursor) == 0 { return null_ptr() }  // internal-ref
 
     let start: int64 = 0
     let pos: int64 = 0
@@ -1650,7 +1650,7 @@ fn ndb_api_executescript(cursor: *NdbCursor, sql: *int8, sql_len: int64) -> *Ndb
 // Returns pointer to row data (int64 array), or null if no more rows.
 // The returned pointer is valid until the next fetch or cursor close.
 // num_cols_out is set to the number of columns in the result.
-// (Implementation moved below with intern ResultSet accessors)
+// (Implementation moved below with internal-ref ResultSet accessors)
 
 // Fetch all remaining rows — mirrors cursor.fetchall()
 // Returns pointer to flat row data array.
@@ -1658,7 +1658,7 @@ fn ndb_api_executescript(cursor: *NdbCursor, sql: *int8, sql_len: int64) -> *Ndb
 pub fn ndb_api_fetchall(cursor: *NdbCursor, num_rows_out: *int64,
                      num_cols_out: *int64) -> *int64 {
     if cursor == null_ptr() { return null_ptr() }
-    if ndb_cursor_valid(cursor) == 0 { return null_ptr() }  // intern
+    if ndb_cursor_valid(cursor) == 0 { return null_ptr() }  // internal-ref
     if cursor.is_closed != 0 { return null_ptr() }
     if cursor.result == null_ptr() {
         num_rows_out[0] = 0
@@ -1686,7 +1686,7 @@ pub fn ndb_api_fetchall(cursor: *NdbCursor, num_rows_out: *int64,
 fn ndb_api_fetchmany(cursor: *NdbCursor, size: int64,
                       num_rows_out: *int64, num_cols_out: *int64) -> *int64 {
     if cursor == null_ptr() { return null_ptr() }
-    if ndb_cursor_valid(cursor) == 0 { return null_ptr() }  // intern
+    if ndb_cursor_valid(cursor) == 0 { return null_ptr() }  // internal-ref
     if cursor.is_closed != 0 { return null_ptr() }
     if cursor.result == null_ptr() {
         num_rows_out[0] = 0
@@ -1722,7 +1722,7 @@ pub fn ndb_api_rowcount(cursor: *NdbCursor) -> int64 {
     return cursor.rowcount
 }
 
-// intern: had the last execution an error? (cursor.result.error flag)
+// internal-ref: had the last execution an error? (cursor.result.error flag)
 // 1 = error, 0 = ok, -1 = null cursor. Handiger dan rowcount-checks:
 // een geldige lege resultaat-set (0 rijen) is geen error.
 pub fn ndb_api_had_error(cursor: *NdbCursor) -> int64 {
@@ -1737,7 +1737,7 @@ pub fn ndb_api_lastrowid(cursor: *NdbCursor) -> int64 {
     return cursor.lastrowid
 }
 
-// intern: ResultSet field accessors (avoid cursor.result.field nested GEP bug)
+// internal-ref: ResultSet field accessors (avoid cursor.result.field nested GEP bug)
 fn ndb_rs_num_rows(rs: *ResultSet) -> int64 {
     if rs == null_ptr() { return 0 }
     return rs.num_rows
@@ -1758,7 +1758,7 @@ pub fn ndb_api_fetchone(cursor: *NdbCursor, num_cols_out: *int64) -> *int64 {
         num_cols_out[0] = 0
         return null_ptr()
     }
-    if ndb_cursor_valid(cursor) == 0 {  // intern
+    if ndb_cursor_valid(cursor) == 0 {  // internal-ref
         num_cols_out[0] = 0
         return null_ptr()
     }
@@ -1800,7 +1800,7 @@ pub fn ndb_api_fetchall_batch(cursor: *NdbCursor, num_rows_out: *int64, num_cols
     return ndb_rs_data(cursor.result)
 }
 
-// intern: exec + fetchall in één FFI-crossing (SQLite-pariteit: één
+// internal-ref: exec + fetchall in één FFI-crossing (SQLite-pariteit: één
 // execute() i.p.v. exec + aparte fetch). Scheelt de tweede ctypes-marshal
 // (~1.15us) per lookup — beslissend bij point-lookups waar de motor zelf
 // sub-us is. Zelfde semantics als exec_prepared + fetchall_batch na elkaar.
@@ -1851,14 +1851,14 @@ pub fn ndb_api_col_type(cursor: *NdbCursor, col: int64) -> int64 {
     return ndb_resultset_col_type(cursor.result, col)
 }
 
-// intern: NUMERIC render-schaal per kolom (-1 = legacy render)
+// internal-ref: NUMERIC render-schaal per kolom (-1 = legacy render)
 pub fn ndb_api_col_scale(cursor: *NdbCursor, col: int64) -> int64 {
     if cursor == null_ptr() { return -1 }
     if cursor.result == null_ptr() { return -1 }
     return ndb_resultset_col_scale(cursor.result, col)
 }
 
-// intern follow-up: is cel (fetch_pos-1, col) NULL? Bedoeld voor callers
+// internal-ref follow-up: is cel (fetch_pos-1, col) NULL? Bedoeld voor callers
 // direct na ndb_api_fetchone (dat fetch_pos ophoogde). Intern gaat het via
 // de ResultSet null_masks array.
 pub fn ndb_api_fetched_is_null(cursor: *NdbCursor, col: int64) -> int64 {
@@ -1874,7 +1874,7 @@ pub fn ndb_api_fetched_is_null(cursor: *NdbCursor, col: int64) -> int64 {
     return ndb_arr_get(cursor.result.null_masks, idx)
 }
 
-// intern follow-up: batch-variant — NULL-mask van (row, col) in de
+// internal-ref follow-up: batch-variant — NULL-mask van (row, col) in de
 // ResultSet van de cursor (werkt met ndb_api_fetchall_batch).
 pub fn ndb_api_is_null_at(cursor: *NdbCursor, row: int64, col: int64) -> int64 {
     if cursor == null_ptr() { return 0 }
@@ -2164,4 +2164,4 @@ fn ndb_api_pragma(conn: *NdbConnection, name: *int8, name_len: int64) -> *NdbCur
 // ========================================
 
 // Get underlying SqlDatabase pointer (for advanced use)
-// NOTE: already defined at line 204 — duplicate removed intern
+// NOTE: already defined at line 204 — duplicate removed internal-ref

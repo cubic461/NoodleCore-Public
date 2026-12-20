@@ -1,5 +1,5 @@
 #!/bin/sh
-# Bouwt noodcore_*.deb vanuit een pure-python payload.
+# Bouwt noodcore_*.deb vanuit een pure-python payload (internal-ref).
 # Werkt op elke machine met dpkg-deb (Debian/Ubuntu, of NixOS met dpkg).
 #
 # Gebruik:  build-deb.sh <payload-dir> <versie> <output-dir>
@@ -26,7 +26,7 @@ LIB="$STAGE/usr/lib/noodlecore/lib"
 mkdir -p "$LIB" "$STAGE/usr/bin" "$STAGE/usr/share/noodlecore/examples" "$STAGE/DEBIAN"
 
 # payload kopiëren (payload-dir bevat zelf een map 'lib' met de packages);
-# __pycache__/.pyc horen niet in een pakket (bouw-artefacten van de workstation)
+# __pycache__/.pyc horen niet in een pakket (bouw-artefacten van de bouwmachine)
 cp -R "$PAYLOAD/lib/." "$LIB/"
 find "$LIB" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 find "$LIB" -name '*.pyc' -delete 2>/dev/null || true
@@ -62,7 +62,7 @@ Depends: python3 (>= 3.11)
 Recommends: gcc
 Installed-Size: $SIZE_KB
 Maintainer: Michael van Erp <michael@noodle-lang.org>
-Description: NoodleCore toolchain - easy as Python, faster than C. Installs in under a minute — 279 modules included
+Description: NoodleCore toolchain - easy as Python, fast as C
  Compiler en runtime voor de NoodleCore-taal: NC broncode naar
  geoptimaliseerde native C. Bevat noodle/noodlec launchers,
  stdlib en voorbeelden. Zelftest: sh -c 'noodle --version && noodle run /usr/share/noodlecore/examples/hello.nc'
@@ -71,7 +71,7 @@ EOF
 
 cat >"$STAGE/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
-# NoodleCore deb postrm: opruimen wat dpkg laat liggen.
+# NoodleCore deb postrm (internal-ref): opruimen wat dpkg laat liggen.
 # python schrijft __pycache__ tijdens gebruik (zelftest/gebruiker) — die mappen
 # zijn niet in de md5-sums van het pakket en blijven anders achter.
 if [ "$1" = "purge" ] || [ "$1" = "remove" ]; then

@@ -29,7 +29,7 @@ Je hebt nodig:
 ## Stap 2: NoodleCore installeren
 
 ```powershell
-git clone https://github.com/cubic461/NoodleCore-Public.git
+git clone https://github.com/cubic461/NoodleCore.git
 cd NoodleCore
 ./install.sh --test
 ```

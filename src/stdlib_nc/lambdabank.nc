@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 // lambdabank.nc — NC stdlib-module: bio-geinspireerde sparse-event lambda-bank
-// intern-productisatie van intern-kern (integer-exact bewezen).
+// internal-ref-productisatie van internal-ref-kern (integer-exact bewezen).
 // Math (EXP10 gesloten vorm, per-mil int64):
 //   M[n]  = som_j lam^(L-1-j) val_j (p_j . Win[:,n])   // update
 //   score = (q . Win) . M                              // query-echo
-// Checkpoint: per-mil fixed-point (intern: quantisatie ok op bank-niveau,
+// Checkpoint: per-mil fixed-point (internal-ref: quantisatie ok op bank-niveau,
 //   NIET op readout-features).
-// Conventies: top-level fn's, geen pointer-ranges.
+// Conventies: top-level fn's (internal-ref), geen pointer-ranges (internal-ref).
 
 const LB_LAM_PM: int64 = 995    // lambda = 0.995 per-mil
 
@@ -68,7 +68,7 @@ fn lb_score(M: *int64, Q: *int64, Win: *int64, D: int64, N: int64) -> int64 {
     return acc
 }
 
-// Checkpoint: schaal bank naar int16-bereik (intern: fixed-point op bank =
+// Checkpoint: schaal bank naar int16-bereik (internal-ref: fixed-point op bank =
 // OK; quantisatie alleen NIET op readout-features). CK = geclampte cellen.
 // Retourneert 0 bij succes.
 fn lb_checkpoint(M: *int64, CK: *int64, N: int64) -> int64 {

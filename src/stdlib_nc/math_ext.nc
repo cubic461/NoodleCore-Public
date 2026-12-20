@@ -5,12 +5,12 @@
 // Ported from math_ext.py 2026-03-11
 
 // Constants
-pub let PI = 3.141592653589793
-pub let E = 2.718281828459045
-pub let PHI = 1.618033988749895  // Golden ratio
-pub let SQRT2 = 1.4142135623730951
-pub let LN2 = 0.6931471805599453
-pub let LN10 = 2.302585092994046
+let PI = 3.141592653589793
+let E = 2.718281828459045
+let PHI = 1.618033988749895  // Golden ratio
+let SQRT2 = 1.4142135623730951
+let LN2 = 0.6931471805599453
+let LN10 = 2.302585092994046
 
 // Basic operations
 pub fn abs(x: float) -> float {

@@ -44,6 +44,7 @@ class NodeType(Enum):
     LET_STATEMENT = "let_statement"
     ASSIGNMENT_STATEMENT = "assignment_statement"  # NEW
     FUNCTION_DEFINITION = "function_definition"
+    AWAIT_EXPRESSION = "await_expression"  # internal-ref: await expr
     IF_STATEMENT = "if_statement"
     FOR_STATEMENT = "for_statement"
     WHILE_STATEMENT = "while_statement"
@@ -192,8 +193,12 @@ class FunctionDefinitionNode(ASTNode):
     impl_target: Optional[str]  # Set when defined inside `impl TypeName { ... }`
     generic_params: Optional[str]  # e.g. "<T: Drawable>"
     trait_bounds: Optional[dict]   # e.g. {"T": ["Drawable"]}
+    is_async: bool = False  # internal-ref: 'async fn' modifier
 
-    def __init__(self, name: str, parameters: list[ParameterNode], return_type: Optional[str], body: list[ASTNode], location: SourceLocation, impl_target: Optional[str] = None, generic_params: Optional[str] = None, trait_bounds: Optional[dict] = None):
+    is_pub: bool = False  # internal-ref: pub visibility (fase 1)
+    is_crate: bool = False  # internal-ref: pub(crate) — crate-scope (fn-only)
+
+    def __init__(self, name: str, parameters: list[ParameterNode], return_type: Optional[str], body: list[ASTNode], location: SourceLocation, impl_target: Optional[str] = None, generic_params: Optional[str] = None, trait_bounds: Optional[dict] = None, is_pub: bool = False):
         self.type = NodeType.FUNCTION_DEFINITION
         self.location = location
         self.name = name
@@ -203,6 +208,20 @@ class FunctionDefinitionNode(ASTNode):
         self.impl_target = impl_target
         self.generic_params = generic_params
         self.trait_bounds = trait_bounds
+        self.is_pub = is_pub
+
+
+class ExportListNode(ASTNode):
+    """NOO-3455: `export a, b, c;` (Python/JS-port). Na parse(): namen zijn pub,
+    node verwijderd uit het programma."""
+    name: str
+    names: list
+
+    def __init__(self, names: list, location):
+        self.type = NodeType.PROGRAM
+        self.location = location
+        self.name = '__export_list__'
+        self.names = names
 
 
 @dataclass
@@ -218,6 +237,20 @@ class IfStatementNode(ASTNode):
         self.condition = condition
         self.then_branch = then_branch
         self.else_branch = else_branch
+
+
+@dataclass
+class PubUseNode(ASTNode):
+    """internal-ref: `pub use naam` — her-export van een pub(crate)-fn naar
+    gebruikerscode (init.nc-patroon). De converter registreert de naam als
+    crate-herexport; de call-check laat die naam dan door vanuit main."""
+    name: str
+
+    def __init__(self, name: str, location: SourceLocation):
+        self.type = NodeType.IDENTIFIER  # neutrale node-klasse
+        self.location = location
+        self.name = name
+        self.is_pub = True  # na 'pub use'-parse gezet door de pub-tak
 
 
 @dataclass
@@ -513,6 +546,48 @@ class UnaryExpressionNode(ASTNode):
 
 
 @dataclass
+class AwaitExpressionNode(ASTNode):
+    """Await expression AST node: await expr
+
+    internal-ref (scope A: async fn + await alleen). De parser produceert dit
+    node-type; de codegen/desugar-stage lowert het naar async_runtime-calls.
+    async with en actor-berichten zijn EXPLICITIJK niet in scope
+    (internal-ref besluit: eerlijk gelabeld 'concept - niet geimplementeerd').
+    """
+    operand: ASTNode
+
+    def __init__(self, operand: ASTNode, location: SourceLocation):
+        self.type = NodeType.AWAIT_EXPRESSION
+        self.location = location
+        self.operand = operand
+
+
+def desugar_await_to_runtime_call(node: AwaitExpressionNode) -> "FunctionCallNode":
+    """internal-ref parser-desugar: await expr -> async_runtime.aanroep.
+
+    Produceert FunctionCallNode naar `async_future_await(future_id, task_id)`
+    (async_runtime.nc:549); task_id komt uit `async_task_self()` (internal-ref,
+    async_runtime.nc: AsyncEventLoop.current_task_id, gezet in
+    async_execute_task_step). De parser past deze desugar direct toe bij het
+    parsen van `await` (_parse_primary), zodat de AST de runtime-call bevat.
+    async with en actor-berichten zijn EXPLICITIEK niet in scope
+    (internal-ref besluit: eerlijk gelabeld 'concept - niet geimplementeerd').
+    """
+    return FunctionCallNode(
+        callee=IdentifierNode("async_future_await", node.location),
+        arguments=[
+            node.operand,
+            FunctionCallNode(
+                callee=IdentifierNode("async_task_self", node.location),
+                arguments=[],
+                location=node.location,
+            ),
+        ],
+        location=node.location,
+    )
+
+
+@dataclass
 class CastExpressionNode(ASTNode):
     """Cast expression AST node: expr as Type
     
@@ -542,6 +617,22 @@ class FunctionCallNode(ASTNode):
         self.location = location
         self.callee = callee
         self.arguments = arguments
+
+
+@dataclass
+class KeywordArgNode(ASTNode):
+    """NOO-3455: keyword-argument in een call: `f(value, compact: true)`.
+    Tussenknooppunt: call_args.expand_call_arguments (AST-pass in
+    parse_source_new) her schrijft dit naar een positionele argumentlijst
+    op basis van de parameterlijst van de aangeroepen functie."""
+    name: str
+    value: ASTNode
+
+    def __init__(self, name: str, value: ASTNode, location: SourceLocation):
+        self.type = NodeType.FUNCTION_CALL
+        self.location = location
+        self.name = name
+        self.value = value
 
 
 @dataclass
@@ -662,12 +753,20 @@ class StructFieldNode:
     name: str
     type_annotation: Optional[str]
     location: SourceLocation
+    is_priv: bool = False  # internal-ref: private field (module-level privacy)
+
+    def __init__(self, name: str, type_annotation: Optional[str], location: SourceLocation, is_priv: bool = False):
+        self.name = name
+        self.type_annotation = type_annotation
+        self.location = location
+        self.is_priv = is_priv
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary representation"""
         return {
             'name': self.name,
             'type_annotation': self.type_annotation,
+            'is_priv': self.is_priv,
             'location': {
                 'file': self.location.file,
                 'line': self.location.line,
@@ -723,11 +822,17 @@ class EnumVariantNode:
     name: str
     value: Optional[Any]  # Optional associated value
     location: SourceLocation
+    # internal-ref (F1, NC_ENUM_PACK): payload-types bij variant-vorm
+    # `Name(type, type, ...)`; lege lijst = geen payload. Alleen gevuld
+    # wanneer de parser de variant-met-haakjes-vorm ziet.
+    payload_types: Optional[list] = None
 
-    def __init__(self, name: str, value: Optional[Any], location: SourceLocation):
+    def __init__(self, name: str, value: Optional[Any], location: SourceLocation,
+                 payload_types: Optional[list] = None):
         self.name = name
         self.value = value
         self.location = location
+        self.payload_types = payload_types
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1000,6 +1105,12 @@ class NoodleParserNew:
             return self.tokens[self.position + 1]
         return None
 
+    def _peek_second_is_rbracket(self) -> bool:
+        """NOO-3455: true als de token NA de huidige een RBRACKET is.
+        Gebruikt voor vaste-grootte array-suffixes `Type[N]`."""
+        nxt = self._peek_next()
+        return nxt is not None and nxt.type == TokenType.RBRACKET
+
     def _previous(self) -> Optional[Token]:
         """Get previous token"""
         if self.position > 0:
@@ -1120,16 +1231,40 @@ class NoodleParserNew:
             TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
             TokenType.EXTERN, TokenType.TENSOR, TokenType.MATMUL,
             TokenType.MODEL, TokenType.INFER, TokenType.TRAIN,
-            TokenType.FOREIGN, TokenType.LOOP,
+            TokenType.FOREIGN, TokenType.LOOP, TokenType.PUB,
             TokenType.MULTIPLY, TokenType.AMPERSAND, TokenType.PIPE,
             TokenType.TILDE, TokenType.DOLLAR, TokenType.CARET,
             TokenType.LPAREN, TokenType.RPAREN, TokenType.SEMICOLON,
+            TokenType.NOT, TokenType.RAISE,  # NOO-3455: fn not() / fn raise() als naam
         }
         token = self._peek()
         if token is not None and (token.type == TokenType.IDENTIFIER or token.type in keyword_types):
             return self._advance()
         # Fall back to regular _consume which will produce a nice error
         return self._consume(TokenType.IDENTIFIER, message)
+
+    def _looks_like_match_statement(self) -> bool:
+        """NOO-3455: True alleen als na het match-expressie-deel een openings-{
+        volgt vóórdat een assignment/dot/semicolon/newline/operator verschijnt.
+        Anders is 'match' een gewone variabelenaam (bv. `match = false`)."""
+        depth = 0
+        for i in range(self.position + 1, min(self.position + 40, len(self.tokens))):
+            t = self.tokens[i].type
+            if t in (TokenType.LPAREN, TokenType.LBRACKET):
+                depth += 1
+            elif t in (TokenType.RPAREN, TokenType.RBRACKET):
+                if depth == 0:
+                    return False
+                depth -= 1
+            elif depth == 0:
+                if t == TokenType.LBRACE:
+                    return True
+                if t in (TokenType.ASSIGN, TokenType.DOT, TokenType.SEMICOLON,
+                         TokenType.NEWLINE, TokenType.COMMA, TokenType.RPAREN,
+                         TokenType.RBRACE, TokenType.ARROW, TokenType.PLUS,
+                         TokenType.MINUS, TokenType.MULTIPLY, TokenType.DIVIDE):
+                    return False
+        return False
 
     def _consume_generic_params(self) -> tuple:
         """Consume <T> or <T, U> or <T: TraitName> generic parameters after a name.
@@ -1208,6 +1343,24 @@ class NoodleParserNew:
         
         return DictLiteralNode(entries, location)
 
+    def _fn_paren_is_lambda(self) -> bool:
+        """Disambiguatie: `fn(` in expressie-positie = lambda alléén als na de
+        matchende `)` een `{` (body) of `->` (return type) volgt. Anders is
+        `fn` een functie-variabele die aangeroepen wordt."""
+        depth = 0
+        i = self.position + 1  # staat op de LPAREN na `fn`
+        while i < len(self.tokens):
+            t = self.tokens[i].type
+            if t == TokenType.LPAREN:
+                depth += 1
+            elif t == TokenType.RPAREN:
+                depth -= 1
+                if depth == 0:
+                    nxt = self.tokens[i + 1].type if i + 1 < len(self.tokens) else None
+                    return nxt in (TokenType.LBRACE, TokenType.ARROW)
+            i += 1
+        return False
+
     def _parse_inline_lambda(self) -> ASTNode:
         """Parse inline lambda: fn(params) -> RetType { body } or fn(params) { body }"""
         location = self._peek().location if self._peek() else SourceLocation(self.filename, 0, 0, 0)
@@ -1217,10 +1370,23 @@ class NoodleParserNew:
         self._consume(TokenType.LPAREN, "Expected '(' after inline fn")
         params = []
         while not self._check(TokenType.RPAREN) and not self._check(TokenType.EOF):
+            # NOO-3455: Python-vorm `fn(*args) { ... }` (operator.nc): de `*`
+            # staat VOOR de parameternaam; geen pack in NC -> list-argument
+            # (zelfde afbeelding als `*args` bij fn-definities).
+            _stars = 0
+            while self._check(TokenType.MULTIPLY) and _stars < 2:
+                self._advance()
+                _stars += 1
             pname = self._consume_identifier_or_keyword("Expected parameter name in lambda")
             ptype = None
             if self._match(TokenType.COLON):
                 ptype = self._parse_type_annotation()
+            # NOO-3455: vararg-param zonder type -> list-argument.
+            if ptype is None:
+                if _stars:
+                    ptype = "list" if _stars == 1 else "dict"
+                elif self._match(TokenType.MULTIPLY):
+                    ptype = "list"
             params.append(ParameterNode(pname.value, ptype, pname.location))
             if not self._match(TokenType.COMMA):
                 break
@@ -1318,7 +1484,11 @@ class NoodleParserNew:
         brace_end = 0
         # Pattern: fn ... ():  Type  (return type annotation after closing paren)
         # Exclude 'extern fn' declarations -- they don't introduce blocks
-        fn_return_type_pat = _re.compile(r'^\s*(?!extern\b)fn\s+\w+[^)]*\)\s*:\s*\w+')
+        # NOO-3455: ook array/pointer return-types na ':' tellen mee
+        # (bv. `fn random_bytes(n: int): [int]`, `fn f(): *List`) — anders wordt
+        # een colon-indent-bestand als brace-mode gelezen en faalt elke
+        # indent-body. Brace-stijl blijft uitgesloten ('{' niet op de regel).
+        fn_return_type_pat = _re.compile(r'^\s*(?!extern\b)fn\s+\w+[^)]*\)\s*:\s*[\w\*\^\+\[]')
 
         for line in lines:
             s = line.rstrip()
@@ -1366,7 +1536,8 @@ class NoodleParserNew:
         self._consume(TokenType.LBRACE, "Expected '{'")
         body = []
         while not self._check(TokenType.RBRACE) and not self._check(TokenType.EOF):
-            if self._match(TokenType.NEWLINE) or self._match(TokenType.INDENT):
+            if self._match(TokenType.NEWLINE) or self._match(TokenType.INDENT) \
+                    or self._match(TokenType.SEMICOLON):  # NOO-3455: stray ';' na '}' (reprlib)
                 continue
             old = self.position
             try:
@@ -1428,6 +1599,24 @@ class NoodleParserNew:
                 break
 
         location = SourceLocation(self.filename, 0, 0, 0)
+        # NOO-3455: `export a, b;`-lijsten toepassen: genoemde top-level
+        # definities worden pub; de ExportListNode zelf verlaat het programma.
+        export_names = set()
+        for st in statements:
+            if type(st).__name__ == 'ExportListNode':
+                export_names.update(getattr(st, 'names', None) or [])
+        if export_names:
+            kept = []
+            for st in statements:
+                if type(st).__name__ == 'ExportListNode':
+                    continue
+                if getattr(st, 'name', None) in export_names:
+                    try:
+                        st.is_pub = True
+                    except Exception:
+                        pass
+                kept.append(st)
+            statements = kept
         return ProgramNode(statements, location)
 
     def _parse_statement(self) -> Optional[ASTNode]:
@@ -1441,6 +1630,56 @@ class NoodleParserNew:
                 self._advance()  # consume 'mut'
             # Parse as let statement
             return self._parse_let_statement()
+
+        # internal-ref: async modifier op fn/def (zelfde patroon als pub-modifier)
+        if self._check(TokenType.ASYNC):
+            self._advance()  # consume 'async'
+            if not (self._check(TokenType.DEF) or self._check(TokenType.FN)):
+                self._error("Expected 'fn' or 'def' after 'async'")
+            self._advance()  # consume DEF/FN vóór _parse_function_definition (verwacht naam)
+            return self._parse_function_definition_with_async()
+
+        # NOO-3455: JS/Python-port-vorm `func name(params) { ... }` (re.nc) =
+        # fn-definitie. Alleen als na `func` een identifier komt; `func(...)` in
+        # expressie-positie blijft een lambda (zie _parse_primary).
+        if self._check(TokenType.IDENTIFIER) and self._peek() is not None \
+                and self._peek().value == 'func' and self._peek_next() is not None \
+                and self._peek_next().type == TokenType.IDENTIFIER:
+            self._advance()  # consume 'func'
+            return self._parse_function_definition()
+
+        # NOO-3455: `export a, b, c;` (Python/JS-port, re.nc): lijst van namen
+        # die pub worden. De lijst wordt in parse() toegepast op de top-level
+        # definities en zelf uit het programma verwijderd.
+        if self._check(TokenType.IDENTIFIER) and self._peek() is not None \
+                and self._peek().value == 'export' and self._peek_next() is not None \
+                and self._peek_next().type == TokenType.IDENTIFIER:
+            exp_tok = self._advance()  # 'export'
+            names = []
+            while self._check(TokenType.IDENTIFIER):
+                tok = self._advance()
+                if tok is not None:
+                    names.append(tok.value)
+                if not self._match(TokenType.COMMA):
+                    break
+            self._match(TokenType.SEMICOLON)
+            return ExportListNode(names, exp_tok.location if exp_tok else None)
+
+        # NOO-3455: `delete seq[key];` (Python/JS-port, operator.nc delitem):
+        # element-verwijdering -> runtime-call __nc_delete_at(seq, key) als
+        # expression-statement. Alleen op de `naam[...]`-vorm; anders error.
+        if self._check(TokenType.IDENTIFIER) and self._peek() is not None \
+                and self._peek().value == 'delete' and self._peek_next() is not None \
+                and self._peek_next().type in (TokenType.IDENTIFIER, TokenType.LPAREN):
+            del_tok = self._advance()  # 'delete'
+            target = self._parse_expression()
+            if not isinstance(target, ArrayIndexNode):
+                self._error("Expected 'name[index]' after 'delete'")
+            self._match(TokenType.SEMICOLON)
+            loc = del_tok.location if del_tok is not None else None
+            return ExpressionStatementNode(
+                FunctionCallNode(IdentifierNode("__nc_delete_at", loc),
+                                 [target.array, target.index], loc), loc)
 
         # Let statement
         if self._match(TokenType.LET) or self._match(TokenType.CONST):
@@ -1456,12 +1695,96 @@ class NoodleParserNew:
                 self._match(TokenType.SEMICOLON)
                 return LetStatementNode(name_token.value, None, initializer, name_token.location, mutable=False)
 
+        # internal-ref: pub-modified top-level definitions (pub fn/type/enum/struct/extern)
+        # internal-ref: pub(crate) — crate-scope variant, ALLEEN op fn (fn-only
+        # besluit: types hangen aan de struct-veld-privacy van internal-ref).
+        # Lexing: 'pub' '(crate)' = PUB IDENT(value='crate') LPAREN RPAREN —
+        # de '(crate)' tokens worden hier expliciet geconsumeerd.
+        if self._check(TokenType.PUB):
+            self._advance()  # consume 'pub'
+            _is_crate_scope = False
+            if self._check(TokenType.LPAREN):
+                # 'pub(crate)': LPAREN IDENT('crate') RPAREN
+                self._advance()  # consume '('
+                if self._check(TokenType.IDENTIFIER) \
+                        and str(getattr(self._peek(), 'value', '')) == 'crate':
+                    self._advance()  # consume 'crate'
+                    if self._check(TokenType.RPAREN):
+                        self._advance()  # consume ')'
+                        _is_crate_scope = True
+                    else:
+                        self._error("Expected ')' after 'pub(crate'")
+                else:
+                    self._error("Expected 'crate' after 'pub('")
+            if self._check(TokenType.DEF) or self._check(TokenType.FN):
+                self._advance()  # consume DEF/FN vóór _parse_function_definition (verwacht naam)
+                node = self._parse_function_definition()
+                if node is not None and _is_crate_scope:
+                    node.is_crate = True
+            elif self._check(TokenType.IDENTIFIER) \
+                    and str(getattr(self._peek(), 'value', '')) == 'use':
+                # internal-ref: `pub(crate) use naam` (na cli-herschrijving; ook
+                # direct geschreven) — her-export van een crate-fn naar
+                # gebruikerscode (init.nc-patroon). Werkt ZONDER (crate)-scope
+                # (conventie: 'pub use', zoals Rust). Geparst als PubUseNode;
+                # semantiek: cli injecteert hem als crate-markers in de
+                # samengeplakte source, de converter registreert de re-export.
+                self._advance()  # consume 'use' (identifier-token)
+                if not self._check(TokenType.IDENTIFIER):
+                    self._error("Expected identifier after 'pub use'")
+                _name_tok = self._advance()
+                if self._check(TokenType.SEMICOLON):
+                    self._advance()
+                node = PubUseNode(name=_name_tok.value, location=_name_tok.location)
+            elif self._check(TokenType.TYPE):
+                if _is_crate_scope:
+                    self._error("pub(crate) is fn-only (internal-ref): types gebruiken priv-velden (internal-ref) voor veld-privacy")
+                self._advance()
+                node = self._parse_type_alias()
+            elif self._check(TokenType.ENUM):
+                if _is_crate_scope:
+                    self._error("pub(crate) is fn-only (internal-ref)")
+                self._advance()
+                node = self._parse_enum_definition()
+            elif self._check(TokenType.STRUCT):
+                if _is_crate_scope:
+                    self._error("pub(crate) is fn-only (internal-ref)")
+                self._advance()
+                node = self._parse_struct_definition()
+            elif self._check(TokenType.CONST):
+                # NOO-3455: `pub const NAME: T = v;` op top-level (bv. signal.nc)
+                self._advance()  # consume 'const'
+                node = self._parse_let_statement()
+            elif self._check(TokenType.EXTERN):
+                if _is_crate_scope:
+                    self._error("pub(crate) is fn-only (internal-ref)")
+                self._advance()
+                if self._check(TokenType.DEF) or self._check(TokenType.FN):
+                    node = self._parse_extern_fn()
+                elif self._check(TokenType.STRUCT):
+                    node = self._parse_extern_struct()
+                else:
+                    self._error("Expected 'fn', 'def' or 'struct' after 'pub extern'")
+            else:
+                self._error("Expected 'fn', 'type', 'enum', 'struct' or 'extern' after 'pub'")
+            if node is not None:
+                node.is_pub = True
+            return node
+
         # Function definition (both 'def' and 'fn' keywords)
         # fn IDENTIFIER(...): function definition
         # fn(...): inline lambda
         # fn: identifier (variable/parameter named 'fn')
         if self._check(TokenType.DEF) or self._check(TokenType.FN):
             next_pos = self.position + 1
+            # NOO-3455: `fn` als LAATSTE token (of direct gevolgd door regel-einde)
+            # is een onvolledige definitie, geen identifier
+            # (test_parser_silent_failures::test_incomplete_function_definition).
+            if next_pos >= len(self.tokens) or self.tokens[next_pos].type in (
+                    TokenType.EOF, TokenType.NEWLINE, TokenType.DEDENT):
+                self.errors.append(ParserError("Expected function name after 'fn'",
+                                               location=self._peek().location if self._peek() else None))
+                return None
             # Accept IDENTIFIER or keyword-as-name (e.g., 'matmul' is TokenType.MATMUL)
             # as long as it's followed by '(' — that's definitely a function definition
             if next_pos < len(self.tokens):
@@ -1529,13 +1852,35 @@ class NoodleParserNew:
             catch_body = []
             # Optional 'catch' keyword
             self._match(TokenType.CATCH)
+            # NOO-3455: exception-variabele na `catch`: `catch e {`, `catch (e) {`
+            # of `catch Err(e) {` (workerpool, parallel). Gebonden aan de
+            # exception-naam van de runtime (__nc_last_error_name) in nc_to_nir.
+            error_var = None
+            if self._check(TokenType.IDENTIFIER) and self._peek_next() is not None:
+                if self._peek_next().type == TokenType.LBRACE:
+                    error_var = self._advance().value
+                elif self._peek_next().type == TokenType.LPAREN:
+                    self._advance()  # exception-type naam (bv. Err)
+            if self._match(TokenType.LPAREN):
+                if self._check(TokenType.IDENTIFIER):
+                    error_var = self._advance().value
+                if self._match(TokenType.COLON):   # catch (e: Error)
+                    self._parse_type_annotation()
+                self._consume(TokenType.RPAREN, "Expected ')' after catch variable")
             if self._check(TokenType.LBRACE) or self._check(TokenType.INDENT):
                 catch_body = self._parse_block_body()
             self._match(TokenType.SEMICOLON)
-            return TryStatementNode(try_body, catch_body, location)
+            node = TryStatementNode(try_body, catch_body, location)
+            node.error_var = error_var
+            return node
 
         # Match statement: match expr { case val { ... } case _ { ... } }
-        if self._match(TokenType.MATCH):
+        # NOO-3455: alleen dispatchen als 't echt een match-statement is;
+        # 'match' komt ook als gewone variabelenaam voor (log.nc, llvm_generator.nc:
+        # `match = false`). Lookahead: assignment/dot/semicolon/newline vóór de
+        # openings-{ => gewone expressie.
+        if self._check(TokenType.MATCH) and self._looks_like_match_statement():
+            self._advance()
             location = self._previous().location
             # Parse the match expression
             match_expr = self._parse_expression()
@@ -1699,6 +2044,13 @@ class NoodleParserNew:
         location = name_token.location
         return LetStatementNode(name, type_annotation, initializer, location, mutable)
 
+    def _parse_function_definition_with_async(self) -> Optional[ASTNode]:
+        """internal-ref: parse fn-definitie na 'async' modifier en markeer is_async."""
+        node = self._parse_function_definition()
+        if node is not None:
+            node.is_async = True
+        return node
+
     def _parse_function_definition(self) -> Optional[ASTNode]:
         """Parse function definition: fn name(params): type { body } OR fn name(params): body (indentation)"""
         # Get name
@@ -1719,6 +2071,13 @@ class NoodleParserNew:
             if self._check(TokenType.MUT):
                 is_mutable = True
                 self._advance()  # consume 'mut'
+            # NOO-3455: Python-vorm `*args` / `**kwargs` (itertools, operator):
+            # geen pack in NC -> parameter wordt een gewoon list-argument;
+            # positionele vararg-calls falen daarna eerlijk op arity.
+            _var_stars = 0
+            while self._check(TokenType.MULTIPLY) and _var_stars < 2:
+                self._advance()
+                _var_stars += 1
             param_name = self._consume_identifier_or_keyword("Expected parameter name")
             param_type = None
             if self._match(TokenType.COLON):
@@ -1729,6 +2088,13 @@ class NoodleParserNew:
                     if self._check(TokenType.IDENTIFIER):
                         type_token = self._previous()
                         param_type = type_token.value
+            if _var_stars and param_type is None:
+                param_type = "list" if _var_stars == 1 else "dict"
+            elif param_type is None and self._check(TokenType.DOTDOTDOT):
+                # Go/Rust-vorm `args: ...i64` (sys.nc)
+                self._advance()
+                inner_t = self._parse_type_annotation()
+                param_type = "[" + (inner_t or "int64") + "]"
 
             # Default value: param: type = expr
             default_val = None
@@ -1747,7 +2113,7 @@ class NoodleParserNew:
         has_return_type = False
         if self._check(TokenType.COLON):
             nt = self._peek_next()
-            if nt and nt.type in (TokenType.IDENTIFIER, TokenType.LBRACKET, TokenType.MULTIPLY, TokenType.CARET, TokenType.TYPE, TokenType.STRING):
+            if nt and nt.type in (TokenType.IDENTIFIER, TokenType.LBRACKET, TokenType.MULTIPLY, TokenType.POWER, TokenType.CARET, TokenType.TYPE, TokenType.STRING):
                 has_return_type = True
                 self._advance()
         if has_return_type or self._match(TokenType.ARROW):
@@ -1954,6 +2320,48 @@ class NoodleParserNew:
 
         location = condition.location
         return IfStatementNode(condition, then_branch, else_branch, location)
+
+    def _parse_if_expression(self) -> ASTNode:
+        """NOO-3455: `if cond { expr } else { expr }` als expressie (ternary-desugar).
+
+        Aanroeper heeft gecheckt dat de huidige token IF is. Elke tak is een
+        verplichte `{ expr }` (een expressie, geen statementlijst); `else if`
+        wordt recursief een genest if-expressie. Het resultaat is een
+        TernaryExpressionNode zodat NIR/c-codegen de select-route nemen.
+        """
+        if_token = self._peek()
+        location = if_token.location if if_token else SourceLocation(self.filename, 0, 0, 0)
+        self._advance()  # consume IF
+        condition = self._parse_expression()
+        if condition is None:
+            raise self._create_parser_error(
+                ErrorCode.EXPECTED_EXPRESSION,
+                "Expected condition after 'if' in if-expression",
+                location,
+            )
+        self._consume(TokenType.LBRACE, "Expected '{' after if-expression condition")
+        then_expr = self._parse_expression()
+        if then_expr is None:
+            raise self._create_parser_error(
+                ErrorCode.EXPECTED_EXPRESSION,
+                "Expected expression in if-expression 'then' block",
+                self._previous().location,
+            )
+        self._consume(TokenType.RBRACE, "Expected '}' after if-expression 'then' block")
+        self._consume(TokenType.ELSE, "Expected 'else' in if-expression (both branches are required)")
+        if self._check(TokenType.IF):
+            else_expr = self._parse_if_expression()
+        else:
+            self._consume(TokenType.LBRACE, "Expected '{' after 'else' in if-expression")
+            else_expr = self._parse_expression()
+            if else_expr is None:
+                raise self._create_parser_error(
+                    ErrorCode.EXPECTED_EXPRESSION,
+                    "Expected expression in if-expression 'else' block",
+                    self._previous().location,
+                )
+            self._consume(TokenType.RBRACE, "Expected '}' after if-expression 'else' block")
+        return TernaryExpressionNode(condition, then_expr, else_expr, location)
 
     def _parse_elif_chain(self, current_if: 'IfStatementNode') -> 'IfStatementNode':
         """Parse trailing elif/else branches after an initial elif.
@@ -2259,10 +2667,29 @@ class NoodleParserNew:
         return ForInStatementNode(var_name, iterable, body, location)
 
     def _parse_return_statement(self) -> Optional[ASTNode]:
-        """Parse return statement: return value"""
+        """Parse return statement: return value
+
+        internal-ref FIX: bare `return` op een eigen regel (brace-stijl, geen
+        NEWLINE/DEDENT tokens) mag de expressie op de VOLGENDE regel niet
+        fuseren tot `return <volgende expressie>`. De tokenizer emit geen
+        NEWLINE tokens, dus de bestaande checks (SEMILAR/RBRACE/DEDENT/
+        NEWLINE/EOF) zien het verschil niet. Vergelijk daarom het
+        regelnummer: als de eerstvolgende token op een andere regel staat
+        dan de `return`-token, is de return bare.
+        Bewezen vormen die dit braken:
+          return
+          print_str("y")     <- werd value van de return (fn-def verdween!)
+        """
         value = None
         if not self._check(TokenType.SEMICOLON) and not self._check(TokenType.RBRACE) and not self._check(TokenType.DEDENT) and not self._check(TokenType.NEWLINE) and not self._check(TokenType.EOF):
-            value = self._parse_expression()
+            # internal-ref: regelnummer-check — bare return op eigen regel
+            _ret_tok = self._previous()  # de zojuist geconsumeerde 'return'
+            _next_tok = self._peek()
+            _ret_line = getattr(getattr(_ret_tok, 'location', None), 'line', None)
+            _next_line = getattr(getattr(_next_tok, 'location', None), 'line', None)
+            _same_line = (_ret_line is None or _next_line is None or _ret_line == _next_line)
+            if _same_line:
+                value = self._parse_expression()
 
         self._match(TokenType.SEMICOLON)
 
@@ -2345,6 +2772,18 @@ class NoodleParserNew:
         members = []
 
         while not self._check(TokenType.RBRACE) and not self._check(TokenType.EOF):
+            # NOO-3455: Python-vorm veld in class-body: `dim: int` (naam, colon,
+            # type, geen `=`). Zelfde StructFieldNode als een struct-veld.
+            if self._check(TokenType.IDENTIFIER) and self._peek_next() is not None \
+                    and self._peek_next().type == TokenType.COLON:
+                saved_pos = self.position
+                fname_tok = self._advance() or self.tokens[saved_pos]
+                self._advance()  # ':'
+                ftype = self._parse_type_annotation()
+                if ftype and not self._check(TokenType.ASSIGN):
+                    members.append(StructFieldNode(fname_tok.value, ftype, fname_tok.location))
+                    continue
+                self.position = saved_pos
             try:
                 stmt = self._parse_statement()
                 if stmt is not None:
@@ -2382,7 +2821,16 @@ class NoodleParserNew:
                 # Accept IDENTIFIER and keyword tokens as field names
                 _kw_types = {TokenType.IDENTIFIER, TokenType.TYPE, TokenType.IN, TokenType.MATCH,
                     TokenType.FOR, TokenType.FN, TokenType.TRUE, TokenType.FALSE, TokenType.RETURN,
-                    TokenType.IF, TokenType.ELSE, TokenType.WHILE, TokenType.TRAIN, TokenType.IMPORT, TokenType.MODEL}
+                    TokenType.IF, TokenType.ELSE, TokenType.WHILE, TokenType.TRAIN, TokenType.IMPORT, TokenType.MODEL,
+                    TokenType.PRIV}  # internal-ref: 'priv' als veldnaam mag
+                # internal-ref: optional 'priv' field modifier (same disambiguation
+                # as _parse_struct_definition: bare 'priv' = field name).
+                _alias_field_is_priv = False
+                if self._check(TokenType.PRIV):
+                    _peek = self._peek_next()
+                    if _peek is not None and _peek.type == TokenType.IDENTIFIER:
+                        self._advance()  # consume 'priv' modifier
+                        _alias_field_is_priv = True
                 if any(self._check(kt) for kt in _kw_types):
                     field_name_token = self._advance()
                 else:
@@ -2395,17 +2843,35 @@ class NoodleParserNew:
                     ptr_prefix = ""
                     while self._match(TokenType.MULTIPLY):
                         ptr_prefix += "*"
+                    while self._match(TokenType.POWER):
+                        ptr_prefix += "**"
                     while self._match(TokenType.CARET):
                         ptr_prefix += "^"
                     # Check for array type: [Type]
                     if self._match(TokenType.LBRACKET):
                         inner_type_token = self._consume(TokenType.IDENTIFIER, "Expected type name in array type")
                         inner_type = inner_type_token.value
+                        # NOO-3455: suffix-pointer in array-elementtype (`children: [TreeNode*]`, tree.nc)
+                        _stars = 0
+                        while self._match(TokenType.MULTIPLY):
+                            _stars += 1
+                        if _stars:
+                            inner_type = "*" * _stars + inner_type
                         self._consume(TokenType.RBRACKET, "Expected ']' after array element type")
                         field_type = f"{ptr_prefix}[{inner_type}]"
                     else:
                         type_token = self._consume_identifier_or_keyword("Expected type annotation")
                         field_type = f"{ptr_prefix}{type_token.value}"
+                        # internal-ref: fn-type-signature `fn(T1, T2) -> Ret` als veldtype
+                        # (zelfde hook als _parse_struct_definition; async_runtime.nc
+                        # gebruikt `type X = struct { cb: fn(...) -> void }`).
+                        if field_type == "fn":
+                            sig = self._try_parse_fn_type_signature()
+                            if sig is not None:
+                                field_type = sig
+                        # internal-ref (F4, NC_RELPTR): `rel T<N>`-veld bij vlag AAN.
+                        if self._relptr_enabled() and field_type == "rel":
+                            field_type = self._parse_rel_field_width() or field_type
                         # Generic types: <T>
                         if self._match(TokenType.LT):
                             generic_parts = [field_type, "<"]
@@ -2420,7 +2886,7 @@ class NoodleParserNew:
                                 generic_parts.append(">")
                             field_type = "".join(generic_parts)
 
-                fields.append(StructFieldNode(field_name, field_type, field_name_token.location))
+                fields.append(StructFieldNode(field_name, field_type, field_name_token.location, is_priv=_alias_field_is_priv))
                 self._match(TokenType.COMMA)
                 if self._check(TokenType.EOF):
                     break
@@ -2439,12 +2905,23 @@ class NoodleParserNew:
                 variant_value = None
                 if self._match(TokenType.ASSIGN):
                     variant_value = self._parse_expression()
-                variants.append(EnumVariantNode(variant_token.value, variant_value, variant_token.location))
+                # internal-ref (F1): payload-vorm ook in type-alias-enums
+                payload_types = self._try_parse_enum_payload()
+                variants.append(EnumVariantNode(variant_token.value, variant_value, variant_token.location, payload_types=payload_types))
                 self._match(TokenType.COMMA)
                 if self._check(TokenType.EOF):
                     break
             self._consume(TokenType.RBRACE, "Expected '}' after type alias enum body")
             return EnumDefinitionNode(name, variants, name_token.location)
+
+        # NOO-3455: type Name = *OtherType / **OtherType (pointer-alias, llvm_generator.nc
+        # `type LLVMType = *int8`). Zonder deze tak viel `*int8` door naar de
+        # expressie-parser: `int8` als identifier in unary-positie -> strict-fout.
+        if self._check(TokenType.MULTIPLY) or self._check(TokenType.POWER) or self._check(TokenType.CARET):
+            while self._match(TokenType.MULTIPLY) or self._match(TokenType.POWER) or self._match(TokenType.CARET):
+                pass
+            self._consume(TokenType.IDENTIFIER, "Expected type name after '*' in type alias")
+            return None
 
         # type Name = OtherType (simple alias, skip for now - just consume the identifier)
         if self._check(TokenType.IDENTIFIER):
@@ -2454,7 +2931,7 @@ class NoodleParserNew:
 
         # type Name = fn(params) -> ReturnType (function type alias, skip)
         if self._match(TokenType.FN):
-            # intern: lexer emits no NEWLINE tokens, so "consume until
+            # internal-ref: lexer emits no NEWLINE tokens, so "consume until
             # newline" ate the ENTIRE rest of the file (silent AST truncation:
             # everything after the alias, incl. fn main, disappeared -> link
             # error undefined _noodle_main). Fix: consume the fn keyword plus
@@ -2469,7 +2946,7 @@ class NoodleParserNew:
                         depth -= 1
                     self._advance()
             if self._match(TokenType.ARROW):
-                while self._match(TokenType.MULTIPLY):
+                while self._match(TokenType.MULTIPLY) or self._match(TokenType.POWER):
                     pass
                 self._consume_identifier_or_keyword("Expected return type after '->' in fn type alias")
             return None
@@ -2503,9 +2980,20 @@ class NoodleParserNew:
             if self._match(TokenType.NEWLINE):
                 continue
 
+            # internal-ref: optional 'priv' field modifier. Disambiguation:
+            # 'priv' followed by IDENTIFIER (then ':') = modifier; a bare
+            # 'priv' is a field NAMED 'priv' (legacy compat).
+            field_is_priv = False
+            if self._check(TokenType.PRIV):
+                _peek = self._peek_next()
+                if _peek is not None and _peek.type == TokenType.IDENTIFIER:
+                    self._advance()  # consume 'priv' modifier
+                    field_is_priv = True
+
             # Parse field: name: type
             # Accept IDENTIFIER and keyword tokens as field names
-            if self._check(TokenType.IDENTIFIER) or self._check(TokenType.TYPE) or self._check(TokenType.IN) or self._check(TokenType.MATCH) or self._check(TokenType.FOR) or self._check(TokenType.FN) or self._check(TokenType.TRUE) or self._check(TokenType.FALSE) or self._check(TokenType.RETURN) or self._check(TokenType.IF) or self._check(TokenType.ELSE) or self._check(TokenType.WHILE) or self._check(TokenType.TRAIN) or self._check(TokenType.IMPORT) or self._check(TokenType.MODEL):
+            # (internal-ref: PRIV als veldnaam mag — alleen 'priv <ident>' is modifier)
+            if self._check(TokenType.IDENTIFIER) or self._check(TokenType.TYPE) or self._check(TokenType.IN) or self._check(TokenType.MATCH) or self._check(TokenType.FOR) or self._check(TokenType.FN) or self._check(TokenType.TRUE) or self._check(TokenType.FALSE) or self._check(TokenType.RETURN) or self._check(TokenType.IF) or self._check(TokenType.ELSE) or self._check(TokenType.WHILE) or self._check(TokenType.TRAIN) or self._check(TokenType.IMPORT) or self._check(TokenType.MODEL) or self._check(TokenType.PRIV):
                 field_name_token = self._advance()
             else:
                 field_name_token = self._consume_identifier_or_keyword("Expected field name")
@@ -2519,39 +3007,56 @@ class NoodleParserNew:
                     inner_type = inner_type_token.value
                     # Support nested generics inside array: [Map<string, int>]
                     if self._match(TokenType.LT):
-                        generic_parts = [inner_type, "<"]
-                        while not self._check(TokenType.GT) and not self._check(TokenType.EOF):
-                            if self._match(TokenType.IDENTIFIER):
-                                generic_parts.append(self._previous().value)
-                            elif self._match(TokenType.COMMA):
-                                generic_parts.append(",")
-                            else:
-                                break
-                        if self._match(TokenType.GT):
-                            generic_parts.append(">")
-                        inner_type = "".join(generic_parts)
+                        # NOO-3455: diepte-bewust (nested generics + `>>`)
+                        inner_type = inner_type + "<" + self._collect_nested_generic()
+                    # NOO-3455: suffix-pointer in array-elementtype (`children: [TreeNode*]`, tree.nc)
+                    _stars = 0
+                    while self._match(TokenType.MULTIPLY):
+                        _stars += 1
+                    if _stars:
+                        inner_type = "*" * _stars + inner_type
                     self._consume(TokenType.RBRACKET, "Expected ']' after array element type")
                     field_type = f"[{inner_type}]"
                 else:
+                    # internal-ref FIX: Handle pointer prefix (* or ^) before type name.
+                    # Previously, `items: *Item` was parsed as `items: Item` with
+                    # the `*` left in the token stream, creating a phantom field.
+                    ptr_prefix = ""
+                    while self._match(TokenType.MULTIPLY):
+                        ptr_prefix += "*"
+                    while self._match(TokenType.POWER):
+                        ptr_prefix += "**"
+                    while self._match(TokenType.CARET):
+                        ptr_prefix += "^"
                     # Parse type - support generic types like Array<i32>, Map<string, int>
                     type_token = self._consume_identifier_or_keyword("Expected type annotation")
-                    field_type = type_token.value
+                    field_type = ptr_prefix + type_token.value
+                    # internal-ref: fn-type-signature `fn(T1, T2) -> Ret` als veldtype
+                    if field_type == "fn":
+                        sig = self._try_parse_fn_type_signature()
+                        if sig is not None:
+                            field_type = sig
+                    # internal-ref (F4, NC_RELPTR): `rel T<N>`-veld bij vlag AAN.
+                    if self._relptr_enabled() and field_type == "rel":
+                        field_type = self._parse_rel_field_width() or field_type
                     
                     # Check for generic parameters: <Type, Type, ...>
                     if self._match(TokenType.LT):
-                        generic_parts = [field_type, "<"]
-                        while not self._check(TokenType.GT) and not self._check(TokenType.EOF):
-                            if self._match(TokenType.IDENTIFIER):
-                                generic_parts.append(self._previous().value)
-                            elif self._match(TokenType.COMMA):
-                                generic_parts.append(",")
-                            else:
-                                break
-                        if self._match(TokenType.GT):
-                            generic_parts.append(">")
-                        field_type = "".join(generic_parts)
+                        # NOO-3455: diepte-bewust (List<Dict<string, TypeInfo>>)
+                        field_type = field_type + "<" + self._collect_nested_generic()
 
-            fields.append(StructFieldNode(field_name, field_type, field_name_token.location))
+                # NOO-3455: array-suffixes Type[] / Type[N] / Type[N;] na het
+                # eigenlijke type — vaste grootte is declaratief -> "[]".
+                while self._check(TokenType.LBRACKET):
+                    self._advance()
+                    if self._match(TokenType.NUMBER):
+                        self._match(TokenType.SEMICOLON)
+                    if self._match(TokenType.RBRACKET):
+                        field_type = (field_type or "int") + "[]"
+                    else:
+                        break
+
+            fields.append(StructFieldNode(field_name, field_type, field_name_token.location, is_priv=field_is_priv))
 
             # Optional comma between fields
             self._match(TokenType.COMMA)
@@ -2566,6 +3071,43 @@ class NoodleParserNew:
 
         location = name_token.location
         return StructDefinitionNode(name, fields, location)
+
+    def _try_parse_enum_payload(self) -> Optional[list]:
+        """internal-ref (F1, NC_ENUM_PACK): parseer `(...)`-payload na een enum-variantnaam.
+
+        Vorm: VARIANT(t1, t2, ...) of VARIANT() — geeft lijst type-naam-strings
+        (ongebruikte generieke params zoals T blijven gewoon strings). Geen
+        haakjes: None (gewone variant, gedrag ongewijzigd). Valt terug (None)
+        als de haakjes niet aan het identifier-patroon voldoen.
+        """
+        # internal-ref: alléén actief bij NC_ENUM_PACK=1. Bij vlag UIT NIET de
+        # tokens eten: de klassieke loop maakt dan dezelfde rommel-varianten
+        # ("(", "i64", ")") als voorheen -> AST en C-output byte-identiek.
+        import os as _os
+        if _os.environ.get("NC_ENUM_PACK", "0") != "1":
+            return None
+        if not self._check(TokenType.LPAREN):
+            return None
+        saved = self.position
+        self._advance()  # consume '('
+        types = []
+        while not self._check(TokenType.RPAREN) and not self._check(TokenType.EOF):
+            if self._match(TokenType.NEWLINE):
+                continue
+            if self._check(TokenType.IDENTIFIER):
+                tok = self._advance()
+                types.append(tok.value)
+            else:
+                # geen identifier-patroon: backoff (behoud legacy-gedrag)
+                self.position = saved
+                return None
+            if not self._match(TokenType.COMMA) and not self._check(TokenType.RPAREN):
+                self.position = saved
+                return None
+        if not self._match(TokenType.RPAREN):
+            self.position = saved
+            return None
+        return types
 
     def _parse_enum_definition(self) -> Optional[ASTNode]:
         """Parse enum definition: enum Name { VARIANT1, VARIANT2 = value, ... }"""
@@ -2602,7 +3144,13 @@ class NoodleParserNew:
                 else:
                     self._error("Expected value after '=' in enum variant")
 
-            variants.append(EnumVariantNode(variant_name, variant_value, variant_name_token.location))
+            # internal-ref (F1, NC_ENUM_PACK): payload-vorm VARIANT(t1, t2, ...)
+            # Haalt type-namen uit de haakjes; de converter beslist (achter
+            # de vlag) of dit een tagged layout wordt. Bij vlag UIT zijn
+            # deze varianten nog steeds doorzoekbare rommel zoals voorheen
+            # (gedrag ongewijzigd: _register_enums negeert ze niet-extra).
+            payload_types = self._try_parse_enum_payload()
+            variants.append(EnumVariantNode(variant_name, variant_value, variant_name_token.location, payload_types=payload_types))
 
             # Optional comma between variants
             self._match(TokenType.COMMA)
@@ -2846,6 +3394,8 @@ class NoodleParserNew:
             type_str = ""
             while self._match(TokenType.MULTIPLY):
                 type_str += "*"
+            while self._match(TokenType.POWER):
+                type_str += "**"
             while self._match(TokenType.CARET):
                 type_str += "^"
             # Handle array return type: [Type]
@@ -2943,17 +3493,31 @@ class NoodleParserNew:
 
             # Type annotation required for extern fn
             if self._match(TokenType.COLON):
-                # Handle pointer types like *char, *void, ^void, &int (borrow ref)
-                type_str = ""
-                while self._match(TokenType.MULTIPLY):
-                    type_str += "*"
-                while self._match(TokenType.CARET):
-                    type_str += "^"
+                # NOO-3455: unified type-parser (fn-type-signature `fn(*void) -> *void`,
+                # generics, T[]); `&T` (borrow) blijft een prefix. Fallback op het
+                # legacy-pad als de unified parser niets levert.
+                amp = ""
                 while self._match(TokenType.AMPERSAND):
-                    type_str += "&"
-                type_token = self._consume_identifier_or_keyword("Expected type annotation")
-                type_str += type_token.value
-                param_type = type_str
+                    amp += "&"
+                saved_pos = self.position
+                unified = self._parse_type_annotation()
+                if unified is not None:
+                    param_type = amp + unified
+                else:
+                    self.position = saved_pos
+                    # Handle pointer types like *char, *void, ^void, &int (borrow ref)
+                    type_str = ""
+                    while self._match(TokenType.MULTIPLY):
+                        type_str += "*"
+                    while self._match(TokenType.POWER):
+                        type_str += "**"
+                    while self._match(TokenType.CARET):
+                        type_str += "^"
+                    while self._match(TokenType.AMPERSAND):
+                        type_str += "&"
+                    type_token = self._consume_identifier_or_keyword("Expected type annotation")
+                    type_str += type_token.value
+                    param_type = type_str
             else:
                 # Type might come without colon for extern fn (type-only params)
                 # Check if next token looks like a type
@@ -2978,6 +3542,8 @@ class NoodleParserNew:
             type_str = ""
             while self._match(TokenType.MULTIPLY):
                 type_str += "*"
+            while self._match(TokenType.POWER):
+                type_str += "**"
             while self._match(TokenType.CARET):
                 type_str += "^"
             # Handle array return type: [Type]
@@ -3078,6 +3644,8 @@ class NoodleParserNew:
         # Handle pointer prefix
         while self._match(TokenType.MULTIPLY):
             type_str += "*"
+        while self._match(TokenType.POWER):
+            type_str += "**"
         while self._match(TokenType.CARET):
             type_str += "^"
         
@@ -3091,11 +3659,29 @@ class NoodleParserNew:
                     self._advance()  # consume '>'
                 type_str += f"<{inner}>"
         elif self._check(TokenType.LBRACKET):
-            # Array type: [Type]
+            # Array type: [Type] — en NOO-3455: [N]T / [N; T] (grootte declaratief)
             self._advance()
+            if self._match(TokenType.NUMBER):
+                self._match(TokenType.SEMICOLON)
             inner = self._parse_type_str()
             self._consume(TokenType.RBRACKET, "Expected ']'")
             type_str += f"[{inner}]"
+        
+        # NOO-3455: array-suffixes Type[] en Type[N] (vaste grootte — declaratief)
+        while self._check(TokenType.LBRACKET) and type_str:
+            self._advance()
+            if self._match(TokenType.NUMBER):
+                self._match(TokenType.SEMICOLON)
+            if self._match(TokenType.RBRACKET):
+                type_str += "[]"
+            else:
+                break
+        # NOO-3455: suffix-pointer `T*` -> canoniek `*T` (zie _parse_type_annotation)
+        if type_str and self._check(TokenType.MULTIPLY) and not type_str.endswith("]"):
+            stars = 0
+            while self._match(TokenType.MULTIPLY):
+                stars += 1
+            type_str = "*" * stars + type_str
         
         # Handle optional type: Type?
         if self._check(TokenType.OPTIONAL):
@@ -3458,6 +4044,58 @@ class NoodleParserNew:
             location = expr.location
             expr = BinaryExpressionNode(operator, expr, right, location)
 
+        # NOO-3455: Python-identiteit `a is b` / `a is not b` (operator.nc).
+        # `is` lext als IDENTIFIER; in NC is identiteit van waarden gelijk aan
+        # (on)gelijkheid -> `==` / `!=`. Guard: na `is` moet een operand volgen
+        # (een variabele die toevallig `is` heet, zoals `is = 1` of `f(is)`,
+        # blijft een gewone identifier).
+        while self._check(TokenType.IDENTIFIER) and (self._peek() is not None) \
+                and self._peek().value == 'is' and (self._peek_next() is not None) \
+                and self._peek_next().type not in (
+                    TokenType.ASSIGN, TokenType.RPAREN, TokenType.COMMA,
+                    TokenType.SEMICOLON, TokenType.RBRACE, TokenType.RBRACKET,
+                    TokenType.DOT, TokenType.ARROW, TokenType.COLON, TokenType.EOF,
+                    TokenType.NEWLINE):
+            op_location = self._peek().location
+            self._advance()  # 'is'
+            operator = "=="
+            if self._check(TokenType.IDENTIFIER) and (self._peek() is not None) \
+                    and self._peek().value == 'not':
+                self._advance()
+                operator = "!="
+            right = self._parse_shift()
+            if right is None:
+                error = self._create_parser_error(
+                    ErrorCode.EXPECTED_EXPRESSION,
+                    "Expected expression after 'is' operator",
+                    op_location,
+                    [ErrorSuggestion(message="Add an expression after 'is'", confidence=0.95)]
+                )
+                raise error
+            location = expr.location
+            expr = BinaryExpressionNode(operator, expr, right, location)
+
+        # NOO-3455: membership `b in a` (operator.nc: `return b in a`).
+        # Sequentie-lidmaatschap, neergezonken naar de runtime-call
+        # __nc_in(a, b): NC-array -> element-scan, string -> substring-test
+        # (zelfde header-herkenning als array_length). Zelfde prioriteit als
+        # vergelijkingen; lager dan shift. `for x in y` komt hier nooit (de
+        # for-parser consumeert zijn `in` zelf, vóór de expressie).
+        while self._check(TokenType.IN):
+            op_location = self._peek().location if self._peek() else None
+            self._advance()
+            right = self._parse_shift()
+            if right is None:
+                error = self._create_parser_error(
+                    ErrorCode.EXPECTED_EXPRESSION,
+                    "Expected expression after 'in' operator",
+                    op_location,
+                    [ErrorSuggestion(message="Add a sequence after 'in'", confidence=0.95)]
+                )
+                raise error
+            location = expr.location if expr.location is not None else op_location
+            expr = FunctionCallNode(IdentifierNode("__nc_in", location), [expr, right], location)
+
         return expr
 
     def _parse_shift(self) -> Optional[ASTNode]:
@@ -3516,7 +4154,7 @@ class NoodleParserNew:
 
     def _parse_factor(self) -> Optional[ASTNode]:
         """Parse factor expression (multiplication/division)"""
-        expr = self._parse_unary()
+        expr = self._parse_power()
 
         while self._check(TokenType.MULTIPLY) or self._check(TokenType.DIVIDE) or self._check(TokenType.MODULO):
             # POINTER DEREF FIX: NC has no NEWLINE tokens. Check if '*' is actually
@@ -3529,6 +4167,27 @@ class NoodleParserNew:
                     self.tokens[next_pos].type == TokenType.IDENTIFIER and
                     self.tokens[next_next].type == TokenType.ASSIGN):
                     break  # Stop — this * belongs to the next statement
+                # internal-ref: *(expr) = value vorm. Balanced-paren lookahead:
+                # scan voorbij het matchende ')' van de deref-operand en check
+                # of daar ASSIGN staat. Zonder deze tak fused de vorige
+                # expressie met de deref-store als vermenigvuldiging
+                # (fill(..) * (buf+0) = 13 → multiply-codegen, stil).
+                if (next_pos < len(self.tokens) and 
+                        self.tokens[next_pos].type == TokenType.LPAREN):
+                    depth = 0
+                    scan = next_pos
+                    while scan < len(self.tokens):
+                        tt = self.tokens[scan].type
+                        if tt == TokenType.LPAREN:
+                            depth += 1
+                        elif tt == TokenType.RPAREN:
+                            depth -= 1
+                            if depth == 0:
+                                break
+                        scan += 1
+                    if (scan + 1 < len(self.tokens) and 
+                            self.tokens[scan + 1].type == TokenType.ASSIGN):
+                        break  # * ( … ) = → deref-store van het VOLGENDE statement
             # Also skip compound assignment (*p += val etc.)
             if self.position + 1 < len(self.tokens) and self.tokens[self.position + 1].type == TokenType.ASSIGN:
                 break
@@ -3555,36 +4214,39 @@ class NoodleParserNew:
 
         return expr
 
-    def _parse_unary(self) -> Optional[ASTNode]:
-        # intern: power-operator '**' — rechts-associatief (2**3**2 = 512),
-        # bindt losser dan unary (-x**2 = -(x**2), Python-semantiek) en
-        # strakker dan '*' (2**3*4 = 8*4). Base = unary (deref '&'/'*'/'-'/'!'
-        # blijven op het operand), exponent = recursieve _parse_unary zodat
-        # de rechterkant weer '**' mag bevatten.
-        expr = self._parse_unary_inner()
-        while self._check(TokenType.POWER):
+    def _parse_power(self) -> Optional[ASTNode]:
+        """internal-ref: Parse power expression: base ** exponent (right-assoc, binds
+        tighter than * / %). `2 ** 3 ** 2` = 2 ** (3 ** 2) = 512.
+
+        Voorheen had de lexer geen POWER-token: `x ** 0.5` lexete als
+        `x * (*0.5)` (tweede * = deref) en degradeerde stil tot
+        vermenigvuldiging — sqrt(x) gaf 0 en 2.0**10.0 gaf 20.
+        """
+        expr = self._parse_unary()
+
+        if self._check(TokenType.POWER):
+            op_location = self._peek().location
             self._advance()  # consume '**'
-            _pow_tok = self._previous()
-            op_location = _pow_tok.location if _pow_tok is not None else None
-            right = self._parse_unary()  # rechts-associatief
+            # Rechts-associatief: 2 ** 3 ** 2 → 2 ** (3 ** 2)
+            right = self._parse_power()
             if right is None:
-                error = self._create_parser_error(
+                raise self._create_parser_error(
                     ErrorCode.EXPECTED_EXPRESSION,
                     "Expected expression after '**' operator",
                     op_location,
                     [
                         ErrorSuggestion(
-                            message="Add an expression after '**' (e.g. x ** 2)",
+                            message="Add an expression after '**' (e.g., 2 ** 10)",
                             confidence=0.95
                         )
                     ]
                 )
-                raise error
-            location = getattr(expr, 'location', None) or op_location
-            expr = BinaryExpressionNode("**", expr, right, location)
+            location = expr.location if expr else op_location
+            return BinaryExpressionNode("**", expr, right, location)
+
         return expr
 
-    def _parse_unary_inner(self) -> Optional[ASTNode]:
+    def _parse_unary(self) -> Optional[ASTNode]:
         """Parse unary expression (including & and * for pointers)"""
         # Address-of operator: &expr
         if self._match(TokenType.AMPERSAND):
@@ -3625,6 +4287,31 @@ class NoodleParserNew:
                 )
                 raise error
             return UnaryExpressionNode('*', operand, op_location)
+
+        # internal-ref: '**' in prefix-positie = dubbele deref (NOOIT macht).
+        # Het POWER-token is binair; als het hier (unair/prefix) opduikt was
+        # de bedoeling altijd **ptr-deref — vóór het POWER-token lexete de
+        # lexer dit als twee MULTIPLY-derefs. Macht is postfix-binair
+        # (base ** exp), dus prefix-POWER kan geen geldige macht zijn.
+        if self._match(TokenType.POWER):
+            op_location = self._previous().location
+            operand = self._parse_unary()
+            if operand is None:
+                error = self._create_parser_error(
+                    ErrorCode.EXPECTED_EXPRESSION,
+                    "Expected expression after '**' (double dereference) operator",
+                    op_location,
+                    [
+                        ErrorSuggestion(
+                            message="Add a pointer expression after '**' (e.g., **pp)",
+                            confidence=0.95
+                        )
+                    ]
+                )
+                raise error
+            # Dubbele deref = deref van deref
+            inner = UnaryExpressionNode('*', operand, op_location)
+            return UnaryExpressionNode('*', inner, op_location)
         
         # Standard unary operators: !expr, -expr, ~expr (bitwise NOT), +expr (unary plus/no-op)
         if self._match(TokenType.NOT, TokenType.MINUS, TokenType.TILDE, TokenType.PLUS):
@@ -3691,7 +4378,9 @@ class NoodleParserNew:
             location = self._previous().location
             
             # Parse target type - handle pointer types (*Type)
-            target_type = self._parse_type_annotation()
+            # NOO-3455: in een `as`-cast is een trailing `*` vermenigvuldiging
+            # (`x as float64 * LIM`), geen suffix-pointer.
+            target_type = self._parse_type_annotation(allow_suffix_ptr=False)
             
             # FIX: Raise error if no type follows 'as' keyword
             if target_type is None or target_type == "":
@@ -3713,7 +4402,135 @@ class NoodleParserNew:
         
         return expr
     
-    def _parse_type_annotation(self) -> Optional[str]:
+    def _relptr_enabled(self) -> bool:
+        """internal-ref (F4): NC_RELPTR-vlag alleen hier checken - bij UIT is de
+        `rel`-surface volledig afwezig (byte-identieke legacy-parser)."""
+        import os as _os
+        return _os.environ.get("NC_RELPTR", "0") == "1"
+
+    def _try_parse_rel_type(self) -> bool:
+        """internal-ref (F4, NC_RELPTR): parseer `rel T<N>` - N  {1,2,4,8}.
+
+        Consumeert `rel`, het target-type en de optionele `<'breedte'>`;
+        anders backoff naar legacy (False, niets gegeten). De aanroeper geeft
+        "rel" terug als type-annotatie; de semantiek (offset-veld) leeft in
+        nc_to_nir/nc_to_c, alleen bij NC_RELPTR=1.
+        """
+        if not (self._check(TokenType.IDENTIFIER) and self._peek().value == "rel"):
+            return False
+        saved = self.position
+        self._advance()  # consume 'rel'
+        # Target-type: identifier of bekende type-keyword (i64 zit niet in
+        # type_keywords maar is IDENTIFIER; 'int' kan DEF/RETURN zijn - accepteer
+        # beide vormen zoals de klassieke reader dat doet).
+        if not (self._check(TokenType.IDENTIFIER) or self._check(TokenType.TYPE)
+                or self._check(TokenType.RETURN) or self._check(TokenType.DEF)
+                or self._check(TokenType.FN) or self._check(TokenType.MATCH)
+                or self._check(TokenType.FOR) or self._check(TokenType.IN)):
+            self.position = saved
+            return False
+        self._advance()  # consume target-type
+        # Optionele breedte: <1> <2> <4> <8>
+        if self._check(TokenType.LT):
+            self._advance()
+            if not self._check(TokenType.NUMBER):
+                self.position = saved
+                return False
+            width = str(self._advance().value)
+            if width not in ("1", "2", "4", "8"):
+                self.position = saved
+                return False
+            if not self._match(TokenType.GT):
+                self.position = saved
+                return False
+        return True
+
+    def _parse_rel_field_width(self) -> Optional[str]:
+        """internal-ref (F4, NC_RELPTR): veld-context-finisher na een `rel`-token.
+
+        Veldvorm: `left: rel Node` of `left: rel Node<4>` of kaal
+        `left: rel<4>` / `left: rel`. Consumeert het target-type-token
+        (nodig - anders wordt het een phantom-veld) en de optionele
+        `<N>`-breedte. Geeft "rel" terug als annotatie; None + terugrol
+        bij een patroon dat niet lijkt op een rel-veld.
+        """
+        saved = self.position
+        # Optioneel target-type (identifier of type-keyword)
+        if self._check(TokenType.IDENTIFIER) or self._check(TokenType.TYPE) \
+                or self._check(TokenType.RETURN) or self._check(TokenType.DEF) \
+                or self._check(TokenType.FN) or self._check(TokenType.MATCH) \
+                or self._check(TokenType.FOR) or self._check(TokenType.IN):
+            self._advance()
+        # Optionele breedte <N>
+        if self._check(TokenType.LT):
+            self._advance()
+            if not self._check(TokenType.NUMBER):
+                self.position = saved
+                return None
+            width = str(self._advance().value)
+            if width not in ("1", "2", "4", "8"):
+                self.position = saved
+                return None
+            if not self._match(TokenType.GT):
+                self.position = saved
+                return None
+        return "rel"
+
+    def _try_parse_fn_type_signature(self) -> Optional[str]:
+        """internal-ref: parse fn-type-signature `fn(T1, T2) -> Ret` na een geconsumeerd
+        'fn'-type-token. Geeft canonieke string terug ('fn(int64) -> void') of None
+        als er geen directe LPAREN volgt (dan is het gewoon een type met naam fn).
+        De inline-lambda (expressie-context) gebruikt deze functie niet."""
+        if not self._check(TokenType.LPAREN):
+            return None
+        self._advance()  # consume '('
+        fn_params = []
+        while not self._check(TokenType.RPAREN) and not self._check(TokenType.EOF):
+            pt = self._parse_type_annotation()
+            fn_params.append(pt if pt else "i64")
+            if not self._match(TokenType.COMMA):
+                break
+        self._consume(TokenType.RPAREN, "Expected ')' after fn-type parameters")
+        sig = "fn(" + ", ".join(fn_params) + ")"
+        # NOO-3455: `fn(*void): *void` (cache.nc) = zelfde signatuur als
+        # `fn(*void) -> *void`; de ':' is een alternatieve return-scheider.
+        if self._match(TokenType.COLON):
+            rt = self._parse_type_annotation()
+            sig += " -> " + (rt if rt else "void")
+        elif self._match(TokenType.ARROW):
+            rt = self._parse_type_annotation()
+            sig += " -> " + (rt if rt else "void")
+        return sig
+
+    def _split_rshift_in_type(self) -> None:
+        """NOO-3455: `List<Dict<string, int>>` lext `>>` als RSHIFT. In
+        type-positie zijn het twee sluitende `>`: splits de token in-place in
+        GT + GT (alleen aangeroepen vanaf type-parsers, nooit in expressies)."""
+        if self._check(TokenType.RSHIFT):
+            tok = self._peek() or self.tokens[self.position]
+            self.tokens[self.position] = Token(TokenType.GT, ">", tok.location)
+            self.tokens.insert(self.position + 1, Token(TokenType.GT, ">", tok.location))
+
+    def _collect_nested_generic(self) -> str:
+        """Verzamel generieke argumenten na een geconsumeerde `<` tot de
+        bijpassende `>` (diepte-bewust). Vorm: `string,TypeInfo>` (zelfde
+        stringvorm als de oude handmatige loop in de struct-veldparser)."""
+        parts: list = []
+        depth = 1
+        while not self._check(TokenType.EOF):
+            self._split_rshift_in_type()
+            t = self._advance()
+            if t.type == TokenType.LT:
+                depth += 1
+            elif t.type == TokenType.GT:
+                depth -= 1
+                if depth == 0:
+                    parts.append(">")
+                    break
+            parts.append(str(t.value))
+        return "".join(parts)
+
+    def _parse_type_annotation(self, allow_suffix_ptr: bool = True) -> Optional[str]:
         """Parse type annotation including pointer types
         
         Supports:
@@ -3726,10 +4543,20 @@ class NoodleParserNew:
         # Handle pointer prefix: *Type or ^Type
         while self._match(TokenType.MULTIPLY):
             type_str += "*"
+        while self._match(TokenType.POWER):
+            type_str += "**"
         while self._match(TokenType.CARET):
             type_str += "^"
         
         # Get base type name (accept identifiers AND keywords like 'function'->DEF)
+        # internal-ref (F4, NC_RELPTR): `rel T<2>`-surface. Bij vlag AAN eet de
+        # rel-parser de tokens en geeft "rel" terug (semantiek in nc_to_nir);
+        # bij vlag UIT vallen we door naar het klassieke pad (identiek gedrag).
+        if self._relptr_enabled() and self._check(TokenType.IDENTIFIER) \
+                and self._peek().value == "rel" and self._peek_next() is not None \
+                and self._peek_next().type == TokenType.IDENTIFIER:
+            if self._try_parse_rel_type():
+                return "rel"
         type_keywords = {
             TokenType.DEF, TokenType.FN, TokenType.RETURN, TokenType.LET,
             TokenType.CONST, TokenType.IF, TokenType.ELIF, TokenType.ELSE,
@@ -3745,11 +4572,21 @@ class NoodleParserNew:
         if self._match(TokenType.IDENTIFIER) or any(self._match(t) for t in type_keywords if self._check(t)):
             type_str += self._previous().value
             
+            # internal-ref: fn-type-signature `fn(T1, T2) -> Ret` (callback-velden en
+            # -parameters, bv. async_runtime.nc).
+            if type_str == "fn":
+                sig = self._try_parse_fn_type_signature()
+                if sig is not None:
+                    return sig
+            
             # Handle generic parameters: Type<Arg1, Arg2>
             if self._match(TokenType.LT):
                 type_str += "<"
                 first = True
-                while not self._check(TokenType.GT) and not self._check(TokenType.EOF):
+                while not self._check(TokenType.EOF):
+                    self._split_rshift_in_type()
+                    if self._check(TokenType.GT):
+                        break
                     if not first:
                         if self._match(TokenType.COMMA):
                             type_str += ", "
@@ -3767,18 +4604,64 @@ class NoodleParserNew:
             
             # Fase E: Handle array suffix: Type[] (e.g., f64[], i32[], i64[])
             # Zero or more [] suffixes: f64[][] = array of arrays
+            # NOO-3455: vaste-grootte suffix Type[N] (bv. int64[4], int8[32]) —
+            # genormaliseerd naar Type[] (NIR: PointerType elem); de grootte is
+            # voor de compile-suite declaratief.
             while self._match(TokenType.LBRACKET):
                 if self._match(TokenType.RBRACKET):
                     type_str += "[]"
+                elif self._check(TokenType.NUMBER) and self._peek_second_is_rbracket():
+                    self._advance()  # size
+                    if self._match(TokenType.RBRACKET):
+                        type_str += "[]"
+                    else:
+                        break
+                elif self._check(TokenType.IDENTIFIER) or self._check(TokenType.FN):
+                    # NOO-3455: Rust-vorm `List[float]` / `List[List[float]]` =
+                    # generiek met één argument, genormaliseerd naar `List<float>`
+                    # (zelfde stringvorm als `List<float>`; anders bleef de `]`
+                    # staan -> Unexpected RBRACKET).
+                    inner = self._parse_type_annotation(allow_suffix_ptr=False)
+                    if inner and self._match(TokenType.RBRACKET):
+                        type_str += "<" + inner + ">"
+                    else:
+                        break
                 else:
                     # Not an array suffix — could be something else
-                    # (fixed-size array etc. handled elsewhere)
                     break
+            # NOO-3455: suffix-pointer `TreeNode*` / `TreeNode**` (tree.nc):
+            # genormaliseerd naar het canonieke prefix-formulier `*TreeNode`
+            # (nc_to_nir leest alléén startswith('*')). Alleen als het geen
+            # array-suffix is (Type[]* blijft ongemoeid).
+            if allow_suffix_ptr and type_str and not type_str.endswith("]"):
+                stars = 0
+                while self._check(TokenType.MULTIPLY):
+                    self._advance()
+                    stars += 1
+                if stars:
+                    type_str = "*" * stars + type_str
+            # NOO-3455: optional-suffix `Type?` (gzip: `dest: string?`); niet op
+            # cast-sites (allow_suffix_ptr=False: `x as int ? a : b` is ternary).
+            if allow_suffix_ptr and self._check(TokenType.OPTIONAL):
+                self._advance()
+                type_str += "?"
             
             return type_str
         
         # Handle array type: [Type] or [Type; Size] (fixed-size array)
         if self._match(TokenType.LBRACKET):
+            # NOO-3455: Go-vorm `[]T` (sys.nc: `-> []string`): lege haakjes, daarna
+            # de element-type -> `T[]` (zelfde stringvorm als het Type[]-suffix).
+            if self._check(TokenType.RBRACKET):
+                self._advance()
+                inner_go = self._parse_type_annotation()
+                if inner_go:
+                    return inner_go + "[]"
+            # NOO-3455: prefix-form met grootte eerst: [16]*T — grootte overslaan,
+            # normaliseer naar [*T] (zelfde NIR-afbeelding als Type[]).
+            if self._match(TokenType.NUMBER):
+                # [N]T of [N; T] — grootte is declaratief
+                self._match(TokenType.SEMICOLON)
             inner = self._parse_type_annotation() or ""
             # Support fixed-size arrays: [i32; 5], [i32; 10], etc.
             if self._check(TokenType.SEMICOLON):
@@ -3790,6 +4673,12 @@ class NoodleParserNew:
                 self._advance()
             return f"[{inner}]"
 
+        # NOO-3455: optional-suffix `Type?` op elk basisvorm (gzip: `dest: string?`,
+        # multiprocessing: `options.env ?`-vrije typen) — zelfde stringvorm als
+        # bij return-types (`Type?`).
+        if type_str and self._check(TokenType.OPTIONAL):
+            self._advance()
+            type_str += "?"
         # If we had * but no type name, it's an error
         if type_str and not type_str.endswith("*"):
             return None
@@ -3828,9 +4717,13 @@ class NoodleParserNew:
                         if _tok.type == TokenType.GT:
                             has_close_gt = True
                             break
+                        # NOO-3455 (4dec): '||'/'&&' kunnen nooit IN generic-type-args
+                        # staan — bij `if (a < B || a > C)` is de '>' van de tweede
+                        # vergelijking een vals sluit-teken; behandeld als vergelijking.
                         if _tok.type in (TokenType.RPAREN, TokenType.LBRACE,
                                          TokenType.SEMICOLON, TokenType.NEWLINE,
-                                         TokenType.DEDENT):
+                                         TokenType.DEDENT, TokenType.OR,
+                                         TokenType.AND):
                             break
                     if not has_close_gt:
                         is_type = False  # It's a comparison, not a generic
@@ -3858,6 +4751,26 @@ class NoodleParserNew:
         while True:
             # Array indexing: arr[index]
             if self._match(TokenType.LBRACKET):
+                # NOO-3455 (spiegel-stdlib): open-start slice arr[:end] /
+                # arr[:end:step-loos] — Python-ported modules (head, take,
+                # drop, freq, parallel, partition, sort, splitat). De
+                # bestaande slice-path hieronder dekt al arr[start:] en
+                # arr[start:end]; dit is het start-loze variant-pad.
+                if self._check(TokenType.COLON):
+                    self._advance()  # consume leading ':'
+                    end_expr = None
+                    if not self._check(TokenType.RBRACKET):
+                        end_expr = self._parse_expression()
+                    self._consume(TokenType.RBRACKET, "Expected ] after slice")
+                    location = expr.location
+                    slice_args = [expr, NumberLiteralNode(0, location)]
+                    if end_expr:
+                        slice_args.append(end_expr)
+                    else:
+                        len_call = FunctionCallNode(IdentifierNode("len", location), [expr], location)
+                        slice_args.append(len_call)
+                    expr = FunctionCallNode(IdentifierNode("__slice", location), slice_args, location)
+                    continue
                 index = self._parse_expression()
                 if index is None:
                     location = self._peek().location if self._peek() else self._previous().location
@@ -3899,9 +4812,29 @@ class NoodleParserNew:
             elif self._match(TokenType.LPAREN):
                 arguments = []
                 while not self._check(TokenType.RPAREN) and not self._check(TokenType.EOF):
-                    arg = self._parse_expression()
-                    if arg is not None:
-                        arguments.append(arg)
+                    # NOO-3455: keyword-argument `naam: expr` (pprint:
+                    # `pformat(value, compact: true)`). Alleen aan het begin
+                    # van een argument; `a ? b : c` en slices hebben de ':'
+                    # nooit direct na de eerste identifier.
+                    if self._check(TokenType.IDENTIFIER) and self._peek_next() is not None \
+                            and self._peek_next().type == TokenType.COLON:
+                        kw_tok = self._advance()
+                        self._advance()  # ':'
+                        kw_val = self._parse_expression()
+                        if kw_val is not None:
+                            arguments.append(KeywordArgNode(kw_tok.value, kw_val, kw_tok.location))
+                    else:
+                        # NOO-3455: splat-argument `f(*args)` / `f(**kw)` (Python-port,
+                        # operator.nc): de `*` direct gevolgd door een naam is een
+                        # unpack-markering, geen vermenigvuldiging -> marker overslaan,
+                        # de naam zelf wordt het (positionele) argument.
+                        if self._check(TokenType.MULTIPLY) and self._peek_next() is not None \
+                                and self._peek_next().type == TokenType.IDENTIFIER:
+                            while self._check(TokenType.MULTIPLY):
+                                self._advance()
+                        arg = self._parse_expression()
+                        if arg is not None:
+                            arguments.append(arg)
 
                     if not self._match(TokenType.COMMA):
                         break
@@ -3939,6 +4872,33 @@ class NoodleParserNew:
 
     def _parse_primary(self) -> Optional[ASTNode]:
         """Parse primary expression"""
+        # internal-ref: await expr (prefix, bindt als unary)
+        if self._match(TokenType.AWAIT):
+            location = self._previous().location
+            operand = self._parse_unary()
+            if operand is None:
+                error = self._create_parser_error(
+                    ErrorCode.EXPECTED_EXPRESSION,
+                    "Expected expression after 'await'",
+                    location,
+                    [ErrorSuggestion(message="Add an expression after 'await'", confidence=0.95)]
+                )
+                raise error
+            # internal-ref: desugar direct bij parse — de AST bevat de
+            # async_runtime-call (async_future_await(operand, async_task_self())),
+            # geen AwaitExpressionNode meer.
+            return desugar_await_to_runtime_call(AwaitExpressionNode(operand, location))
+
+        # NOO-3455: if-expressie in expressie-positie:
+        #   let hit_rate: float = if total > 0 { a / b } else { 0.0 }
+        #   entry.expires_at = if ttl > 0 { now + ttl } else { if c > 0 { x } else { 0 } }
+        # (cache.nc, format.nc). Tak zijn verplicht `{ expr }`; `else if` is een
+        # genest if-expressie. Desugar naar TernaryExpressionNode (NIR select),
+        # dezelfde route als `cond ? a : b`. Alleen hier in _parse_primary: op
+        # statement-positie blijft `if` het IfStatementNode-pad.
+        if self._check(TokenType.IF):
+            return self._parse_if_expression()
+
         # AI inference: infer(model, input)
         if self._match(TokenType.INFER):
             location = self._previous().location
@@ -3979,14 +4939,58 @@ class NoodleParserNew:
             self._consume(TokenType.RPAREN, "Expected ')' after train arguments")
             return TrainExpressionNode(model, data, epochs, learning_rate, location)
 
-        # Inline lambda/closure: fn(params) { body } or fn(params) -> Type { body }
-        if self._check(TokenType.FN) and self.position + 1 < len(self.tokens) and self.tokens[self.position + 1].type == TokenType.LPAREN:
+        # Inline lambda/closure: fn(params) { body } or fn(params) -> Type { body}
+        # internal-ref-disambiguatie: `fn(...)` is alleen een inline-lambda als na
+        # de matchende `)` een `{` (body) of `->` (return type) volgt. Anders is
+        # `fn` een identifier die aangeroepen wordt (bijv. `result = fn(result,
+        # arr[i])` in accumulate.nc). Zonder deze check parste de parser dat als
+        # lambda, crashte halverwege en leverde parse_source_new(strict=False)
+        # een gerecoverde AST met stilletjes ontbrekende statements (de
+        # internal-ref-klasse: 104 stdlib-modules rood op de 2dec-campagne).
+        # NOO-3455: `func(params) -> T { ... }` = lambda met 'func'-keyword
+        # (box.nc, constant.nc: `update(b, func(x: int) -> int { return x * 2 })`).
+        # Zelfde disambiguatie als `fn(`: alleen lambda als na de matchende )
+        # een { of -> volgt.
+        if self._check(TokenType.IDENTIFIER) and self._peek().value == "func" \
+                and self.position + 1 < len(self.tokens) \
+                and self.tokens[self.position + 1].type == TokenType.LPAREN \
+                and self._fn_paren_is_lambda():
             return self._parse_inline_lambda()
 
-                # Identifier (and possibly struct instantiation)
-        # Also accept keyword-as-name tokens (e.g., MATMUL, PRINT) that can be used as function names
+        if self._check(TokenType.FN) and self.position + 1 < len(self.tokens) and self.tokens[self.position + 1].type == TokenType.LPAREN:
+            if self._fn_paren_is_lambda():
+                return self._parse_inline_lambda()
+            # internal-ref: `fn(...)` zonder lambda-body = call van een
+            # functie-variabele genaamd `fn`. Consumeer `fn` als identifier;
+            # het postfix-callpad hierboven wikkelt de `(...)` als call.
+            self._advance()
+            return IdentifierNode(self._previous().value, self._previous().location)
+        # NOO-3455: `fn` als gewone naam zónder `(` erachter (workerpool/
+        # parallel: `submit(pool, fn, [item])`, `map(fn, items, max_workers)`,
+        # struct-literal `fn: fn`). Een lambda is altijd `fn(`, dus FN gevolgd
+        # door iets anders dan LPAREN is een identifier.
+        if self._check(TokenType.FN) and (self.position + 1 >= len(self.tokens)
+                                          or self.tokens[self.position + 1].type != TokenType.LPAREN):
+            self._advance()
+            return IdentifierNode(self._previous().value, self._previous().location)
+
         _expr_identifier_types = {TokenType.IDENTIFIER, TokenType.MATMUL, TokenType.TENSOR,
-                                    TokenType.MODEL, TokenType.INFER, TokenType.TRAIN}
+                                    TokenType.MODEL, TokenType.INFER, TokenType.TRAIN,
+                                    TokenType.DEFAULT,
+                                    # NOO-3455: keywords als waarde/call-naam
+                                    # (match-var in log/llvm_generator, type(x)-call in gzip,
+                                    #  not(pred)-call in func, case.var in match.nc,
+                                    #  from-waarde in email.nc)
+                                    TokenType.MATCH, TokenType.TYPE, TokenType.NOT,
+                                    TokenType.CASE, TokenType.FROM}
+        # NOO-3455 (spiegel-stdlib): `def` als waarde (`if def == null`,
+        # `return def` — args/isempty/isnil). Alleen als het NIET de
+        # fn-declaratievorm `def name(...)` is; anders blijft het DEF-pad
+        # (fn-definitie) staan.
+        if self._check(TokenType.DEF) and self.position + 1 < len(self.tokens) \
+                and self.tokens[self.position + 1].type != TokenType.IDENTIFIER:
+            self._advance()
+            return IdentifierNode(self._previous().value, self._previous().location)
         if any(self._check(t) for t in _expr_identifier_types) and self._match(TokenType.IDENTIFIER) or \
            any(self._match(t) for t in _expr_identifier_types if t != TokenType.IDENTIFIER):
             location = self._previous().location
@@ -3998,6 +5002,26 @@ class NoodleParserNew:
             # 2. AND we're NOT in a comparison context (e.g., while i < N * N {)
             # The check for comparison operators prevents false positives in conditions
             if (self._check(TokenType.LBRACE) or self._check(TokenType.COLON) or self._check(TokenType.INDENT)) and name[0].isupper():
+                # internal-ref: `X {` direct na een range-einde (for i in 0..N {)
+                # is NOOIT struct-instantiation — _parse_range eet `0..` en
+                # laat de uppercase range-grens als identifier voor `{` achter.
+                # Voordat de 20-token comparison-scan dit toevallig ving,
+                # werd `for l in 0..NUM_LAYERS {` gerecoverd als struct-veld-
+                # parse-error (Expected ':' after field name) en verloor de
+                # gerecoverde AST stilletjes de lus-body.
+                is_after_range = False
+                scan_start_r = max(0, self.position - 3)
+                for back in range(self.position - 1, scan_start_r - 1, -1):
+                    if back < len(self.tokens) and self.tokens[back].type == TokenType.DOTDOT:
+                        is_after_range = True
+                        break
+                    if back < len(self.tokens) and self.tokens[back].type not in (
+                        TokenType.IDENTIFIER, TokenType.MATMUL, TokenType.TENSOR,
+                        TokenType.MODEL, TokenType.INFER, TokenType.TRAIN,
+                        TokenType.RPAREN, TokenType.RBRACKET
+                    ):
+                        break
+
                 # Check if we're after a comparison operator — scan backwards up to 20 tokens
                 # to handle expressions like "while i < N * N {" where the comparison
                 # operator is more than 2 positions back
@@ -4016,7 +5040,7 @@ class NoodleParserNew:
                     ):
                         break
 
-                if is_after_comparison:
+                if is_after_comparison or is_after_range:
                     # This is likely a comparison in a condition, NOT struct instantiation
                     return IdentifierNode(name, location)
                 return self._parse_struct_instantiation(name, location)
@@ -4059,6 +5083,32 @@ class NoodleParserNew:
 
         # Parenthesized expression
         if self._match(TokenType.LPAREN):
+            # internal-ref: C-stijl prefix-cast `(type)expr` (bijv. `(float)w`).
+            # Eerder werd `float` als identifier-expressie geparsed en de
+            # `)w`-staart genegeerd → spook-reg `float` = 0 → stíél fout.
+            # Herken: LPAREN gevolgd door een bekend primitief type-keyword
+            # en direct daarna RPAREN, gevolgd door een expressie-start.
+            # Dan is het een cast, geen grouping.
+            if self._check(TokenType.IDENTIFIER) and self.position + 2 < len(self.tokens) \
+                    and self.tokens[self.position + 1].type == TokenType.RPAREN:
+                _tname = self._peek().value
+                _known_cast_types = {
+                    'float', 'f32', 'f64', 'double', 'int', 'i8', 'i16',
+                    'i32', 'i64', 'int8', 'int16', 'int32', 'int64',
+                    'bool', 'uint', 'u8', 'u16', 'u32', 'u64',
+                }
+                _next_after_rparen = self.tokens[self.position + 2].type
+                _expr_starts = {
+                    TokenType.IDENTIFIER, TokenType.NUMBER, TokenType.STRING,
+                    TokenType.LPAREN, TokenType.TRUE, TokenType.FALSE,
+                    TokenType.NONE, TokenType.LBRACKET, TokenType.FN,
+                }
+                if _tname in _known_cast_types and _next_after_rparen in _expr_starts:
+                    self._advance()  # type-naam consumeren
+                    self._advance()  # RPAREN consumeren
+                    location = self._previous().location
+                    operand = self._parse_expression()
+                    return CastExpressionNode(operand, _tname, location)
             expr = self._parse_expression()
             self._consume(TokenType.RPAREN, "Expected ')' after expression")
             return expr
@@ -4170,10 +5220,29 @@ class NoodleParserNew:
         return StructInstantiationNode(struct_name, field_values, location)
 
 
-def parse_source_new(source: str, filename: str = "<source>") -> ProgramNode:
-    """Parse Noodle source code into AST using new parser"""
+def parse_source_new(source: str, filename: str = "<source>", strict: bool = False) -> ProgramNode:
+    """Parse Noodle source code into AST using new parser.
+
+    strict=False (default): recovered AST teruggeven bij parse-errors
+    (errors worden naar stderr geprint) — legacy gedrag.
+    strict=True: bij parse-errors een SyntaxError raisen. Build-scripts
+    MOETEN strict=True gebruiken: een gerecoverde AST mist stilletjes
+    statements (internal-ref: 'from'/'to' parameters verdwenen uit codegen,
+    24 graph-test fails zonder enige build-melding).
+    """
     parser = NoodleParserNew(source, filename)
     result = parser.parse()
+    # NOO-3455: keyword-argumenten + default-parameters op call-sites
+    # (AST-pass, zuiver op de boom). Fouten worden bij de parse-errors
+    # gevoegd, zodat strict=True ze als SyntaxError raiset.
+    from .call_args import expand_call_arguments
+    _kw_errors = expand_call_arguments(result)
+    if _kw_errors:
+        for _msg, _loc in _kw_errors:
+            try:
+                parser.errors.append(ParserError(_msg, location=_loc))
+            except TypeError:
+                parser.errors.append(ParserError(_msg))
     # Report any parse errors that were recovered from
     if parser.errors:
         import sys as _sys
@@ -4182,6 +5251,15 @@ def parse_source_new(source: str, filename: str = "<source>") -> ProgramNode:
             loc_str = f" at line {loc.line}" if loc and hasattr(loc, 'line') else ""
             msg = err.message if hasattr(err, 'message') else str(err)
             print(f"[PARSE ERROR]{loc_str}: {msg}", file=_sys.stderr)
+        if strict:
+            first = parser.errors[0]
+            floc = getattr(getattr(first, 'location', None), 'line', '?')
+            fmsg = getattr(first, 'message', None) or str(first)
+            raise SyntaxError(
+                f"{filename}: {len(parser.errors)} parse error(s) "
+                f"(eerste: line {floc}: {fmsg}). "
+                f"Gerecoverde AST is ONBETROUWBAAR — statements kunnen ontbreken."
+            )
     return result
 
 

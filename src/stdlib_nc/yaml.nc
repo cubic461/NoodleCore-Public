@@ -23,7 +23,7 @@ use "time.nc"
 
 type YAMLValue = struct {
     type: int64,        // 0=null, 1=string, 2=int, 3=float, 4=bool, 5=list, 6=map
- 7=datetime, 8=date, 9=time
+    //                 7=datetime, 8=date, 9=time
     value: *void,
     gc_obj: *GCObject
 }
@@ -490,7 +490,10 @@ fn yaml_serialize_value(val: *YAMLValue): str {
         return float_to_string(val.value as float)
     }
     if val.type == 4 {
-        return if val.value as bool { "true" } else { "false" }
+        if val.value as bool {
+            return "true"
+        }
+        return "false"
     }
     if val.type == 5 {
         return yaml_serialize_list(val.value as *List)
@@ -524,7 +527,7 @@ fn yaml_serialize_list(list: *List): str {
 // ========================================
 
 fn file_read(path: str): str {
-    return __builtin_file_read(path)
+    return __builtin_file_read_all(path)
 }
 
 fn string_to_lower(s: str): str {
@@ -553,7 +556,10 @@ fn string_to_int64(s: str): int64 {
         i = i + 1
     }
     
-    return if negative { 0 - result } else { result }
+    if negative {
+        return 0 - result
+    }
+    return result
 }
 
 fn string_to_float(s: str): float {

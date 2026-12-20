@@ -1,7 +1,7 @@
-// noodledb_stensor.c -- NoodleDB SCIENTIFIC TENSOR C runtime (intern, ronde 2)
+// noodledb_stensor.c -- NoodleDB SCIENTIFIC TENSOR C runtime (internal-ref, ronde 2)
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
-// Bouwt voort op de intern opslagconventie (noodledb_tensor.c) en voegt
+// Bouwt voort op de internal-ref opslagconventie (noodledb_tensor.c) en voegt
 // index-semantiek toe: variance per as (upper/lower = contra/co-variant)
 // en symmetrie-annotaties.
 //
@@ -11,7 +11,7 @@
 //   - kind: 0 = symmetrisch, 1 = antisymmetrisch
 //
 // ABI: alle functies int64_t handles; doubles reizen als IEEE754 bits in
-// int64 (zelfde NC-conventie als intern).
+// int64 (zelfde NC-conventie als internal-ref).
 //
 // Referentie-implementatie: scripts/noo103/stensor_ref.py (39/39 PASS).
 
@@ -25,14 +25,14 @@
 #define NDB_STENSOR_MAX_ELEMS (8 * 1024 * 1024)
 #define NDB_STENSOR_MAX_LETTERS 26
 
-// intern: magic-marker in woord 0 van de STENSOR header.
+// internal-ref: magic-marker in woord 0 van de STENSOR header.
 // "STENSR\0\0" in de bovenste bits, ndim in de onderste 8. Vanaf nu is
 // layout-detectie een exacte check met EEN always-in-bounds read, i.p.v.
-// de oude variance/nsym-heuristiek die op intern plain tensors
+// de oude variance/nsym-heuristiek die op internal-ref plain tensors
 // ([ndim][dims][values]) woorden BUITEN de allocatie las (24-byte 1D
 // tensor -> m[3] OOB in ndb_st_is_st_layout -> ASAN heap-buffer-overflow
 // via ndb_stensor_is_c128 op het persist-pad).
-// Plain intern tensors hebben ndim<=8 in woord 0 -> vallen nooit onder
+// Plain internal-ref tensors hebben ndim<=8 in woord 0 -> vallen nooit onder
 // de magic; & 0xFF geeft voor beide layouts de juiste ndim.
 #define NDB_ST_HDR_MAGIC      0x5354454E53520000ULL  // "STENSR"
 #define NDB_ST_HDR_NDIM_MASK  0xFFULL
@@ -45,7 +45,7 @@ static int64_t ndb_st_hdr_ndim(int64_t t) {
 // ALLOCATIE / TOEGANG
 // ========================================
 
-// intern ronde 3: dtype + units in de header.
+// internal-ref ronde 3: dtype + units in de header.
 // Layout na de sym-triples: [dtype][unit_id]. Achterwaarts compatibel:
 // heuristiek kijkt alleen naar variance/nsym voor de triples.
 //   dtype: 0 = f64 (default), 1 = c128 (complex, re/im interleaved doubles)
@@ -54,7 +54,7 @@ static int64_t ndb_st_header_words(int64_t ndim, int64_t nsym) {
     return 1 + ndim + 1 + 1 + 3 * nsym + 2;
 }
 
-// Eenheden-tabel (intern ronde 3): natuurkunde type-annotaties.
+// Eenheden-tabel (internal-ref ronde 3): natuurkunde type-annotaties.
 // compact text-formaat m^kg^s^A^K^mol^cd (SI basiseenheden, machten).
 static const char* ndb_st_units[] = {
     "",          // 0: unitloos (dimensionless)
@@ -118,7 +118,7 @@ int64_t ndb_stensor_alloc(int64_t ndim, const int64_t* dims,
     if (!buf) return 0;
     memset(buf, 0, words * sizeof(int64_t) + (size_t)total * 2 * sizeof(double));
     int64_t* meta = (int64_t*)buf;
-    meta[0] = (int64_t)(NDB_ST_HDR_MAGIC | (uint64_t)ndim);  // intern marker
+    meta[0] = (int64_t)(NDB_ST_HDR_MAGIC | (uint64_t)ndim);  // internal-ref marker
     for (int64_t i = 0; i < ndim; i++) meta[1 + i] = dims[i];
     meta[1 + ndim] = variance_bits;
     meta[2 + ndim] = nsym;
@@ -171,9 +171,9 @@ int64_t ndb_stensor_numel(int64_t t) {
     return total;
 }
 
-// intern: exacte layout-detectie via de magic-marker (ENkel in-bounds
+// internal-ref: exacte layout-detectie via de magic-marker (ENkel in-bounds
 // reads: woord 0 bestaat altijd). De oude variance/nsym-heuristiek las
-// m[1+ndim]/m[2+ndim] die op een 24-byte intern tensor buiten de
+// m[1+ndim]/m[2+ndim] die op een 24-byte internal-ref tensor buiten de
 // allocatie vielen en was bovendien fundamenteel ambigu (bits van 0.0
 // vallen in de variance-range).
 static int ndb_st_is_st_layout(int64_t t) {
@@ -183,7 +183,7 @@ static int ndb_st_is_st_layout(int64_t t) {
     return ndim >= 1 && ndim <= NDB_STENSOR_MAX_DIMS;
 }
 
-// intern ronde 2: intern plain TENSOR (kolom-waarde) veilig importeren als
+// internal-ref ronde 2: internal-ref plain TENSOR (kolom-waarde) veilig importeren als
 // STENSOR voor index-calculus operaties. Echte stensors gaan ongewijzigd door.
 // NULL/0 en garbage -> 0. Dit is DE adapter die SQL TENSOR-kolommen koppelt
 // aan de wetenschappelijke semantiek.
@@ -201,8 +201,8 @@ int64_t ndb_stensor_ensure(int64_t t) {
 
 static double* ndb_st_values(int64_t t);
 
-// intern TENSOR-pointer importeren als STENSOR (kopieert waarden + dims).
-// intern layout: [ndim][dims...][values] — geen variance/nsym/sym.
+// internal-ref TENSOR-pointer importeren als STENSOR (kopieert waarden + dims).
+// internal-ref layout: [ndim][dims...][values] — geen variance/nsym/sym.
 int64_t ndb_stensor_from_tensor77(int64_t t77) {
     if (!t77) return 0;
     int64_t ndim = *(int64_t*)(intptr_t)t77;
@@ -218,7 +218,7 @@ int64_t ndb_stensor_from_tensor77(int64_t t77) {
     return out;
 }
 
-// Terug naar intern layout (voor opslag in TENSOR-kolommen).
+// Terug naar internal-ref layout (voor opslag in TENSOR-kolommen).
 int64_t ndb_stensor_to_tensor77(int64_t t) {
     if (!t) return 0;
     int64_t* m = ndb_st_meta(t);
@@ -234,9 +234,9 @@ int64_t ndb_stensor_to_tensor77(int64_t t) {
     return (int64_t)(intptr_t)buf;
 }
 
-// Flexibele toegang: werkt op beide layouts (STENSOR en intern TENSOR).
-// STENSOR header: 1+ndim+1+1+3*nsym woorden. intern: 1+ndim.
-// intern: discriminator is nu de magic-marker (exact, 1 read, altijd
+// Flexibele toegang: werkt op beide layouts (STENSOR en internal-ref TENSOR).
+// STENSOR header: 1+ndim+1+1+3*nsym woorden. internal-ref: 1+ndim.
+// internal-ref: discriminator is nu de magic-marker (exact, 1 read, altijd
 // in-bounds). De oude variance/nsym-heuristiek las value-bits als header
 // en kon OOB lezen op korte plain tensors.
 static double* ndb_st_values(int64_t t) {
@@ -248,13 +248,13 @@ static double* ndb_st_values(int64_t t) {
         if (nsym < 0 || nsym > NDB_STENSOR_MAX_DIMS) nsym = 0;
         header = ndb_st_header_words(ndim, nsym);
     } else {
-        header = 1 + ndim;   // intern layout
+        header = 1 + ndim;   // internal-ref layout
     }
     return (double*)(m + header);
 }
 
-// Is dit een STENSOR (true) of intern TENSOR (false)?
-// intern: exact via magic-marker i.p.v. variance/nsym-heuristiek.
+// Is dit een STENSOR (true) of internal-ref TENSOR (false)?
+// internal-ref: exact via magic-marker i.p.v. variance/nsym-heuristiek.
 int64_t ndb_stensor_is_stensor(int64_t t) {
     if (!t) return 0;
     return ndb_st_is_st_layout(t);
@@ -287,12 +287,12 @@ void ndb_stensor_free(int64_t t) {
 }
 
 // ========================================
-// intern ronde 3: dtype / units / complex
+// internal-ref ronde 3: dtype / units / complex
 // ========================================
 
 int64_t ndb_stensor_dtype(int64_t t) {
     if (!t) return 0;
-    if (!ndb_st_is_st_layout(t)) return 0;  // intern plain: default f64
+    if (!ndb_st_is_st_layout(t)) return 0;  // internal-ref plain: default f64
     int64_t nd = ndb_stensor_ndim(t);
     int64_t* m = ndb_st_meta(t);
     int64_t nsym = m[2 + nd];
@@ -300,7 +300,7 @@ int64_t ndb_stensor_dtype(int64_t t) {
     return m[3 + nd + 3 * nsym + 0];
 }
 
-// intern ronde 3: c128 detectie zonder allocatie (persist pad).
+// internal-ref ronde 3: c128 detectie zonder allocatie (persist pad).
 // 1 = STENSOR layout met dtype c128; 0 = plain f64 tensor of stensor.
 int64_t ndb_stensor_is_c128(int64_t t) {
     if (!t) return 0;
@@ -311,7 +311,7 @@ int64_t ndb_stensor_is_c128(int64_t t) {
 
 int64_t ndb_stensor_unit(int64_t t) {
     if (!t) return 0;
-    if (!ndb_st_is_st_layout(t)) return 0;  // intern plain: unitloos
+    if (!ndb_st_is_st_layout(t)) return 0;  // internal-ref plain: unitloos
     int64_t nd = ndb_stensor_ndim(t);
     int64_t* m = ndb_st_meta(t);
     int64_t nsym = m[2 + nd];
@@ -321,7 +321,7 @@ int64_t ndb_stensor_unit(int64_t t) {
 
 void ndb_stensor_set_unit(int64_t t, int64_t unit_id) {
     if (!t || unit_id < 0 || unit_id >= NDB_ST_NUM_UNITS) return;
-    if (!ndb_st_is_st_layout(t)) return;  // intern plain: geen unit-slot
+    if (!ndb_st_is_st_layout(t)) return;  // internal-ref plain: geen unit-slot
     int64_t nd = ndb_stensor_ndim(t);
     int64_t* m = ndb_st_meta(t);
     int64_t nsym = m[2 + nd];
@@ -331,7 +331,7 @@ void ndb_stensor_set_unit(int64_t t, int64_t unit_id) {
 
 void ndb_stensor_set_dtype(int64_t t, int64_t dtype) {
     if (!t || (dtype != 0 && dtype != 1)) return;
-    if (!ndb_st_is_st_layout(t)) return;  // intern plain: geen dtype-slot
+    if (!ndb_st_is_st_layout(t)) return;  // internal-ref plain: geen dtype-slot
     int64_t nd = ndb_stensor_ndim(t);
     int64_t* m = ndb_st_meta(t);
     int64_t nsym = m[2 + nd];
@@ -470,10 +470,10 @@ static void ndb_cmul(double ar, double ai, double br, double bi,
 
 // ========================================
 // LITERAAL PARSE / NAAR TEXT
-// (zelfde geneste-brackets formaat als intern; variance default alles upper)
+// (zelfde geneste-brackets formaat als internal-ref; variance default alles upper)
 // ========================================
 
-// Parse volgens hetzelfde first-child-chain algoritme als intern
+// Parse volgens hetzelfde first-child-chain algoritme als internal-ref
 // (ndb_tensor_parse_literal): dims[axis] = kinderen van de eerste lijst op
 // die diepte; ragged input wordt afgewezen door product==leaf_count check.
 int64_t ndb_stensor_parse_literal(const char* text, int64_t text_len) {
@@ -563,7 +563,7 @@ int64_t ndb_stensor_to_text(int64_t t, char* buf, int64_t buf_len) {
     int64_t n = ndb_stensor_numel(t);
     double* v = ndb_st_values(t);
     int64_t pos = 0;
-    // intern ronde 3: c128 dtype -> elementen als "re+imi" (re/im interleaved)
+    // internal-ref ronde 3: c128 dtype -> elementen als "re+imi" (re/im interleaved)
     // dtype woord = meta[3 + ndim + 3*nsym], nsym = meta[2 + ndim]
     int64_t is_c128 = (m[3 + ndim + 3 * m[2 + ndim] + 0] == 1);
     for (int64_t dd = 0; dd < ndim; dd++) {

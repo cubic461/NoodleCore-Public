@@ -27,7 +27,7 @@ Usage:
 
 from dataclasses import dataclass, field
 from typing import Any, Optional, List, Dict
-import re as _re_module  # intern: include-marker parsing in build_line_file_map
+import re as _re_module  # internal-ref: include-marker parsing in build_line_file_map
 
 # Import NIR AST types
 from .ast import (
@@ -104,7 +104,7 @@ class ConversionContext:
     # (node, node1, node2, ...). This mapping ensures `return x` or any
     # identifier reference resolves to the MOST RECENT binding, not the first.
     original_to_unique: Dict[str, str] = field(default_factory=dict)
-    # intern: struct name → StructType, shared across modules in a link unit
+    # internal-ref: struct name → StructType, shared across modules in a link unit
     struct_types: dict = field(default_factory=dict)
     
     def new_temp(self, prefix: str = "t") -> Register:
@@ -152,7 +152,7 @@ class ConversionContext:
 
 
 class _InitLiteral:
-    """intern: constant-gefolden global-initializer (unary-minus). Draagt
+    """internal-ref: constant-gefolden global-initializer (unary-minus). Draagt
     alleen .value zodat de bestaande const-detectie hieronder hem als
     NumberLiteral behandelt."""
     __slots__ = ('value',)
@@ -160,7 +160,7 @@ class _InitLiteral:
         self.value = value
 
 
-# intern: operators die de constant-folder veilig kan evaluaten.
+# internal-ref: operators die de constant-folder veilig kan evaluaten.
 # Shifts/bitwise worden met Python-int (willekeurige precisie) gedaan maar
 # NA de operatie naar int64 gewrapped zodat C-emissie identiek is aan de
 # runtime-semantiek van NC (i64 arithmetiek, including overflow-wrap).
@@ -180,6 +180,20 @@ _INT64_MIN = -(1 << 63)
 _INT64_MAX = (1 << 63) - 1
 
 
+# NOO-3455: binaire operatoren waarvan het resultaat altijd int/bool is
+# (vergelijking en logica). print() van zo'n expressie is nooit print_str,
+# ook niet met een string-literal in de expressie.
+_PRINT_BOOL_BINOPS = frozenset({'==', '!=', '<', '>', '<=', '>=', '&&', '||',
+                                'and', 'or'})
+
+
+def _is_int_type_str(s: str) -> bool:
+    """internal-ref: herken int-type in type-string (klassenaam of annotation).
+    Spiegel van de float-checks in _is_float_operand."""
+    return ('int' in s or 'i8' in s or 'i16' in s or 'i32' in s or 'i64' in s) \
+        and 'point' not in s
+
+
 def _wrap_i64(v: int) -> int:
     """Wrap een Python-int naar signed int64-range (two's complement),
     matchend met C int64_t overflow-gedrag."""
@@ -190,7 +204,7 @@ def _wrap_i64(v: int) -> int:
 
 
 def _fold_const_init(node, _depth: int = 0):
-    """intern: fold een top-level initializer-expressie naar een numerieke
+    """internal-ref: fold een top-level initializer-expressie naar een numerieke
     constante (int of float), of return None als het geen pure reken-constante
     is (identifiers, calls, strings -> runtime-expressie, geen folding).
 
@@ -253,7 +267,7 @@ class NCToNIRConverter:
         self.ctx = ConversionContext()
         self.functions: List[NIRFunction] = []
         self.blocks: List[BasicBlock] = []
-        # intern: cross-module struct visibility. Build scripts compiling a
+        # internal-ref: cross-module struct visibility. Build scripts compiling a
         # link unit (multiple .nc modules → one dylib) pass ONE shared
         # StructRegistry so struct definitions resolve across module
         # boundaries. Previously each module compiled blind: AstNode
@@ -265,7 +279,7 @@ class NCToNIRConverter:
         self.enum_registry: Dict[str, Dict[str, Any]] = {}  # enum_name -> {variant_name -> value (int or str)}
         self.func_param_counts: Dict[str, int] = {}  # mangled_name -> param_count (for self-arg fix)
         self.string_fields: Dict[str, set] = {}  # struct_name -> set of field names with str/string type
-        # intern fase-2: private struct-velden (module-privacy).
+        # internal-ref fase-2: private struct-velden (module-privacy).
         # _priv_fields: struct_name -> set van private veldnamen.
         # _struct_def_line: struct_name -> (file, line) van de definitie.
         # _line_file_map: gesorteerde lijst (start_line, end_line, file) uit de
@@ -275,7 +289,7 @@ class NCToNIRConverter:
         self._struct_def_line: Dict[str, tuple] = {}
         self._line_file_map: list = []
         self._main_file: str = ""
-        # intern: pub(crate)-registry. _crate_fns: naam → True (fn-bestaat).
+        # internal-ref: pub(crate)-registry. _crate_fns: naam → True (fn-bestaat).
         # _crate_fn_def_file: naam → definitiebestand (voor de her-export-
         # interpretatie van `pub use`). _pub_use_reexports: her-export-mapping
         # (doelnaam == bronnaam; gebruikt voor crate-grens-uitbreiding).
@@ -287,19 +301,19 @@ class NCToNIRConverter:
         self.trait_defs_list: List[Any] = []   # TraitDef objects for NIRModule
         self.trait_impls_list: List[Any] = []  # TraitImplInfo objects for NIRModule
         self._raw_type_annotations: Dict[str, str] = {}  # var_name -> raw type annotation string (e.g. '[float]')
-        self._float_array_params: Dict[str, set] = {}  # intern: func_name -> {param names met [float]-elementtype}
+        self._float_array_params: Dict[str, set] = {}  # internal-ref: func_name -> {param names met [float]-elementtype}
         
         # Fase C: params used as array bases (arr[i]) — treated as pointers, skip box
         self._skip_box_params: set = set()
         
-        # intern: interproceduraal bewezen raw-params — set van
+        # internal-ref: interproceduraal bewezen raw-params — set van
         # (mangled_fn_name, param_name). Untyped array-params waarvan élke
         # call-site een bewijsbaar raw argument geeft (alloc-let of transitief
         # bewezen raw-param) volgen de raw-conventie (geen +2 GEP-header),
-        # conform intern/133 (alloc()=raw). Conservatief: twijfel = +2.
+        # conform internal-ref/133 (alloc()=raw). Conservatief: twijfel = +2.
         self._interproc_raw_params: set = set()
         
-        # intern: shared ctx.struct_types (type name → StructType) for
+        # internal-ref: shared ctx.struct_types (type name → StructType) for
         # method-call/type resolution across modules, same lifetime as the
         # shared registry. Kept on self so convert()'s context reset can
         # re-attach the same table object.
@@ -313,7 +327,7 @@ class NCToNIRConverter:
         self._add_known_structs()
     
     def export_struct_layouts(self) -> Dict[str, Dict[str, Any]]:
-        """intern: export full struct layouts (name → fields + offsets + size).
+        """internal-ref: export full struct layouts (name → fields + offsets + size).
 
         Consumed by build scripts to write a JSON type table alongside the
         NIR modules. This is the module-overstijgende type-tabel: one source
@@ -721,7 +735,7 @@ class NCToNIRConverter:
         self.ctx = ConversionContext()
         self.ctx.extern_functions = []  # Track external functions
         self.functions = []
-        # intern fase-2: reset priv-tracking per convert()-run (de converter
+        # internal-ref fase-2: reset priv-tracking per convert()-run (de converter
         # kan hergebruikt worden voor meerdere modules in een link-unit).
         # NB: _line_file_map/_main_file worden hier NIET gereset — die worden
         # extern gezet via build_line_file_map() VÓÓR convert() en moeten
@@ -729,12 +743,15 @@ class NCToNIRConverter:
         # opnieuw opgebouwd door _register_structs.
         self._priv_fields = {}
         self._struct_def_line = {}
-        # intern: crate-registry reset per convert()-run; her-export-mapping
+        # internal-ref: crate-registry reset per convert()-run; her-export-mapping
         # ook (per-module opbouw).
         self._crate_fns = {}
         self._crate_fn_def_file = {}
         self._pub_use_reexports = {}
-        # intern: re-attach the SHARED struct_types table after the context
+        # internal-ref: arity-info per convert()-run opschonen (prescan hieronder
+        # vult hem opnieuw; multi-module hergebruik mag geen stale entries zien).
+        self._fn_arity_info = {}
+        # internal-ref: re-attach the SHARED struct_types table after the context
         # reset — a shared link-unit table survives across convert() calls
         # so struct types registered by module A resolve in module B.
         if self._shared_struct_types is not None:
@@ -753,21 +770,30 @@ class NCToNIRConverter:
         # Register enum definitions so Type::Variant access can be resolved
         self._register_enums(program_ast)
         
+        # internal-ref (F1): payload-enums in pack-registry (no-op bij vlag UIT)
+        self._register_enum_pack(program_ast)
+        
         # Pre-scan all impl blocks to populate impl_methods registry BEFORE body conversion.
-        # This ensures method dispatch can resolve e.g. current.is_alpha() -> string_is_alpha
+        # This ensures that method dispatch can resolve e.g. current.is_alpha() -> string_is_alpha
         # even if the impl string block appears later in source order than the caller.
         self._prescan_impl_methods(program_ast)
         
-        # intern: interprocedurale raw-param prescan — vóór alle body-conversie.
+        # internal-ref: prescan van alle functie-signaturen (top-level, impl- en
+        # trait-methods) vóór body-conversie. De body-conversie loopt in bron-
+        # volgorde, dus func_param_counts is bij een call vaak nog niet gevuld;
+        # de prescan maakt de arity-check order-onafhankelijk.
+        self._prescan_fn_arities(program_ast)
+        
+        # internal-ref: prescan van alle legitiem-referentieerbare namen vóór de
+        # body-conversie, zodat de strict-undeclared-check geen false positives
+        # geeft op consts/enums/functies/globals (zie _prescan_known_names).
+        self._prescan_known_names(program_ast)
+        
+        # internal-ref: interprocedurale raw-param prescan — vóór alle body-conversie.
         # Bewijst per untyped array-param of élke call-site raw args geeft;
         # bewezen params krijgen PointerType en raw-GEP (geen +2 header),
         # conservatief identiek aan oud gedrag bij twijfel.
         self._prescan_interproc_raw_params(program_ast)
-        
-        # NOO-1468: prescan van alle legitiem-referentieerbare namen vóór de
-        # body-conversie, zodat de strict-undeclared-check geen false positives
-        # geeft op consts/enums/functies/globals (zie _prescan_known_names).
-        self._prescan_known_names(program_ast)
         
         # Check if there are any function definitions
         has_functions = any(
@@ -781,8 +807,22 @@ class NCToNIRConverter:
             self._create_main_wrapper(program_ast.statements)
         else:
             # Process each statement in the program
+            # NOO-3455: een top-level `let X: [T] = alloc(n)` (elke niet-constante
+            # initializer: call, berekening met identifiers) werd STIL tot
+            # `int64_t _g_X = 0;` — de teller hieronder nam init_val = 0 en het
+            # statement zelf had geen functie-context. Gevolg: NULL-array bij
+            # eerste index-store in een stdlib-module (multiprocessing.nc
+            # MP_POOL_VALUES). Die lets worden nu in bronvolgorde ook naar een
+            # synthetische init-functie geconverteerd; nc_to_c roept die aan
+            # vanuit de _nc_init_globals-constructor. Zonder functies in het
+            # programma loopt het bestaande main-wrapper-pad (locals) ongewijzigd.
+            expr_inits = []
             for statement in program_ast.statements:
+                if self._is_global_expr_init_stmt(statement):
+                    expr_inits.append(statement)
                 self._convert_statement(statement)
+            if expr_inits:
+                self._create_global_expr_init(expr_inits)
         
         # Build list of struct types from registry
         struct_list = list(self.struct_registry.structs.values())
@@ -807,7 +847,7 @@ class NCToNIRConverter:
                     # Register in ctx.variables so functions can resolve field access types
                     self.ctx.variables[name] = resolved_var_type
                     
-                    # intern: unary-minus initializers (let g: int64 = -1) zijn
+                    # internal-ref: unary-minus initializers (let g: int64 = -1) zijn
                     # constante expressies — fold naar een negatieve literal vóór
                     # de const-detectie hieronder. Zonder folding viel '= -1' door
                     # naar de mutable-global-tak met default 0: C emit
@@ -823,13 +863,13 @@ class NCToNIRConverter:
                                 and not isinstance(_op.value, bool):
                             initializer = _InitLiteral(_op.value * -1)
 
-                    # intern: reken-initializers (binaire +,-,*,shifts,
+                    # internal-ref: reken-initializers (binaire +,-,*,shifts,
                     # bitwise) op literalen folden naar een numerieke
                     # constante. Zonder folding viel de expressie door naar
                     # de mutable-global-tak die de initializer STIL dropt en
                     # C-global `_g_X = 0` emitteert: sentinel-semantiek
                     # (`0 - 1` = "nog niet gezet") en som-constanten
-                    # (LEDG_IMG_CAP-klasse, intern) werden 0 bij
+                    # (LEDG_IMG_CAP-klasse, internal-ref) werden 0 bij
                     # proces-start. De folder is bewust conservatief:
                     # alleen pure numerieke literalen-exprs; identifiers,
                     # calls, strings, / en % folden niet.
@@ -838,7 +878,7 @@ class NCToNIRConverter:
                         initializer = _InitLiteral(_folded)
                     
                     if initializer and hasattr(initializer, 'value') and isinstance(initializer.value, (int, float)):
-                        # intern/P20 BUG A: int() truncatie is alleen cor-
+                        # internal-ref/P20 BUG A: int() truncatie is alleen cor-
                         # rect voor int-globals. Float-getypeerde globals met
                         # float-literal moeten IEEE754 double-bits krijgen
                         # (2.5 -> 0x4004000000000000), int-literal in float-
@@ -902,8 +942,8 @@ class NCToNIRConverter:
         # Collect trait definitions and implementations
         trait_defs_list = getattr(self, 'trait_defs_list', [])
         trait_impls_list = getattr(self, 'trait_impls_list', [])
-        # intern: float-global registratie — namen van top-level lets met float/f64-type
-        # (bv. REAL-fields 'let amount: float'). nc_to_c seedt deze in _var_type_map zodat
+        # internal-ref: float-global registratie — namen van top-level lets met float/f64-type
+        # (bv. legacy REAL-fields 'let amount: float'). nc_to_c seedt deze in _var_type_map zodat
         # call-sites weten dat _g_amount al IEEE754-bits bevat (geen _nc_to_float dubbelcast)
         # en integer arithmetic er niet per ongeluk float van maakt.
         float_globals = {}
@@ -916,17 +956,17 @@ class NCToNIRConverter:
                 if gname and ('float' in gta_s or 'f64' in gta_s or 'f32' in gta_s or 'double' in gta_s):
                     float_globals[gname] = 'f64'
 
-        # intern: [float]-array-params per functie doorgeven aan de backend.
+        # internal-ref: [float]-array-params per functie doorgeven aan de backend.
         float_array_params = dict(getattr(self, '_float_array_params', {}))
 
-        # intern: pub(crate)-namen op de module zetten voor de backends.
+        # internal-ref: pub(crate)-namen op de module zetten voor de backends.
         # Ook NIR-functies krijgen is_crate (boven bij de NIRFunction-constructie).
         crate_exports = set(getattr(self, '_crate_fns', {}).keys())
 
         return NIRModule(functions=self.functions, structs=struct_list, extern_functions=extern_list, global_constants=global_constants, global_variables=global_variables, trait_defs=trait_defs_list, trait_impls=trait_impls_list, float_globals=float_globals, float_array_params=float_array_params, crate_exports=crate_exports)
     
     # =====================
-    # intern fase-2: private struct-velden (module-privacy)
+    # internal-ref fase-2: private struct-velden (module-privacy)
     # =====================
 
     def _register_priv_info(self, statement: Any) -> None:
@@ -937,14 +977,14 @@ class NCToNIRConverter:
         include-samengeplakte sources zijn dat de linenrs in de totale
         gespreide tekst, consistent met access-node locaties.
         """
-        # intern: pub(crate)-fns registreren (fn + definitiebestand).
+        # internal-ref: pub(crate)-fns registreren (fn + definitiebestand).
         # Wordt aangeroepen vanuit _register_structs voor elke top-level
         # FunctionDefinitionNode — vóór body-conversie, zodat de call-site-
         # check in _convert_function_call volledige info heeft.
         # (Los van _register_priv_info: die draait op struct-statements.)
 
     def _register_crate_fn(self, statement: Any) -> None:
-        """intern: registreer een pub(crate)-fn + definitiebestand."""
+        """internal-ref: registreer een pub(crate)-fn + definitiebestand."""
         if getattr(statement, 'is_pub', False) and getattr(statement, 'is_crate', False):
             fname = getattr(statement, 'name', None)
             if fname:
@@ -959,7 +999,7 @@ class NCToNIRConverter:
                     self._crate_fn_def_file[fname] = f
 
     def _register_pub_use(self, statement: Any) -> None:
-        """intern: registreer `pub use naam` als her-export.
+        """internal-ref: registreer `pub use naam` als her-export.
 
         De naam mag dan ook vanuit main (gebruikerscode) aangeroepen worden —
         de __init__.nc-gestuurde her-export uit het proposal (TL;DR). De check
@@ -984,7 +1024,7 @@ class NCToNIRConverter:
         loc = getattr(statement, 'location', None)
         if loc is not None:
             ln = getattr(loc, 'line', 0) or 0
-            # intern: de parser zet op alle tokens het MEDEGEGEVEN filename
+            # internal-ref: de parser zet op alle tokens het MEDEGEGEVEN filename
             # (van de samengeplakte source). De definitie-regel moet dus via
             # dezelfde line-map naar het bronbestand gemapt worden als de
             # access-nodes — niet loc.file vertrouwen.
@@ -1002,7 +1042,7 @@ class NCToNIRConverter:
         alle regio's = het main-bestand (_main_file); de relatieve regel
         compenseert de hoogte van alle include-regio's ervóór.
 
-        intern-fix: bij GENESTE includes (main use wrapper use deep) is de
+        internal-ref-fix: bij GENESTE includes (main use wrapper use deep) is de
         map een op-een-na-gesorteerde lijst met OVERLAPPENDE regio's; de oude
         bisect op startlijn pakte de laatste regio die vóór de regel start,
         ook als die regio de regel NIET bevat (einde < regel) → regel werd
@@ -1056,14 +1096,14 @@ class NCToNIRConverter:
         self._line_file_map.sort(key=lambda r: r[0])
 
     def _check_field_privacy(self, struct_type, field_name: str, node: Any, access_kind: str = "access") -> None:
-        """intern: werp een compile-fout bij illegale priv-veld-toegang.
+        """internal-ref: werp een compile-fout bij illegale priv-veld-toegang.
 
         Semantiek (module-privacy, conform ENCAPSULATION_PROPOSAL v1.2 par. 2):
         - priv veld = alleen toegankelijk binnen het DEFINIËRENDE bestand.
         - Legacy: structs zonder priv-velden kennen geen restrictie.
         - Zonder include-map (single-file compile) is alles zelfde bestand:
           check is dan een no-op (zero-break garandeerd).
-        - Fallback typeresolutie (intern-pad, type onbekend): nooit een
+        - Fallback typeresolutie (internal-ref-pad, type onbekend): nooit een
           priv-fout werpen op onzekere type-informatie.
         """
         if not field_name:
@@ -1105,7 +1145,7 @@ class NCToNIRConverter:
             return
         loc_str = f":{rel_line}" if rel_line else ""
         raise SyntaxError(
-            f"intern: field '{field_name}' of struct '{sname}' is private "
+            f"internal-ref: field '{field_name}' of struct '{sname}' is private "
             f"to '{def_base}' ({access_kind} in '{acc_base}'{loc_str}). "
             f"Private velden zijn alleen toegankelijk binnen het definierende "
             f"bestand — gebruik een pub fn uit die module."
@@ -1116,13 +1156,13 @@ class NCToNIRConverter:
         for statement in program_ast.statements:
             stmt_type = getattr(statement, 'node_type', None) or type(statement).__name__
 
-            # intern: pub(crate)-fns in dezelfde eerste pass registreren —
+            # internal-ref: pub(crate)-fns in dezelfde eerste pass registreren —
             # vóór body-conversie, zodat de call-site-check volledige info heeft.
             fn_def_type = getattr(statement, 'node_type', None) or type(statement).__name__
             if fn_def_type in ('FUNCTION_DEFINITION', 'function_definition') \
                     or type(statement).__name__ == 'FunctionDefinitionNode':
                 self._register_crate_fn(statement)
-            # intern: `pub use naam`-herexports in dezelfde eerste pass.
+            # internal-ref: `pub use naam`-herexports in dezelfde eerste pass.
             if type(statement).__name__ == 'PubUseNode':
                 self._register_pub_use(statement)
             
@@ -1139,7 +1179,7 @@ class NCToNIRConverter:
             
             if is_struct:
                 self.struct_registry.register_from_ast(statement)
-                # intern fase-2: registreer private velden + definitie-locatie
+                # internal-ref fase-2: registreer private velden + definitie-locatie
                 # voor de cross-file toegangscheck.
                 self._register_priv_info(statement)
                 # Also register in ctx.struct_types for method call resolution
@@ -1168,10 +1208,19 @@ class NCToNIRConverter:
                             str_fields.add(fname)
                     if str_fields:
                         self.string_fields[struct_name] = str_fields
+                    # internal-ref (F4, NC_RELPTR): rel-velden registreren.
+                    # "rel"-annotatie = offset-veld; host-vorm 8B, wire-vorm
+                    # 1/2/4B (pack-laag). Bij vlag UIT geen registratie.
+                    if self._relptr_enabled():
+                        rel = self._rel_fields_registry().setdefault(struct_name, set())
+                        for f in ast_fields:
+                            fa = getattr(f, 'type_annotation', None)
+                            if isinstance(fa, str) and fa.strip() == 'rel':
+                                rel.add(getattr(f, 'name', ''))
 
     def _expr_contains_string_literal(self, expr, depth: int = 0) -> bool:
-        """intern: bevat (recursief) een string-literal? Voor print-dispatch
-        van ternaries/casts rond string-exprs."""
+        """internal-ref: bevat (recursief) een string-literal? Voor print-dispatch
+        van ternaries/casts rond string-exprs (legacy IIf)."""
         if depth > 8 or expr is None:
             return False
         cls = type(expr).__name__
@@ -1320,6 +1369,66 @@ class NCToNIRConverter:
         
         self.functions.append(main_func)
     
+    # NOO-3455 ---------------------------------------------------------------
+    def _normalize_global_init(self, initializer: Any) -> Any:
+        """Zelfde literal-folding als de global-constants-verzameling in
+        convert(): unary-minus op literal + pure literal-berekening."""
+        if (initializer is not None
+                and type(initializer).__name__ == 'UnaryExpressionNode'
+                and getattr(initializer, 'operator', None) == '-'
+                and hasattr(initializer, 'operand')):
+            _op = initializer.operand
+            if hasattr(_op, 'value') and isinstance(_op.value, (int, float)) \
+                    and not isinstance(_op.value, bool):
+                initializer = _InitLiteral(_op.value * -1)
+        _folded = _fold_const_init(initializer)
+        if _folded is not None and not isinstance(_folded, bool):
+            initializer = _InitLiteral(_folded)
+        return initializer
+
+    def _is_global_expr_init_stmt(self, stmt: Any) -> bool:
+        """Top-level let waarvan de initializer alleen at runtime te evalueren
+        is (geen getal/string/null/array-literal)."""
+        st = getattr(stmt, 'node_type', type(stmt).__name__)
+        if st not in ('LET_STATEMENT', 'LetStatementNode'):
+            return False
+        name = getattr(stmt, 'name', None)
+        init = getattr(stmt, 'initializer', None)
+        if not name or not name.isidentifier() or init is None:
+            return False
+        init = self._normalize_global_init(init)
+        if hasattr(init, 'value') and isinstance(init.value, (int, float, str)):
+            return False
+        if getattr(init, 'name', None) in ('null', 'None'):
+            return False
+        if getattr(init, 'node_type', type(init).__name__) in ('ARRAY_LITERAL', 'ArrayLiteralNode'):
+            return False
+        return True
+
+    def _create_global_expr_init(self, stmts: List[Any]) -> None:
+        """Synthetische `fn __nc_global_expr_init()` met per top-level let een
+        toewijzing `X = <initializer>` (bronvolgorde). Conversie via de gewone
+        _convert_function_def, dus alle naam-/type-resolutie geldt."""
+        loc = getattr(stmts[0], 'location', None)
+        from noodle_lang.parser_new import (AssignmentStatementNode, ReturnStatementNode,
+                                            FunctionDefinitionNode)
+        body = []
+        for st in stmts:
+            name = st.name
+            self._global_var_names.add(name)
+            if name not in self.ctx.variables:
+                _rt = self._convert_type(getattr(st, 'type_annotation', None))
+                if _rt is None:
+                    _rt = PrimitiveTypeNode(PrimitiveType.I64)
+                self.ctx.variables[name] = _rt
+            if getattr(st, 'type_annotation', None) is not None:
+                self._raw_type_annotations[name] = str(st.type_annotation)
+            body.append(AssignmentStatementNode(name, st.initializer, getattr(st, 'location', loc)))
+        body.append(ReturnStatementNode(None, loc))
+        node = FunctionDefinitionNode('__nc_global_expr_init', [], 'int64', body, loc)
+        self._convert_function_def(node)
+    # NOO-3455 ---------------------------------------------------------------
+
     def _convert_statement(self, node: Any) -> Optional[NIRInstruction]:
         """Convert a .nc statement to NIR instruction(s)"""
         node_type = getattr(node, 'node_type', None) or type(node).__name__
@@ -1428,7 +1537,7 @@ class NCToNIRConverter:
         return found
     
     def _prescan_interproc_raw_params(self, program_ast: Any) -> None:
-        """intern: interprocedurale raw-param bewijzing.
+        """internal-ref: interprocedurale raw-param bewijzing.
         
         Untyped array-params (param zonder type-annotatie, gebruikt als
         arr[i]-base) zijn alleen dan raw pointers (geen +2 NoodleArray-header
@@ -1440,7 +1549,7 @@ class NCToNIRConverter:
         - identifier die zelf een interproc-raw param van de caller is
           (transitief, fixpoint)
         Method-calls via FieldAccess (impl) zijn niet bewijsbaar → +2.
-        Geen call-sites → geen bewijs → conservatief +2 (intern/133).
+        Geen call-sites → geen bewijs → conservatief +2 (internal-ref/133).
         """
         ALLOC_FAMILY = {'alloc', 'noodle_alloc', 'alloc_bytes'}
         
@@ -1512,7 +1621,7 @@ class NCToNIRConverter:
                 visited.add(id(node))
                 if type(node).__name__ in ('FunctionDefinitionNode', 'FUNCTION_DEFINITION') \
                         or getattr(node, 'node_type', None) in ('FUNCTION_DEFINITION', 'function_definition'):
-                    return  # internb: niet aftakken in geneste fn-defs — hun
+                    return  # internal-refb: niet aftakken in geneste fn-defs — hun
                             # call-sites horen bij die fn, niet bij deze caller.
                 if type(node).__name__ == 'FunctionCallNode':
                     callee = getattr(node, 'callee', None)
@@ -1536,7 +1645,7 @@ class NCToNIRConverter:
             bindings_by_fn[fname] = last_let_bindings(fnode)
             collect_calls(fname, fnode)
         
-        # intern: top-level statements draaien in de _noodle_main-wrapper —
+        # internal-ref: top-level statements draaien in de _noodle_main-wrapper —
         # hun call-sites zijn echte call-sites (voorkomt valse raw-bewijzen
         # wanneer een fn alléén vanuit top-level met een handle wordt aangeroepen).
         class _Wrapper:
@@ -1549,10 +1658,116 @@ class NCToNIRConverter:
         # 4. Fixpoint: raw args bewijzen over call-sites heen.
         raw_params = set()  # (fn_name, param_name)
         
+        # internal-ref: *T-param bewijsing (handle-passing detectie). De GEP-
+        # classificatie behandelt *T-params vandaag onvoorwaardelijk als raw
+        # (geen +2), maar de calling-conventie geeft voor untyped alloc(n)-
+        # arrays de HANDLE (header-start) door. Stille verschoven lezingen
+        # (array_sum(a,3) -> 10 i.p.v. 60) het gevolg. Spiegel-regel van de
+        # raw-bewijsing hierboven: een *T-param die als arr[i]-base wordt
+        # gebruikt krijgt alléén dan +2 wanneer ÉLKE zichtbare call-site een
+        # bewijsbaar HANDLE-argument geeft:
+        #   - identifier gebonden aan een [T]-let (NoodleArray-handle)
+        #   - cast-expression rond zo'n identifier (cast geeft de handle
+        #     ongewijzigd door — bewezen internal-ref probe_cast)
+        #   - identifier die zelf een bewezen handle-param van de caller is
+        #     (transitief, fixpoint)
+        # Raw call-sites (typed-alloc/cast/`*T`-let/noodle_alloc) en gemengde
+        # of onzichtbare sites (methods, indirect) laten de *T-param op de
+        # status-quo raw-GEP staan — de legacy-wereld (args.nc e.d.) verandert
+        # niet. Symmetrisch aan raw_params: alleen ALL-handle bewijst.
+        handle_params = set()  # (fn_name, param_name) -> +2 in de GEP
+        PTR_ANNOT_PREFIX = '*'
+        
+        def arg_is_handle(caller_name, arg):
+            # cast rond een identifier: kijk naar de INNER identifier
+            if type(arg).__name__ == 'CastExpressionNode':
+                inner = getattr(arg, 'expression', None) or getattr(arg, 'operand', None) or getattr(arg, 'value', None)
+                if inner is not None:
+                    return arg_is_handle(caller_name, inner)
+                return False
+            if type(arg).__name__ != 'IdentifierNode':
+                return False
+            nm = getattr(arg, 'name', '')
+            # transitief: arg is zelf een bewezen handle-param van de caller
+            if (caller_name, nm) in handle_params:
+                return True
+            letn = bindings_by_fn.get(caller_name, {}).get(nm)
+            if letn is not None:
+                ta = getattr(letn, 'type_annotation', None)
+                if ta is not None and str(ta).startswith('['):
+                    return True
+                # *T-let is raw (noodle_alloc-afgeleid) → geen handle
+            return False
+        
+        changed = True
+        while changed:
+            changed = False
+            for fname, fnode in fns.items():
+                try:
+                    aparams = self._detect_array_params(fnode)
+                except Exception:
+                    continue
+                # internal-refb (spiegel van internal-refb): bewijs álle *T-params, niet
+                # alleen array-bases — pass-through params (niet zelf
+                # geïndexeerd, wel doorgegeven aan callees) zijn nodig voor de
+                # transitieve keten (main -> wrapper(*T) -> ps(*T)). De GEP-
+                # classificatie consulteert _interproc_handle_params alléén in
+                # de *T-param-tak, dus pass-through bewijzen zonder eigen GEP
+                # zijn codegen-neutraal.
+                ptr_params = [p for p in getattr(fnode, 'parameters', [])
+                              if str(getattr(p, 'type_annotation', '') or '').strip().startswith(PTR_ANNOT_PREFIX)]
+                if not ptr_params:
+                    continue
+                sites = calls_by_callee.get(fname, [])
+                if not sites:
+                    continue  # geen zichtbare call-site → geen bewijs → status quo raw
+                param_index = {p.name: i for i, p in enumerate(getattr(fnode, 'parameters', []))}
+                for p in ptr_params:
+                    if (fname, p.name) in handle_params:
+                        continue
+                    idx = param_index[p.name]
+                    proven = True
+                    for caller_name, call_node in sites:
+                        args = getattr(call_node, 'arguments', [])
+                        if idx >= len(args):
+                            proven = False
+                            break
+                        if not arg_is_handle(caller_name, args[idx]):
+                            if __import__('os').environ.get('NOO1911_DEBUG'):
+                                print('DBG nooit-handle: %s.%s caller=%s arg=%r' % (fname, p.name, caller_name, args[idx]))
+                            proven = False
+                            break
+                    if proven:
+                        handle_params.add((fname, p.name))
+                        changed = True
+        
+        self._interproc_handle_params = handle_params
+
         def arg_is_raw(caller_name, arg):
             if arg is None:
                 return False
             if type(arg).__name__ == 'CastExpressionNode':
+                # internal-ref: een cast geeft zijn operand ongewijzigd door
+                # (handle-stripping bestaat niet). Alleen dan raw-bewijs als
+                # de INNER expressie raw is: alloc-family/noodle_alloc-cast
+                # (legacy `alloc(56) as *ArgDef`) blijft raw, maar een cast
+                # rond een [T]-let-identifier (NoodleArray-handle) is NIET
+                # raw — anders leest de callee verschoven (10 i.p.v. 60).
+                inner = getattr(arg, 'expression', None) or getattr(arg, 'operand', None) or getattr(arg, 'value', None)
+                if inner is not None:
+                    if type(inner).__name__ == 'IdentifierNode':
+                        nm_i = getattr(inner, 'name', '')
+                        if (caller_name, nm_i) in self._interproc_handle_params:
+                            return False
+                        letn_i = bindings_by_fn.get(caller_name, {}).get(nm_i)
+                        if letn_i is not None:
+                            ta_i = getattr(letn_i, 'type_annotation', None)
+                            if ta_i is not None and str(ta_i).startswith('['):
+                                return False  # [T]-let-handle door cast → geen raw
+                        # geen [T]-binding: identifier-cast blijft raw-bewijs
+                        return True
+                    if type(inner).__name__ == 'CastExpressionNode':
+                        return arg_is_raw(caller_name, inner)
                 return True
             if alloc_callee_name(arg) in ALLOC_FAMILY:
                 return True
@@ -1581,17 +1796,17 @@ class NCToNIRConverter:
                     aparams = self._detect_array_params(fnode)
                 except Exception:
                     continue
-                # internb: bewijs álle untyped params, niet alleen array-bases:
+                # internal-refb: bewijs álle untyped params, niet alleen array-bases:
                 # pass-through params (niet zelf geïndexeerd, wel doorgegeven
                 # aan callees) zijn nodig voor de transitieve keten. De GEP-
                 # classificatie consulteert _interproc_raw_params alléén voor
                 # params in _skip_box_params (= array-bases), dus pass-through
                 # bewijzen zijn codegen-neutraal.
-                # intern DEFECT 2: het legacy-pointer-idiomeen `fn fill(a: i64)`
+                # internal-ref DEFECT 2: het legacy-pointer-idiomeen `fn fill(a: i64)`
                 # — scalaire i64-annotatie, wél als arr[i]-base gebruikt — viel
                 # buiten de bewijzing (nooit kwalificeerbaar) en kreeg dus ALTIJD
                 # conservatief +2, ook als élke call-site raw alloc()-args geeft:
-                # de typed/untyped index-dubbelwereld (intern-klasse). Kwalificeer
+                # de typed/untyped index-dubbelwereld (internal-ref-klasse). Kwalificeer
                 # scalaire i64-annotaties die als array-base worden gebruikt mee;
                 # *T/[T]-annotaties blijven buiten de prescan (expliciet getypeerd)
                 # en overige scalaire annotaties (f64, str, bool, i32, …) niet.
@@ -1626,9 +1841,10 @@ class NCToNIRConverter:
                         changed = True
         
         self._interproc_raw_params = raw_params
+        
     
     def _detect_reassigned_vars(self, func_node: Any) -> set:
-        """intern r12: detect vars die na hun eerste let-declaratie
+        """internal-ref r12: detect vars die na hun eerste let-declaratie
         opnieuw gebonden worden. Drie normalisatie-vormen in de AST:
         (a) her-assign als LetStatement (zonder 'let'), (b) Expression-
         Statement met BinaryExpression(operator='='), (c) Assignment-
@@ -1708,7 +1924,7 @@ class NCToNIRConverter:
 
         self.ctx.current_function = mangled_name
         
-        # intern: let-initializers per functie bijhouden voor
+        # internal-ref: let-initializers per functie bijhouden voor
         # _is_float_operand-transitiviteit. `let freq = accesses / age_hours`
         # (unannotated, auto-float) gaf print(freq) → print_int omdat de
         # identifier zelf geen float-type had; via de initializer-keten
@@ -1765,7 +1981,7 @@ class NCToNIRConverter:
         array_params = self._detect_array_params(node)
         for ap in array_params:
             self._skip_box_params.add(ap)
-        # intern r12: pre-scan REASSIGNED vars. `let found: *SqlRow =
+        # internal-ref r12: pre-scan REASSIGNED vars. `let found: *SqlRow =
         # null_ptr()` bindt skip_box direct aan het call-result-register
         # (`found` IS dan %t_62673). Een latere her-assign `found = row`
         # probeert dan naar dat VALUE-register te storen (SSA-conflict:
@@ -1794,7 +2010,7 @@ class NCToNIRConverter:
             else:
                 # Never pass None as param_type - default to i64 for compiled binary safety
                 if param_type is None:
-                    # intern: interproceduraal bewezen raw-param (élke call-site
+                    # internal-ref: interproceduraal bewezen raw-param (élke call-site
                     # geeft alloc-afgeleid/*T argument) → PointerType i64, zelfde
                     # klasse als getypeerd `*i64`-param: skip_box + raw-GEP (geen
                     # +2 header). Anders conservatief i64 + NoodleArray-GEP (+2).
@@ -1810,9 +2026,9 @@ class NCToNIRConverter:
             param_ta = getattr(param, 'type_annotation', None)
             if param_ta:
                 self._raw_type_annotations[param.name] = str(param_ta)
-                # intern: [float]-array-params registreren per functie.
+                # internal-ref: [float]-array-params registreren per functie.
                 # nc_to_c kent op NIR-niveau het elementtype niet meer (param
-                # wordt i64) maar de intern call-wrap moet WETEN dat een
+                # wordt i64) maar de internal-ref call-wrap moet WETEN dat een
                 # GEP-load op deze base al IEEE754-bits bevat — anders
                 # dubbel-_nc_to_float op al-float bits (4.6e18-rommel).
                 _ptas = str(param_ta).lower()
@@ -1872,11 +2088,11 @@ class NCToNIRConverter:
             return_type=return_type,
             blocks=self.blocks,
             is_string_return=is_str_return,
-            is_pub=bool(getattr(node, 'is_pub', False)),  # intern
-            is_crate=bool(getattr(node, 'is_crate', False)),  # intern
+            is_pub=bool(getattr(node, 'is_pub', False)),  # internal-ref
+            is_crate=bool(getattr(node, 'is_crate', False)),  # internal-ref
         )
         
-        # intern: registreer str-returning functies voor print-dispatch
+        # internal-ref: registreer str-returning functies voor print-dispatch
         if is_str_return:
             if not hasattr(self, 'functions_is_str_return'):
                 self.functions_is_str_return = set()
@@ -1928,11 +2144,11 @@ class NCToNIRConverter:
         
         var_type = self._convert_type(node.type_annotation)
         
-        # intern FIX: _convert_type(None) returns I64 (not None), so the
+        # internal-ref FIX: _convert_type(None) returns I64 (not None), so the
         # alloc()→PointerType inference further down never ran for untyped
         # `let d = alloc(n)`. The var stayed I64 and main-locale GEP reads
         # classified it as NoodleArray (+2 header) while the buffer is RAW
-        # (intern/131/133: alloc() = raw; +2 alleen voor echte
+        # (internal-ref/131/133: alloc() = raw; +2 alleen voor echte
         # NoodleArrays/array-literals/[T]-params). Narrow fix at AST level:
         # untyped alloc-family initializer ⇒ PointerType(i64), identiek aan
         # getypeerd `let d: *i64 = alloc(n)` (zelfde skip_box/GEP-pad).
@@ -1946,7 +2162,7 @@ class NCToNIRConverter:
                     _cname = getattr(_callee, 'name', '') or ''
                 if _cname in ('alloc', 'noodle_alloc', 'alloc_bytes'):
                     var_type = PointerType(pointee_type=PrimitiveTypeNode(primitive=PrimitiveType.I64))
-                    # intern: typed-alloc initializer alloc(T, n) → var_type =
+                    # internal-ref: typed-alloc initializer alloc(T, n) → var_type =
                     # PointerType(T). De lowering in _convert_function_call
                     # zet CallInst.result_type; hier vóór de call-conversie kan
                     # dat nog niet, dus leid het type direct af van de arg-node
@@ -1975,9 +2191,9 @@ class NCToNIRConverter:
                                     except AttributeError:
                                         self._typed_alloc_vars = {node.name: _tspec}
         
-        # === intern FIX D: untyped let-typeclassificatie ===
+        # === internal-ref FIX D: untyped let-typeclassificatie ===
         # Het inferentie-blok hieronder draaide NOOIT voor literal/expr-
-        # initializers: _convert_type(None) geeft I64 terug, dus
+        # initializers: _convert_type(None) geeft I64 terug (internal-ref), dus
         # var_type was al gezet en de string_vars/float_vars-registratie
         # werd overgeslagen. Gevolg: let naam = "Hav" en let x = 1.5*2
         # bleven ongeclassificeerd → print(naam) gaf het pointer-adres als
@@ -1998,7 +2214,7 @@ class NCToNIRConverter:
                     self.ctx.float_vars.add(var_name)
             elif _it180 == 'BinaryExpressionNode':
                 # alleen +/concat-exprs met string-literal zijn string-result
-                # (intern: nc_strlen("x") als call mag NIET string worden —
+                # (internal-ref: nc_strlen("x") als call mag NIET string worden —
                 # P17-segv: print_str(int) — de arg-literal zegt niks over
                 # het retourtype van de call).
                 if self._expr_contains_string_literal(_init180):
@@ -2007,27 +2223,40 @@ class NCToNIRConverter:
                     self.ctx.float_vars.add(var_name)
 
             elif _it180 == 'StructInstantiationNode':
-                # intern: untyped `let o = Outer{...}` kreeg var_type=I64
-                # (intern: _convert_type(None)->I64) waardoor het
+                # internal-ref: untyped `let o = Outer{...}` kreeg var_type=I64
+                # (internal-ref: _convert_type(None)->I64) waardoor het
                 # inferentieblok hieronder (guard `var_type is None`) NOOIT
                 # draaide. Gevolg: elke struct-literal ging als i64 door het
-                # leven -> _resolve_field_access_type faalt -> intern-fallback
+                # leven -> _resolve_field_access_type faalt -> internal-ref-fallback
                 # GEP met PrimitiveType.I64-placeholder -> nested veld-toegang
                 # leest pointervals / schrijft naar verkeerde basis.
                 _sname926 = getattr(_init180, 'struct_name', None)
                 if _sname926 and getattr(self, 'struct_registry', None) \
                         and self.struct_registry.has(_sname926):
                     # var_type NIET zetten: de box blijft een 8-byte i64-slot
-                    # (LLVM-backend verwacht dat; intern v1 gaf %Outer-typed
+                    # (LLVM-backend verwacht dat; internal-ref v1 gaf %Outer-typed
                     # box -> "defined with type %Outer but expected i64").
                     # Alleen de raw-annotatie registreren zodat
                     # _resolve_field_access_type (Case 1) het struct-type
                     # vindt en de GEP-chain correct against het slot werkt.
                     self._raw_type_annotations[var_name] = _sname926
+                    # internal-ref (F4): zelfde registratie-route voor het
+                    # rel-veld van de instantie (demotie op de box).
+                    # (Inactief: host-layout legacy, zie let-pad-comment.)
+                    # _sf926 = self._rel_fields_registry().get(_sname926)
+                    # if _sf926:
+                    #     if not hasattr(self, '_rel_box_vars'):
+                    #         self._rel_box_vars = set()
+                    #     self._rel_box_vars.add(var_name)
             else:
                 if self._is_float_operand(_init180):
                     self.ctx.float_vars.add(var_name)
 
+        # internal-ref (F4, NC_RELPTR): typed `let o: Outer = Outer{...}` van een
+        # struct met rel-veld  box-demotie (size 1), zodat de C-generator
+        # de struct direct alloceert i.p.v. een 8B-box met pointer.
+        # (Verwijderd: host-layout blijft legacy - Goose par.11 "loading yields
+        # an ordinary T&". De pack/verify-laag draagt de offset-vorm.)
         # Type inference: if no type annotation but has initializer, infer type
         if var_type is None and hasattr(node, 'initializer') and node.initializer:
             init = node.initializer
@@ -2106,7 +2335,7 @@ class NCToNIRConverter:
                 # 0. alloc() → PointerType — array allocation
                 # Fase E: If type annotation already set var_type (e.g. f64[] → PointerType(F64)),
                 # keep it. Only default to I64 if no type annotation was parsed.
-                # intern: alloc()=raw (intern/131/133) — PointerType zorgt
+                # internal-ref: alloc()=raw (internal-ref/131/133) — PointerType zorgt
                 # ervoor dat de GEP-classificatie (main-locale reads) de var
                 # als raw pointer behandelt (geen +2 header-adjust).
                 if func_name in ('alloc', 'noodle_alloc'):
@@ -2150,7 +2379,7 @@ class NCToNIRConverter:
         # Track string-typed variables for string concat detection
         if hasattr(node, 'type_annotation') and node.type_annotation in ('string', 'str', 'String'):
             self.ctx.string_vars.add(var_name)
-        # intern: Track string-array variables (e.g., [str]) so that arr[i] == "x"
+        # internal-ref: Track string-array variables (e.g., [str]) so that arr[i] == "x"
         # is detected as string comparison, not integer/char comparison.
         if hasattr(node, 'type_annotation') and node.type_annotation:
             ta = str(node.type_annotation).strip().lower()
@@ -2170,7 +2399,7 @@ class NCToNIRConverter:
         
         # Type-aware: arrays (PointerType from alloc()) don't need a box.
         # The variable IS the pointer, not a box containing a pointer.
-        # intern: MAAR alleen als er een initializer IS die de pointer
+        # internal-ref: MAAR alleen als er een initializer IS die de pointer
         # direct bindt (alloc()/call/GEP). Een kale declaratie
         # `let level_str: *int8` (later toegekend via `level_str = "X"`)
         # heeft WEL een box nodig: een pointer-slot waarin gestored wordt.
@@ -2180,13 +2409,34 @@ class NCToNIRConverter:
             and hasattr(node, 'initializer') and node.initializer is not None
         )
         skip_box = has_ptr_binding_init
-        # intern r12: reassigned pointer-vars krijgen ALTIJD een box —
+        # internal-ref r12: reassigned pointer-vars krijgen ALTIJD een box —
         # directe binding aan call-result is immutable (SSA), her-assign
         # zou naar een value-register storen. (noodledb_sharding found/row.)
         if skip_box and node.name in getattr(self, '_reassigned_vars', set()):
             skip_box = False
+        # internal-ref fix3 (dominance-familie, 17 modules): een skip_box-
+        # pointer-let BINNEN control-flow (non-entry block) bindt direct
+        # aan het SSA-temp van de initializer (call/cast). NC-lets zijn
+        # function-scoped: de bron gebruikt de var ook ná het if/while-
+        # blok (noodledb_sql_parser: `inode` in het INTERVAL-pad — ret in
+        # de error-tak; `gs698_universe` — gebruik in de else-tak van
+        # `if gs698_done == 0`). C-backend: stil OK (function-scope
+        # int64_t). LLVM SSA: def-blok domineert de use-blokken niet ->
+        # "Instruction does not dominate all uses" (mass-compile 17x).
+        # Zelfde remedie als r12: box (alloca+store) i.p.v. SSA-binding;
+        # de alloca wordt gehoist naar entry (pending_allocas) en
+        # domineert alles. -O3/mem2reg promoot het slot terug waar
+        # mogelijk. Alleen voor non-entry blocks: entry-lets hebben per
+        # definitie alle uses ná de def (dominance gegarandeerd).
+        if skip_box and getattr(self.ctx, 'current_block', 'entry') != 'entry':
+            skip_box = False
         
         if not skip_box:
+            # internal-ref (F4): struct met rel-veld  scalar-demotie (size 8,
+            # alloc_type None), zodat de C-generator de struct-scalar-vorm
+            # kiest (GEP werkt direct op de var i.p.v. via *box-deref).
+            # (Inactief: host-layout blijft legacy - Goose par.11.)
+            _rel_scalar = False
             if isinstance(var_type, PointerType):
                 # Pointer-slot: 8-byte box die de pointer bevat
                 alloc_size = 8
@@ -2199,7 +2449,8 @@ class NCToNIRConverter:
                         alloc_size = len(var_type.fields) * 8
             
             dest = Register(name=var_name)
-            alloc = AllocInst(dest=dest, size=Literal(value=alloc_size), alloc_type=var_type)
+            alloc = AllocInst(dest=dest, size=Literal(value=alloc_size),
+                              alloc_type=None if _rel_scalar else var_type)
             
             # Add to pending allocas list (will be prepended to entry block)
             if hasattr(self.ctx, 'pending_allocas'):
@@ -2250,8 +2501,30 @@ class NCToNIRConverter:
                         current_block.instructions.append(load)
                     value = load_dest
                 else:
-                    # Identifier MemoryRef — use the variable address directly
-                    value = value.address
+                    # Identifier MemoryRef — use the variable address directly.
+                    # internal-ref drager 3: MAAR alleen als de bron géén 8-byte
+                    # pointer-box is. Bij `let ktbl: *SqlTable = table` in een
+                    # non-entry block (fix3: skip_box uit) is `%table` zelf een
+                    # box (AllocInst 8B) — de WAARDE van de let is de box-
+                    # inhoud (de pointer), niet het box-adres. Zonder load
+                    # ontstond `store [%ktbl], %table` en emitte nc_to_c
+                    # `*ktbl = table` = box-adres → garbage SqlTable* →
+                    # internal-ref-klasse SEGV/heap-overflow. Check: de identifier
+                    # resolvest naar een var die als PointerType in een box
+                    # leeft (geen gep, wél pointer-getypeerd in ctx.variables).
+                    _src_reg = value.address if isinstance(value.address, Register) else None
+                    _src_name = _src_reg.name if _src_reg is not None else ''
+                    _src_var_type = self.ctx.variables.get(_src_name) if _src_name else None
+                    _src_is_ptr = isinstance(_src_var_type, PointerType)
+                    if _src_is_ptr:
+                        load_dest = self.ctx.new_temp(prefix="ld")
+                        load = LoadInst(dest=load_dest, address=value)
+                        current_block = self._get_current_block()
+                        if current_block:
+                            current_block.instructions.append(load)
+                        value = load_dest
+                    else:
+                        value = value.address
             
             ptr = MemoryRef(address=Register(name=var_name))
             return StoreInst(address=ptr, value=value)
@@ -2267,13 +2540,13 @@ class NCToNIRConverter:
         var_name = node.target
         # Resolve original name to unique NIR name (handles re-bound variables)
         var_name = self.ctx.original_to_unique.get(var_name, var_name)
-        # intern FIX: Transitive resolution for skip_box aliases
+        # internal-ref FIX: Transitive resolution for skip_box aliases
         for _ in range(5):
             next_name = self.ctx.original_to_unique.get(var_name)
             if next_name is None or next_name == var_name:
                 break
             var_name = next_name
-        # NOO-1468: schrijven naar een ongedeclareerde target was eveneens
+        # internal-ref: schrijven naar een ongedeclareerde target was eveneens
         # stil (store naar niet-bestaand alloca -> nc_to_c 'undeclared memref'
         # of null-reg). Harde fout, tenzij in legacy-mode.
         if getattr(self, '_undeclared_ident_mode', 'strict') != 'legacy':
@@ -2306,7 +2579,30 @@ class NCToNIRConverter:
                     current_block.instructions.append(load)
                 value = load_dest
             else:
-                value = value.address
+                # Identifier MemoryRef — use the variable address directly.
+                # internal-ref drager 4: MAAR alleen als de bron géén 8-byte
+                # pointer-box is (fix3 boxt pointer-lets in non-entry
+                # blocks). Bij `g_ndb220_sub_err = buf` is `%buf` zelf een
+                # box (AllocInst 8B, PointerType) — de toegewezen WAARDE is
+                # de box-inhoud (de pointer), niet het box-adres. Zonder
+                # load ontstond `store [%g_ndb220_sub_err], %buf` en emitte
+                # nc_to_c `_g_g_ndb220_sub_err = buf` = box-adres -> alle
+                # internal-ref over-arity-foutberichten waren garbage bytes
+                # (_h-run 4nov: 7 nieuwe fails, TOTAL 10 i.p.v. 3). Zelfde
+                # check als drager 3 (let-init-pad), nu op het assign-pad.
+                _src_reg = value.address if isinstance(value.address, Register) else None
+                _src_name = _src_reg.name if _src_reg is not None else ''
+                _src_var_type = self.ctx.variables.get(_src_name) if _src_name else None
+                _src_is_ptr = isinstance(_src_var_type, PointerType)
+                if _src_is_ptr:
+                    load_dest = self.ctx.new_temp(prefix="ld")
+                    load = LoadInst(dest=load_dest, address=value)
+                    current_block = self._get_current_block()
+                    if current_block:
+                        current_block.instructions.append(load)
+                    value = load_dest
+                else:
+                    value = value.address
         
         ptr = MemoryRef(address=Register(name=var_name))
         return StoreInst(address=ptr, value=value)
@@ -2325,7 +2621,7 @@ class NCToNIRConverter:
             # distinguish it from simple identifiers.
             # Resolve original name to unique NIR name
             resolved = self.ctx.original_to_unique.get(obj.name, obj.name)
-            # intern FIX: Transitive resolution for skip_box aliases.
+            # internal-ref FIX: Transitive resolution for skip_box aliases.
             for _ in range(5):
                 next_name = self.ctx.original_to_unique.get(resolved)
                 if next_name is None or next_name == resolved:
@@ -2339,7 +2635,7 @@ class NCToNIRConverter:
             # (items[i].field = x), we need the address to chain a GEP onto.
             obj_reg = self._convert_array_index_addr(obj)
         elif hasattr(obj, 'field_name') and hasattr(obj, 'object'):
-            # intern: geneste field-lvalue (o.inner.a = 7). De parent-chain
+            # internal-ref: geneste field-lvalue (o.inner.a = 7). De parent-chain
             # (o.inner) converteert naar een MemoryRef naar het SLOT
             # (&outer.inner). De instantiator slaat geneste structs als
             # POINTER op in dat slot — de oude code gebruikte het
@@ -2368,12 +2664,12 @@ class NCToNIRConverter:
                 current_block.instructions.append(value_result)
             value_result = value_result.dest
         elif isinstance(value_result, MemoryRef):
-            # intern: LAADT de waarde — ook voor Identifier-MemoryRef.
+            # internal-ref: LAADT de waarde — ook voor Identifier-MemoryRef.
             # De oude 7355faee-logica gebruikte value_result.address direct
             # (het box-adres van reassigned pointer-vars), waardoor een
             # field-write `node.children = cnode` de heap-BOX (8-byte
             # calloc-slot) i.p.v. de pointer zelf opslaat. De executor leest
-            # het veld raw terug (intern-aanname) → garbage.
+            # het veld raw terug (internal-ref-aanname) → garbage (internal-ref).
             # De load laat de C-backend beslissen over de juiste representatie:
             #   - boxed var  → *var (deref box, levert de echte pointer)
             #   - raw var    → *var op int64-slot (zelfde C-vorm)
@@ -2406,7 +2702,7 @@ class NCToNIRConverter:
             obj_name = self.ctx.original_to_unique.get(obj_name, obj_name)
         obj_type = self.ctx.variables.get(obj_name) if obj_name else None
         
-        # intern: If the resolved name doesn't have a type, try the original name.
+        # internal-ref: If the resolved name doesn't have a type, try the original name.
         # Skip_box aliasing (let node = ...) can cause the resolved unique name
         # (e.g., "node5") to not be in variables, but the original ("node") is.
         if obj_type is None and orig_obj_name:
@@ -2427,7 +2723,7 @@ class NCToNIRConverter:
         # This handles cases where the variable's type was overwritten by a later
         # binding with the same name (e.g., `let op: *NIROperand = ...` then later
         # `let op: *int8 = ...` — the unique name mapping points to the wrong one).
-        # intern FIX: Prefer the struct whose name matches the variable's declared type.
+        # internal-ref FIX: Prefer the struct whose name matches the variable's declared type.
         # The old code picked the FIRST struct with a matching field name, which could
         # be the wrong one (e.g., SqlToken.int_val=4 instead of AstNode.int_val=3).
         if not isinstance(resolved_type, StructType) and field_name and hasattr(self, 'struct_registry') and self.struct_registry:
@@ -2459,7 +2755,7 @@ class NCToNIRConverter:
         if isinstance(resolved_type, StructType):
             field_idx = resolved_type.flattened_field_index(field_name)
             if field_idx is not None:
-                # intern fase-2: priv-veld schrijf-toegangscheck.
+                # internal-ref fase-2: priv-veld schrijf-toegangscheck.
                 self._check_field_privacy(resolved_type, field_name, node, access_kind="write")
                 gep_dest = self.ctx.new_temp(prefix="gep")
                 gep = GEPInst(
@@ -2473,6 +2769,10 @@ class NCToNIRConverter:
                     current_block.instructions.append(gep)
                 
                 # Store to field address
+                # internal-ref (F4): rel-veld host-vorm = rauwe pointer (Goose:
+                # "loading yields an ordinary T&"); de 1/2/4B-offsetvorm
+                # ontstaat in de pack/verify-laag (nc_rel_pack_*). Registry
+                # registreert het veld voor F5-store-checks.
                 return StoreInst(address=MemoryRef(address=gep_dest), value=value_result)
         
         # Fallback: direct store to register
@@ -2496,6 +2796,38 @@ class NCToNIRConverter:
             current_block.instructions.append(gep)
         return StoreInst(address=MemoryRef(address=gep_dest), value=value_result)
     
+    def _is_rel_field(self, stype: Any, field_name: str) -> bool:
+        """internal-ref (F4): is dit veld gedeclareerd als `rel T<N>`? Alleen bij
+        NC_RELPTR=1 en alleen voor bekende structs. `stype` wat binnenkomt
+        kan str | StructType | None zijn. (F5-store-checks; de host-vorm
+        blijft rauwe pointer - Goose par.11.)"""
+        reg = self._rel_fields_registry()
+        if not reg:
+            return False
+        name = None
+        if hasattr(stype, 'name'):
+            name = getattr(stype, 'name', None)
+        elif isinstance(stype, str):
+            name = stype
+        if not name:
+            return False
+        fields = reg.get(name)
+        return bool(fields and field_name in fields)
+
+    def _emit_rel_field_store(self, field_gep_name, root_reg, value_result,
+                              node: Any) -> StoreInst:
+        """internal-ref (F4): gereserveerd voor F5 (store-geometrie-checks).
+
+        De host-vorm van een rel-veld is een rauwe pointer-slot (Goose par.11:
+        "Loading one yields an ordinary T&"); de 1/2/4B-offsetvorm leeft in
+        de pack/verify-laag (nc_rel_pack_* in nc_to_c.py / nc_runtime_min.c).
+        Deze lowering wordt in F5 (root-inferentie) aangevuld met de
+        same-array-root-check bij store. Nu: niet-actief (raise bij
+        aanroep zodat stille no-ops onmogelijk zijn).
+        """
+        raise NotImplementedError(
+            "internal-ref F4: rel-store lowering is F5-scope; host-vorm is raw")
+
     def _convert_field_assignment_as_expr(self, node: Any) -> Optional[StoreInst]:
         """Convert FieldAssignmentNode when used as expression (inside ExpressionStatement)"""
         return self._convert_field_assignment_stmt(node)
@@ -2586,7 +2918,7 @@ class NCToNIRConverter:
         self.ctx.current_block = then_label
         
         # Process then body - stop if block becomes terminated
-        # intern: Only stop for ReturnInst (return/break/continue make subsequent
+        # internal-ref: Only stop for ReturnInst (return/break/continue make subsequent
         # code unreachable). A BranchInst in the current block is normal after a
         # nested if-else chain — the block was set as the merge point and should
         # continue receiving statements. Previously checking for BranchInst too,
@@ -2649,7 +2981,7 @@ class NCToNIRConverter:
                     break
                 current = self._get_current_block()
                 if current and self._block_is_terminated(current):
-                    # intern: Only abort for ReturnInst, not BranchInst
+                    # internal-ref: Only abort for ReturnInst, not BranchInst
                     last_inst = current.instructions[-1] if current.instructions else None
                     if isinstance(last_inst, ReturnInst):
                         break
@@ -2976,7 +3308,7 @@ class NCToNIRConverter:
                     self.ctx.variables[loop_var] = dest
 
             elif type(init_node).__name__ == 'LetStatementNode':
-                # intern fix: `for (let i = 3; ...)` — the parser wraps the
+                # internal-ref fix: `for (let i = 3; ...)` — the parser wraps the
                 # init in a LetStatementNode. Reuse the regular let lowering
                 # (alloc + store) instead of silently dropping the initializer.
                 let_result = self._convert_let(init_node)
@@ -3438,12 +3770,16 @@ class NCToNIRConverter:
         # Jump to update block (if not terminated)
         if not self._block_is_terminated(body_block):
             body_block.instructions.append(BranchInst(target=update_label))
-        # Also handle blocks created by nested structures
-        for block in reversed(self.blocks):
-            if block.label.startswith("range_") and not self._block_is_terminated(block):
-                if block.label != update_label and block.label != exit_label:
-                    block.instructions.append(BranchInst(target=update_label))
-                    break
+        # internal-ref: idem rc_-variant — de body kan eindigen in een non-range_
+        # blok (if_end bij if als laatste statement). Oude reversed-scan met
+        # range_-prefix-filter liet dat blok zonder branch naar range_update:
+        # update onbereikbaar, LLVM prunt increment+back-edge, for-loop draait
+        # max. 1 iteratie (stille loop-carried-write verlies, internal-ref).
+        # Fix: branch vanaf het CURRENT block naar update (patroon van
+        # _convert_for / _convert_for_in).
+        _cur = self._get_current_block()
+        if _cur and not self._block_is_terminated(_cur):
+            _cur.instructions.append(BranchInst(target=update_label))
         
         # Create update block: i = i + 1
         update_block = BasicBlock(label=update_label, instructions=[])
@@ -3530,7 +3866,7 @@ class NCToNIRConverter:
                 else:
                     # Non-literal step — fall back
                     return self._convert_for_in_generic_range(node)
-            # REGRESSIEFIX: len(args) < 3 (range(stop) /
+            # REGRESSIEFIX (internal-ref): len(args) < 3 (range(stop) /
             # range(start, stop)) hoort hier NIET terug te vallen naar
             # de generic array-path. De else hierboven hoort bij
             # isinstance(step_raw). 6cb44fa1 koppelde hem per ongeluk
@@ -3582,7 +3918,7 @@ class NCToNIRConverter:
                 current_block.instructions.append(stop_val)
                 stop_val = stop_val.dest
             elif isinstance(stop_val, MemoryRef):
-                # intern r13: struct-field als range-stop levert een
+                # internal-ref r13: struct-field als range-stop levert een
                 # MemoryRef naar een reeds geëmitte GEP-dest (pointer naar
                 # het veld). Zonder load vergelijkt de range-check een
                 # pointer met een int (workerpool.ll: icmp slt i64 %rv,
@@ -3594,7 +3930,7 @@ class NCToNIRConverter:
                 current_block.instructions.append(_fld_load)
                 stop_val = _fld_load.dest
             elif isinstance(stop_val, GEPInst):
-                # intern r13: idem maar de GEP is nog niet geëmit —
+                # internal-ref r13: idem maar de GEP is nog niet geëmit —
                 # append + load.
                 current_block.instructions.append(stop_val)
                 _fld_load = LoadInst(
@@ -3681,12 +4017,18 @@ class NCToNIRConverter:
         # Jump to update block (if not terminated)
         if not self._block_is_terminated(body_block):
             body_block.instructions.append(BranchInst(target=update_label))
-        # Handle blocks created by nested structures
-        for block in reversed(self.blocks):
-            if block.label.startswith("rc_") and not self._block_is_terminated(block):
-                if block.label != update_label and block.label != exit_label:
-                    block.instructions.append(BranchInst(target=update_label))
-                    break
+        # internal-ref: the body may end in a non-rc_ block (e.g. if_end when the
+        # last body statement is an if). The old reversed-scan only looked at
+        # rc_-prefixed blocks, so if_end never got its branch to rc_update:
+        # the update block (increment + back-edge) became unreachable, LLVM
+        # pruned it, and the loop ran at most ONE iteration — silently losing
+        # every loop-carried write after iteration 0 (internal-ref bf_top=[0,0,0]).
+        # Fix: branch from the CURRENT block (the one the body actually ended
+        # in — if_end, a nested rc_exit, etc.) to update, same pattern as
+        # _convert_for / _convert_for_in.
+        _cur = self._get_current_block()
+        if _cur and not self._block_is_terminated(_cur):
+            _cur.instructions.append(BranchInst(target=update_label))
         
         # Create update block: i = i + step
         update_block = BasicBlock(label=update_label, instructions=[])
@@ -3925,6 +4267,29 @@ class NCToNIRConverter:
         self.blocks.append(catch_block)
         self.ctx.current_block = catch_label
         
+        # NOO-3455: exception-variabele (`catch e { ... }`) — bindt de naam aan
+        # de exception-naam van de runtime (__nc_last_error_name, min.c: leesbaar
+        # in catch-blokken). Alloc + call + store, geregistreerd als gewone
+        # let-variabele zodat IdentifierNode `e` als MemoryRef laadt.
+        error_var = getattr(node, 'error_var', None)
+        if error_var:
+            _ev_name = error_var
+            _ev_counter = 1
+            while _ev_name in self.ctx.variables:
+                _ev_name = f"{error_var}{_ev_counter}"
+                _ev_counter += 1
+            _ev_dest = Register(name=_ev_name)
+            catch_block.instructions.append(AllocInst(dest=_ev_dest, size=Literal(value=1)))
+            _ev_call = CallInst(
+                dest=self.ctx.new_temp(prefix="exc"),
+                function=GlobalSymbol(name="__nc_last_error_name"),
+                arguments=[]
+            )
+            catch_block.instructions.append(_ev_call)
+            catch_block.instructions.append(StoreInst(address=MemoryRef(address=_ev_dest), value=_ev_call.dest))
+            self.ctx.variables[_ev_name] = _ev_dest
+            self.ctx.original_to_unique[error_var] = _ev_name
+        
         for stmt in catch_body:
             if self.ctx.current_block is None:
                 break
@@ -4066,7 +4431,7 @@ class NCToNIRConverter:
         """Convert ExpressionStatementNode — including raise statements"""
         expr = getattr(node, 'expression', None)
         
-        # NOO-1468: kale directive-keywords (module/use/export) levert de
+        # internal-ref: kale directive-keywords (module/use/export) levert de
         # parser als ExpressieStatement met een kale IdentifierNode (de
         # parser-directive is al verwerkt; dit is het restant). Legacy
         # slikte ze stil door als null-register — skip ze expliciet.
@@ -4077,10 +4442,7 @@ class NCToNIRConverter:
         if _expr_name == 'module':
             self._noo1468_module_directive_pending = True
             return None
-        # `pub fn f()`: de parser levert de zichtbaarheids-keyword `pub` als
-        # kale ExpressieStatement vóór de fn-def. Was stil null-register;
-        # hier expliciet overslaan (directive-restant, net als use/export).
-        if _expr_name in ('use', 'export', 'pub'):
+        if _expr_name in ('use', 'export'):
             return None
         if _expr_name and getattr(self, '_noo1468_module_directive_pending', False):
             self._noo1468_module_directive_pending = False
@@ -4217,7 +4579,7 @@ class NCToNIRConverter:
         return Literal(value=node.value)
     
     def _prescan_known_names(self, program_ast: Any) -> None:
-        """NOO-1468: verzamel vóór body-conversie alle legitiem-referentieerbare
+        """internal-ref: verzamel vóór body-conversie alle legitiem-referentieerbare
         namen (params, locals zijn runtime-known via ctx.variables; hier de
         compile-time werelden): top-level let/const-namen, global var-namen,
         enum-varianten (ook bare), functienamen (plain + mangled), externs,
@@ -4284,7 +4646,7 @@ class NCToNIRConverter:
 
     def _undeclared_identifier_error(self, name: str, location: Any,
                                      kind: str = 'read') -> SyntaxError:
-        """NOO-1468: bouw de harde compile-error voor een ongedeclareerde
+        """internal-ref: bouw de harde compile-error voor een ongedeclareerde
         identifier. kind is 'read' (expressie) of 'assign' (schrijf-target)."""
         loc = getattr(location, 'line', 0) or 0
         col = getattr(location, 'column', 0) or 0
@@ -4292,7 +4654,7 @@ class NCToNIRConverter:
         where = f"{fname}:{loc}" + (f":{col}" if col else "") if fname else f"line {loc}"
         act = 'read' if kind == 'read' else 'assignment target'
         return SyntaxError(
-            f"NOO-1468: undeclared identifier '{name}' ({act}) at {where}: "
+            f"internal-ref: undeclared identifier '{name}' ({act}) at {where}: "
             f"variabele '{name}' is niet gedeclareerd (geen param, let, "
             f"global of const). Eerder werd dit stil gecompileerd als "
             f"'{name} = 0' (null-register) — declareer de variabele of "
@@ -4321,7 +4683,7 @@ class NCToNIRConverter:
         # 'nil' is eveneens een letterlijke nulla (geen variabele-referentie)
         if name == 'nil':
             return Literal(value=0)
-        # NOO-1468: 'self' zonder type in niet-impl context kan hier niet
+        # internal-ref: 'self' zonder type in niet-impl context kan hier niet
         # declaratief resolven — behandel als bekende naam, laat de bestaande
         # downstream-resolutie zijn werk doen (zelfde gedrag als vóór de check).
         if name == 'self':
@@ -4330,7 +4692,7 @@ class NCToNIRConverter:
         # Resolve original name to unique NIR name
         resolved_name = self.ctx.original_to_unique.get(name, name)
         
-        # intern FIX: Transitive resolution for skip_box aliases.
+        # internal-ref FIX: Transitive resolution for skip_box aliases.
         # When skip_box aliases var_name → temp_register, the mapping is:
         #   original_name → var_name → temp_register
         # But the first lookup only resolves one step. Follow the chain.
@@ -4347,7 +4709,18 @@ class NCToNIRConverter:
         # as a function (e.g., fn row(...)) - the local must win.
         if resolved_name in self.ctx.variables:
             # Fase C: array params are pointers — return Register directly, not MemoryRef
-            if resolved_name in self._skip_box_params:
+            # internal-ref drager 4: MAAR de bare-name set _skip_box_params lekt over
+            # functiegrenzen (add-only, converter-breed): een array-param `buf`
+            # in ndb972_append_int maakte dat de LOKALE pointer-let `buf` in
+            # ndb972_set_sub_err (fix3-box, PointerType) hier als kaal Register
+            # terugkwam — assign `g_ndb220_sub_err = buf` sloeg toen het
+            # BOX-ADRES op i.p.v. de inhoud op (internal-ref 7 garbage-msg fails,
+            # _h-run 4nov). Zelfde P12-kwalificatie (internal-refb) als de GEP-paden
+            # (r.7060/7566): alleen wanneer het ook een param van de ACTUELE
+            # functie is (let-locals zijn dat per definitie niet; échte
+            # pointer-params blijven kaal Register zoals voorheen).
+            if (resolved_name in self._skip_box_params
+                    and resolved_name in getattr(self, '_current_params', set())):
                 return Register(name=resolved_name)
             # Return MemoryRef so it gets loaded from memory
             return MemoryRef(address=Register(name=resolved_name))
@@ -4372,13 +4745,15 @@ class NCToNIRConverter:
             if extern.get('name') == name:
                 return GlobalSymbol(name=name)
         
-        # NOO-1468: harde compile-error i.p.v. stil null-register. Voorheen
+        # internal-ref: harde compile-error i.p.v. stil null-register. Voorheen
         # viel een onbekende naam hier door naar Register(name) en emitteerde
         # nc_to_c 'int64_t x = 0; // undeclared reg' — een typfout werd zo een
-        # stille 0-read. Phantom-temps (t_NNN) en codegen-interne namen komen
-        # hier niet langs: die worden door de codegen zelf gemaakt, niet via
-        # IdentifierNode's uit de parser. User-code met een niet-bestende naam
-        # moet hard falen met bestandsnaam+regel. Legacy-escapeluik: zet
+        # stille 0-read (bewezen incident: ndb796_count_fields las 'sep'
+        # zonder param, internal-ref/internal-ref ASAN-run rc=132). Phantom-temps
+        # (t_NNN) en codegen-interne namen komen hier niet langs: die worden
+        # door de codegen zelf gemaakt, niet via IdentifierNode's uit de
+        # parser. User-code met een niet-bestende naam moet hard falen met
+        # bestandsnaam+regel. Legacy-escapeluik: zet
         # converter._undeclared_ident_mode = 'legacy' voor oud gedrag.
         if getattr(self, '_undeclared_ident_mode', 'strict') != 'legacy':
             _known = getattr(self, '_known_value_names', None) or set()
@@ -4446,14 +4821,14 @@ class NCToNIRConverter:
                     if 'f64' in pt_str or 'f32' in pt_str or 'float' in pt_str:
                         return True
             # Also check raw type annotations for plain float variables.
-            # intern: alleen als ctx.variables het type NIET kent — de raw-annotatie
-            # mapt op NAAM, niet op scope, dus een float-param op een helper-fn
-            # infecteerde puti's elders: n+1 werd fadd → double-bits als index → segfault.
+            # internal-ref: alleen als ctx.variables het type NIET kent — de raw-annotatie
+            # mapt op NAAM, niet op scope, dus rpg_char(n: float) infecteerde puti's
+            # en main's int-n met 'float' → n+1 werd fadd → double-bits als index → segfault.
             if var_name not in getattr(self.ctx, 'variables', {}):
                 raw_ta = self._raw_type_annotations.get(var_name, '')
                 if 'float' in raw_ta.lower() or 'f64' in raw_ta.lower() or 'f32' in raw_ta.lower():
                     return True
-            # intern: let-init transitiviteit. `let freq = accesses /
+            # internal-ref: let-init transitiviteit. `let freq = accesses /
             # age_hours` heeft geen annotatie én (nog) geen ctx.variables-
             # type wanneer de print-dispatch vraagt — maar de initializer
             # is wél float. Depth-guard voorkomt cycli (depth > 10 stopt
@@ -4465,7 +4840,7 @@ class NCToNIRConverter:
                         return True
         
         # CallExpressionNode — float als de callee een float return-type
-        # heeft (func_return_types registry). intern: zonder deze check
+        # heeft (func_return_types registry). internal-ref: zonder deze check
         # werd `s + scale(3.0) * b[..]` als INTEGER mul geconverteerd in
         # NIR (t_39 = mul i64 op raw double bits) — pure-C gaf 0 i.p.v.
         # 2304, en de LLVM-kant moest het met bitcasts redden.
@@ -4487,7 +4862,7 @@ class NCToNIRConverter:
         if hasattr(node, 'expr') and not hasattr(node, 'left') and not hasattr(node, 'array'):
             return self._is_float_operand(node.expr, depth + 1)
 
-        # intern: CastExpressionNode (`x as float` / `(float)x`). Het
+        # internal-ref: CastExpressionNode (`x as float` / `(float)x`). Het
         # cast-doeltype bepaalt de typeklasse: een cast naar float/f64/double
         # is een float-operand. Zonder deze check viel `let f = (float)w;
         # print(f)` door naar print_int → raw bits als getal geprint.
@@ -4497,6 +4872,149 @@ class NCToNIRConverter:
             if 'float' in tt or 'f64' in tt or 'double' in tt or 'f32' in tt:
                 return True
 
+        return False
+
+    def _is_int_operand(self, node: Any, depth: int = 0) -> bool:
+        """internal-ref: spiegel van _is_float_operand voor BEWEZEN int-waarden.
+
+        Alleen uitsluitend-bewijsbare bronnen (geen 'twijfel = int' — dat is
+        precies hoe stil-0-bugs ontstaan):
+          - int-literal (NumberLiteralNode met int value)
+          - int-getypeerde var (ctx.variables of raw annotation)
+          - int-returnende fn-call (func_return_types registry)
+          - int-lid van binary expr (recursief, depth-guard)
+          - (int)x-cast (CastExpressionNode target_type int/iNN)
+        ArrayIndexNode op int-buffer laat ik bewust buiten (de GEP-load
+        klasse is niet uniform geregistreerd) — twijfel = geen hard error.
+        """
+        if node is None or depth > 10:
+            return False
+
+        node_type_name = type(node).__name__
+
+        # NumberLiteralNode met int value (bool is subclass van int: uitsluiten)
+        _v = getattr(node, 'value', None)
+        if _v is not None and not isinstance(_v, bool) and isinstance(_v, int):
+            return True
+
+        # BinaryOp — recurse into children
+        if hasattr(node, 'left') and hasattr(node, 'right'):
+            return self._is_int_operand(node.left, depth + 1) or \
+                   self._is_int_operand(node.right, depth + 1)
+
+        # Identifier — declared int type
+        if hasattr(node, 'name') and not hasattr(node, 'array'):
+            var_name = node.name
+            if hasattr(self.ctx, 'variables') and var_name in self.ctx.variables:
+                vt = self.ctx.variables[var_name]
+                vt_str = str(vt).lower()
+                if _is_int_type_str(vt_str):
+                    return True
+            raw_ta = self._raw_type_annotations.get(var_name, '')
+            if _is_int_type_str(raw_ta.lower()):
+                return True
+
+        # CallExpressionNode — int-returnende callee
+        if node_type_name == 'CallExpressionNode' or \
+           (hasattr(node, 'callee') and hasattr(node, 'arguments') and
+                not hasattr(node, 'left')):
+            callee = getattr(node, 'callee', None)
+            callee_name = getattr(callee, 'name', None) or ''
+            if callee_name:
+                ret_type = self.func_return_types.get(callee_name)
+                if ret_type is not None:
+                    if _is_int_type_str(str(ret_type).lower()):
+                        return True
+
+        # Parenthesized expression — recurse
+        if hasattr(node, 'expr') and not hasattr(node, 'left') and not hasattr(node, 'array'):
+            return self._is_int_operand(node.expr, depth + 1)
+
+        # (int)x-cast
+        if node_type_name in ('CastExpressionNode', 'CAST_EXPRESSION', 'CastExpr') \
+                and hasattr(node, 'target_type'):
+            if _is_int_type_str(str(getattr(node, 'target_type', '') or '').lower()):
+                return True
+
+        return False
+
+    def _field_access_is_string(self, node: Any) -> bool:
+        """NOO-3455: is een FieldAccessNode (obj.veld) een `str`-veld?
+
+        Eerst via het declared object-type (ctx.variables: 'MP', '*MP' of
+        StructType); kent geen enkel geregistreerd struct het veld als str, dan
+        is het geen string. Heeft een ander struct hetzelfde veld niet-str, dan
+        is de fallback ambigu -> False (print_int op een echte string is lelijk,
+        print_str op een int is een SEGV)."""
+        field = getattr(node, 'field_name', '') or getattr(node, 'field', '') or getattr(node, 'member', '')
+        if not field:
+            return False
+        str_fields = getattr(self, 'string_fields', {})
+        if not str_fields:
+            return False
+        declared = None
+        obj = getattr(node, 'object', None)
+        oname = getattr(obj, 'name', '') if obj is not None else ''
+        if oname:
+            variables = getattr(self.ctx, 'variables', {})
+            for key in (oname, getattr(self.ctx, 'original_to_unique', {}).get(oname, oname)):
+                vt = variables.get(key)
+                if isinstance(vt, str):
+                    declared = vt
+                elif isinstance(vt, PointerType) and isinstance(vt.pointee_type, StructType):
+                    declared = getattr(vt.pointee_type, 'name', None)
+                elif isinstance(vt, PointerType) and isinstance(vt.pointee_type, str):
+                    declared = vt.pointee_type
+                elif isinstance(vt, StructType):
+                    declared = getattr(vt, 'name', None)
+                if declared:
+                    break
+        if declared:
+            dname = declared.lstrip('*')
+            if dname in str_fields:
+                return field in str_fields[dname]
+            return False
+        # Object-type onbekend: veld moet in >=1 struct str zijn en in GEEN
+        # geregistreerd struct een niet-str-veld met dezelfde naam.
+        if not any(field in fs for fs in str_fields.values()):
+            return False
+        for stype in getattr(self.ctx, 'struct_types', {}).values():
+            if stype.name not in str_fields or field not in str_fields[stype.name]:
+                for f in getattr(stype, 'fields', []):
+                    if getattr(f, 'name', f[0] if isinstance(f, (list, tuple)) else f) == field:
+                        return False
+        return True
+
+    def _is_string_concat_side(self, node: Any, _depth: int = 0) -> bool:
+        """NOO-3455: is deze operand van een `+` aantoonbaar een string?
+        Precies bewezen typen alleen (een vals positief = print_str op een
+        int = SEGV): str-letteraal, var/param met str-annotatie (raw) of in
+        ctx.string_vars, str-veld via _field_access_is_string, call naar een
+        functie met str-return (functions_is_str_return), geneste `+`."""
+        if node is None or _depth > 8:
+            return False
+        from noodle_lang.parser_new import (StringLiteralNode, IdentifierNode, FieldAccessNode,
+                                            BinaryExpressionNode)
+        tn = type(node).__name__
+        if isinstance(node, StringLiteralNode) or tn in ('STRING_LITERAL', 'StringLiteralNode'):
+            return True
+        if isinstance(node, IdentifierNode):
+            nm = getattr(node, 'name', '')
+            rta = str(getattr(self, '_raw_type_annotations', {}).get(nm, '') or '').strip().lower()
+            if rta:
+                return rta in ('str', 'string')
+            return nm in getattr(self.ctx, 'string_vars', set())
+        if isinstance(node, FieldAccessNode):
+            return self._field_access_is_string(node)
+        if tn in ('FUNCTION_CALL', 'FunctionCallNode', 'CallExpressionNode'):
+            callee = getattr(node, 'callee', None) or getattr(node, 'function', None)
+            cn = getattr(callee, 'name', '') or getattr(callee, 'field_name', '')
+            if cn == 'str':
+                return True
+            return cn in getattr(self, 'functions_is_str_return', set()) or cn in getattr(self, 'functions_is_str_return', ())
+        if isinstance(node, BinaryExpressionNode) and getattr(node, 'operator', '') == '+':
+            return (self._is_string_concat_side(getattr(node, 'left', None), _depth + 1)
+                    or self._is_string_concat_side(getattr(node, 'right', None), _depth + 1))
         return False
 
     def _is_string_expr(self, left_node: Any, right_node: Any) -> bool:
@@ -4527,6 +5045,14 @@ class NCToNIRConverter:
             # Check if identifier refers to a known string variable
             if node_type in ('identifier', 'IdentifierNode'):
                 var_name = getattr(node, 'name', '')
+                # NOO-3455: raw-annotatie eerst (spiegel van
+                # _is_string_concat_side). ctx.string_vars is een bare-name-set
+                # over de hele link-unit: pp_str_lt(a: str, b: str) registreert
+                # 'a'/'b', en de int64-loops a/b in pp_render_map kregen daardoor
+                # < als strcmp(i,i) -> SEGV (bewezen in pp_step3c).
+                _rta_cmp = str(getattr(self, '_raw_type_annotations', {}).get(var_name, '') or '').strip().lower()
+                if _rta_cmp:
+                    return _rta_cmp in ('str', 'string')
                 if var_name in self.ctx.string_vars:
                     return True
             # Binary + with a string operand (recursive for chained concat)
@@ -4544,7 +5070,7 @@ class NCToNIRConverter:
                 for struct_name, str_field_set in self.string_fields.items():
                     if field in str_field_set:
                         return True
-            # intern: String array element access (arr[i] where arr is [str])
+            # internal-ref: String array element access (arr[i] where arr is [str])
             # The result of indexing a string array is a full string, not a char code.
             if node_type in ('index_expression', 'IndexExpressionNode', 'IndexNode', 'array_index'):
                 arr = getattr(node, 'array', getattr(node, 'object', None))
@@ -4603,11 +5129,11 @@ class NCToNIRConverter:
             if node_type in ('identifier', 'IdentifierNode'):
                 var_name = getattr(node, 'name', '')
                 # If it's tracked as a string var, it's NOT an int
-                # intern: Also check uniquified name and raw type annotation
+                # internal-ref: Also check uniquified name and raw type annotation
                 unique_name = self.ctx.original_to_unique.get(var_name, var_name)
                 if var_name in self.ctx.string_vars or unique_name in self.ctx.string_vars:
                     return False
-                # intern: Check raw type annotation — str/string/[str] = NOT int
+                # internal-ref: Check raw type annotation — str/string/[str] = NOT int
                 raw_ta = getattr(self, '_raw_type_annotations', {}).get(var_name, '') or \
                          getattr(self, '_raw_type_annotations', {}).get(unique_name, '')
                 if raw_ta and raw_ta.strip().lower() in ('str', 'string', '[str]', '[string]', 'str[]', 'string[]'):
@@ -4644,7 +5170,7 @@ class NCToNIRConverter:
         # str[i] is converted to __builtin_string_char_code() which returns int64.
         # Comparing that int with a string literal via string_equals() crashes.
         #
-        # intern CRITICAL: This must NOT match arr[i] where arr is a STRING ARRAY
+        # internal-ref CRITICAL: This must NOT match arr[i] where arr is a STRING ARRAY
         # ([str] type). arr[i] returns a full string (pointer), not a char code.
         # Only match when the array being indexed is itself a scalar string variable
         # (str[i] = char extraction), not when it's a string array element access.
@@ -4671,7 +5197,7 @@ class NCToNIRConverter:
                         return True
                     if arr_type in ('identifier', 'IdentifierNode'):
                         arr_name = getattr(arr, 'name', '')
-                        # intern: Only treat as string-index (char code) if the
+                        # internal-ref: Only treat as string-index (char code) if the
                         # variable is a SCALAR string — NOT a string array ([str]).
                         # String array elements are full strings, not char codes.
                         # Check both original and uniquified names in string_vars.
@@ -4685,7 +5211,7 @@ class NCToNIRConverter:
                             if raw_ta and raw_ta.strip().startswith('['):
                                 return False  # String array element — NOT char code
                             return True
-                    # intern: Index expression on a scalar string variable (str[i])
+                    # internal-ref: Index expression on a scalar string variable (str[i])
                     # compared with 1-char string literal = char code comparison.
                     # But NOT for string arrays ([str]) — those are string element access.
                     other_node = right_node if node is left_node else left_node
@@ -4774,7 +5300,7 @@ class NCToNIRConverter:
         return dest_reg
 
     def _resolve_ptr_var_type(self, reg: Any) -> Optional[Any]:
-        """intern: resolve PointerType for a Register, following SSA aliases.
+        """internal-ref: resolve PointerType for a Register, following SSA aliases.
 
         skip_box pointer-lets (let buf: *int8 = alloc(n)) alias the var name
         to the temp register (o2u: buf -> t_1). The pointer-arith pad in
@@ -4790,7 +5316,7 @@ class NCToNIRConverter:
         vt = self.ctx.variables.get(name)
         if isinstance(vt, PointerType):
             return vt
-        # intern: reverse-walk the SSA alias map — find the original var
+        # internal-ref: reverse-walk the SSA alias map — find the original var
         # (with a type) whose unique/temp name is this register.
         seen = {name}
         for _ in range(5):
@@ -4807,6 +5333,96 @@ class NCToNIRConverter:
             name = prevs[0]
         return None
 
+    def _convert_power_expr(self, node: Any) -> Any:
+        """internal-ref: base ** exp lowering.
+
+        Float-context → nc_math_pow(raw double bits, raw double bits) —
+        libm pow, identieke semantiek als _nc_math_pow_impl (internal-ref).
+        Int-context → __nc_ipow(base, exp) — exacte integer-macht via
+        square-and-multiply (geen float-drift; `2 ** 10` = 1024 exact).
+
+        Int-literals in float-context (sqrt-patroon `x ** 0.5`, `2 ** x`
+        met float x) worden naar double-bits gepromoot — zelfde familie
+        als internal-ref FIX B voor nc_math_* call-args.
+        """
+        import struct as _struct
+
+        left = self._convert_expression(node.left)
+        current_block = self._get_current_block()
+        if isinstance(left, (ArithmeticInst, ICmpInst, CallInst, GEPInst)):
+            if current_block:
+                current_block.instructions.append(left)
+            left = left.dest
+        elif isinstance(left, MemoryRef):
+            load_dest = self.ctx.new_temp(prefix="powl")
+            load_inst = LoadInst(dest=load_dest, address=left)
+            if current_block:
+                current_block.instructions.append(load_inst)
+            left = load_dest
+
+        right = self._convert_expression(node.right)
+        current_block = self._get_current_block()
+        if isinstance(right, (ArithmeticInst, ICmpInst, CallInst, GEPInst)):
+            if current_block:
+                current_block.instructions.append(right)
+            right = right.dest
+        elif isinstance(right, MemoryRef):
+            load_dest = self.ctx.new_temp(prefix="powr")
+            load_inst = LoadInst(dest=load_dest, address=right)
+            if current_block:
+                current_block.instructions.append(load_inst)
+            right = load_dest
+
+        # Float-context beslissen op de AST-kant (niet op NIR-waarden):
+        # _is_float_operand dekt literals, float-vars, f64-return-calls,
+        # [float]-indexering en recursieve binaire exprs.
+        is_float = (self._is_float_operand(node.left)
+                    or self._is_float_operand(node.right))
+
+        if is_float:
+            # Promoot int-literals naar double-bits (internal-ref FIX B-familie):
+            # `2 ** x` met float x: 2 moet double-bits zijn, geen i64-2.
+            def _to_f64_bits(arg_node, arg_val):
+                if (type(arg_node).__name__ == 'NumberLiteralNode'
+                        and isinstance(getattr(arg_node, 'value', None), int)
+                        and not isinstance(arg_node.value, bool)
+                        and isinstance(arg_val, Literal)):
+                    bits = _struct.unpack('q', _struct.pack('d', float(arg_node.value)))[0]
+                    return Literal(value=bits)
+                # Int-variabele/reg in float-context: nc_int_to_float
+                # (int-waarde → double-bits), zoals call-args bij
+                # gemengde expressies.
+                if (arg_node is not None
+                        and not isinstance(arg_val, Literal)
+                        and type(arg_node).__name__ not in (
+                            'NumberLiteralNode',)
+                        and not self._is_float_operand(arg_node)):
+                    conv = CallInst(
+                        dest=self.ctx.new_temp(prefix="i2f"),
+                        function=GlobalSymbol(name="nc_int_to_float"),
+                        arguments=[arg_val]
+                    )
+                    cb = self._get_current_block()
+                    if cb:
+                        cb.instructions.append(conv)
+                    return conv.dest
+                return arg_val
+
+            base_val = _to_f64_bits(node.left, left)
+            exp_val = _to_f64_bits(node.right, right)
+            return CallInst(
+                dest=self.ctx.new_temp(prefix="pow"),
+                function=GlobalSymbol(name="nc_math_pow"),
+                arguments=[base_val, exp_val]
+            )
+
+        # Int-context: exacte integer-macht.
+        return CallInst(
+            dest=self.ctx.new_temp(prefix="ipow"),
+            function=GlobalSymbol(name="__nc_ipow"),
+            arguments=[left, right]
+        )
+
     def _convert_binary_expr(self, node: Any) -> Any:
         """Convert BinaryExpressionNode to ArithmeticInst, ICmpInst, or StoreInst
         
@@ -4815,36 +5431,6 @@ class NCToNIRConverter:
         is first emitted to the current block, then its result is used.
         """
         op = node.operator
-        
-        # intern: '**' power-operator. Oude lexing maakte er stille
-        # vermenigvuldiging van (x ** 0.5 → x * (*0.5) → fmul met i64-0).
-        # Nieuwe semantiek (Python-geest):
-        #   - beide operanden bewezen int  → nc_pow_impl (exacte i64
-        #     exponentiation-by-squaring; negatieve exp → 0)
-        #   - anders (één float)           → nc_math_pow (libm double,
-        #     bit-semantiek; intern FIX B promoot int-literal args)
-        if op == '**':
-            left = self._convert_expression(node.left)
-            right = self._convert_expression(node.right)
-            # Flatten nested instructions (zelfde als @/??-paden)
-            if isinstance(left, (ArithmeticInst, ICmpInst, CallInst, GEPInst)):
-                current_block = self._get_current_block()
-                if current_block:
-                    current_block.instructions.append(left)
-                left = left.dest
-            if isinstance(right, (ArithmeticInst, ICmpInst, CallInst, GEPInst)):
-                current_block = self._get_current_block()
-                if current_block:
-                    current_block.instructions.append(right)
-                right = right.dest
-            _pow_is_float = (self._is_float_operand(node.left)
-                             or self._is_float_operand(node.right))
-            _pow_callee = 'nc_math_pow' if _pow_is_float else 'nc_pow_impl'
-            return CallInst(
-                dest=dest,
-                function=GlobalSymbol(name=_pow_callee),
-                arguments=[left, right]
-            )
         
         # Handle pointer dereference load: ptr @ idx
         # Generates GEP (compute address) + LoadInst (load value from address).
@@ -4919,6 +5505,17 @@ class NCToNIRConverter:
             
             return result  # Return the result Register, not the inst object
         
+        # === internal-ref: '**' power-operator lowering ===
+        # Voorheen lexete `x ** 0.5` als `x * (*0.5)` (deref) en werd het
+        # stille vermenigvuldiging. Nu: POWER-token + deze lowering.
+        #   - float-context (literal/var/call met float-type aan weerszijden):
+        #     nc_math_pow(base_bits, exp_bits) — libm pow op raw bits
+        #     (zelfde bit-semantiek als internal-ref _nc_math_pow_impl).
+        #   - int-context: __nc_ipow(base, exp) — exacte integer-macht
+        #     (acceptatie internal-ref: `2 ** 10` → 1024 zonder float-drift).
+        if op == '**':
+            return self._convert_power_expr(node)
+
         # Handle assignment: i = value
         if op == '=':
             # Check if left side is a field access (struct.field = value)
@@ -4943,7 +5540,7 @@ class NCToNIRConverter:
                 var_name = node.left.name
                 # Resolve original name to unique NIR name
                 var_name = self.ctx.original_to_unique.get(var_name, var_name)
-                # intern FIX: Transitive resolution for skip_box aliases
+                # internal-ref FIX: Transitive resolution for skip_box aliases
                 for _ in range(5):
                     next_name = self.ctx.original_to_unique.get(var_name)
                     if next_name is None or next_name == var_name:
@@ -4994,7 +5591,7 @@ class NCToNIRConverter:
         # Check if left is a Register with pointer type (e.g., variable holding a pointer)
         if isinstance(left, Register) and op in ('+', '-', 'add', 'sub'):
             var_type = self.ctx.variables.get(left.name)
-            # intern: skip_box-alias (let buf: *T = alloc(..) → temp) heeft
+            # internal-ref: skip_box-alias (let buf: *T = alloc(..) → temp) heeft
             # geen variables-entry onder de temp-naam — resolve via alias-keten.
             # MAAR: alleen voor '+'. Bij '-' is het idiom vaak ptr - ptr
             # (bv. ffi.nc:394 `(existing - lib.functions) / 80` = index via
@@ -5010,7 +5607,12 @@ class NCToNIRConverter:
                     fn_name = left_original.function.name
                 if fn_name:
                     var_type = self.func_return_types.get(fn_name)
-            if isinstance(var_type, PointerType):
+            # internal-ref (NOO-3455): str-call + string-literal is string-CONCAT,
+            # geen pointer-arithmetic: `substring(s,0,n) + "..."` had hier GEP
+            # i8 met de literal als index -> SEGV. _is_string_expr vangt literal/
+            # string-var aan de rechterkant; puur-int offset-buffers blijven GEP.
+            _str_cat = op in ('+', 'add') and self._is_string_expr(node.left, node.right)
+            if isinstance(var_type, PointerType) and not _str_cat:
                 # This is pointer arithmetic - generate GEP instead of add/sub
                 right = self._convert_expression(node.right)
                 if isinstance(right, (ArithmeticInst, ICmpInst, CallInst)):
@@ -5055,13 +5657,16 @@ class NCToNIRConverter:
             # If this is ptr + n, we want GEP not load + add
             if isinstance(left.address, Register):
                 var_type = self.ctx.variables.get(left.address.name)
-                # intern: alias-resolutie ook hier (MemoryRef-vorm van een
+                # internal-ref: alias-resolutie ook hier (MemoryRef-vorm van een
                 # ge-aliaste pointer-var).
                 if not isinstance(var_type, PointerType) and op in ('+', 'add'):
-                    # intern: alias-resolutie — maar alléén voor '+'. Bij '-'
+                    # internal-ref: alias-resolutie — maar alléén voor '+'. Bij '-'
                     # is het vaak ptr-ptr byte-diff (ffi.nc:394) → ruwe sub.
                     var_type = self._resolve_ptr_var_type(left.address) or var_type
-                if isinstance(var_type, PointerType) and op in ('+', '-', 'add', 'sub'):
+                # internal-ref (NOO-3455): zelfde guard als de Register-tak —
+                # str-var + string-literal is concat, geen byte-GEP.
+                _str_cat_mr = op in ('+', 'add') and self._is_string_expr(node.left, node.right)
+                if isinstance(var_type, PointerType) and op in ('+', '-', 'add', 'sub') and not _str_cat_mr:
                     # This is pointer arithmetic on a *T variable.
                     # The variable HOLDS a pointer (e.g., s = "Hello"; s + 1).
                     # We must LOAD the variable first to get the actual pointer value,
@@ -5334,7 +5939,7 @@ class NCToNIRConverter:
         """Convert UnaryExpressionNode to NIR instruction"""
         op = node.operator
 
-        # intern r14b: &arr[i] — adres-context lowering VÓÓR de operand-
+        # internal-ref r14b: &arr[i] — adres-context lowering VÓÓR de operand-
         # conversie. _convert_expression op de IndexExpr emit GEP+Load
         # (waarde), waarna & een MemoryRef op de geladen WAARDE maakte —
         # out-params kregen element-bezit i.p.v. adres (validator.ll
@@ -5346,7 +5951,7 @@ class NCToNIRConverter:
 
         operand = self._convert_expression(node.operand)
         
-        # intern: value-operands (-, !, ~) op een field-access (obj.f)
+        # internal-ref: value-operands (-, !, ~) op een field-access (obj.f)
         # krijgen een MemoryRef (veld-ADRES uit de GEP). Zonder load gaat
         # de generator het ADRES in de arithmetic gebruiken (sub i64 0,
         # %gep -> type-error ptr vs i64). Binary exprs laden expliciet
@@ -5371,7 +5976,7 @@ class NCToNIRConverter:
                 operand.is_addr_of = True
                 return operand
             elif isinstance(operand, GEPInst):
-                # intern r14b: &arr[i] — de GEP IS het adres (no_load=True).
+                # internal-ref r14b: &arr[i] — de GEP IS het adres (no_load=True).
                 # Vroeger viel dit door naar de lege-'addr'-tempfallback,
                 # waarna de call-site het adres alsnog laadt (load i64, i64*
                 # %gep) en de out-param het element-BEZIT kreeg i.p.v. het
@@ -5391,7 +5996,7 @@ class NCToNIRConverter:
         if op == '*':
             current_block = self._get_current_block()
 
-            # intern: *(ptr + i) — de operand is pointer-arithmetic die als
+            # internal-ref: *(ptr + i) — de operand is pointer-arithmetic die als
             # GEPInst terugkomt (nog NIET aan het blok toegevoegd; het
             # ptr-arith-pad in _convert_binary geeft de GEP terug zonder emit).
             # De GEP IS het element-adres (no_load=True). Voeg hem toe en laad
@@ -5443,7 +6048,7 @@ class NCToNIRConverter:
             return operand
         
         # For logical not, we use icmp eq with 0
-        # ('not' keyword — intern: viel eerder door naar de add-fallback = stille no-op)
+        # ('not' keyword — internal-ref: viel eerder door naar de add-fallback = stille no-op)
         if op == '!' or op == 'not':
             dest = self.ctx.new_temp()
             zero = Literal(value=0)
@@ -5504,7 +6109,7 @@ class NCToNIRConverter:
             src_type = self.ctx.variables.get(operand.name)
         
         if src_type is None:
-            # intern: NC's default is int64 HANDLES (arena/pool-pointers als
+            # internal-ref: NC's default is int64 HANDLES (arena/pool-pointers als
             # i64), geen geheugenpointers. De oude fallback verzon een
             # PointerType(i64*)-bron voor pointer-doelen, waardoor gen_bitcast
             # "bitcast i64* <i64-reg> to %S**" emittteerde — type-error en
@@ -5550,6 +6155,18 @@ class NCToNIRConverter:
             # vs a method call on a known type
             callee_obj = callee.object
             method_name = callee.field_name
+            
+            # internal-ref (F1, NC_ENUM_PACK): enum-variant-constructor
+            # EnumName::Variant(args) — bij vlag AAN en Variant heeft payload:
+            # alloceer tagged box [tag, payload...] met eigen maat (1+argc)*8.
+            # Zonder payload is het al een Literal via enum_registry (zie
+            # _convert_field_access) en komt hier niet terecht.
+            _ep = self._enum_pack_registry()
+            if _ep and hasattr(callee_obj, 'name') and callee_obj.name in _ep:
+                _variants = _ep[callee_obj.name]
+                if method_name in _variants:
+                    return self._convert_enum_pack_construct(
+                        callee_obj.name, method_name, _variants[method_name], node.arguments)
             
             # Try to determine if the field is a function pointer
             obj_type = self._get_expression_type(callee_obj)
@@ -5599,7 +6216,7 @@ class NCToNIRConverter:
                             current_block.instructions.append(converted)
                         args.append(converted.dest)
                     elif isinstance(converted, GEPInst):
-                        # intern r14b: &arr[i]-arg — emit de GEP, geef het
+                        # internal-ref r14b: &arr[i]-arg — emit de GEP, geef het
                         # dest-register (het adres) als arg (spiegel directe
                         # call-loop).
                         current_block = self._get_current_block()
@@ -5796,13 +6413,29 @@ class NCToNIRConverter:
         elif hasattr(callee, 'name'):
             # Direct function call
             func_name = callee.name
+            # internal-ref (F4, NC_RELPTR): rel-geometrie-intrinsics. Alleen bij
+            # NC_RELPTR=1; bij UIT volgen deze calls het klassieke pad
+            # (onbekende functie / normale lowering).
+            if self._relptr_enabled() and func_name == 'nc_rel_base':
+                arg0 = self._convert_expression(node.arguments[0]) \
+                    if getattr(node, 'arguments', None) else Literal(value=0)
+                if isinstance(arg0, (ArithmeticInst, ICmpInst, CallInst)):
+                    cb = self._get_current_block()
+                    if cb:
+                        cb.instructions.append(arg0)
+                    arg0 = arg0.dest
+                if arg0 is None:
+                    arg0 = Literal(value=0)
+                dest = self.ctx.new_temp(prefix="relbase")
+                return CallInst(dest=dest, function=GlobalSymbol(name="nc_rel_base"),
+                                arguments=[arg0])
 
-            # intern: pub(crate)-handhaving op de use-route. Een crate-fn
+            # internal-ref: pub(crate)-handhaving op de use-route. Een crate-fn
             # is aanroepbaar vanuit ELK bestand van de crate (alle modules +
             # de use/include-tree zelf), maar NIET uit main (gebruikerscode,
             # niet-crate) tenzij de module her-exporteert via `pub use`.
             # Zonder include-map (single-file compile) is de check een
-            # no-op — legacy/zero-break conform intern-semantiek.
+            # no-op — legacy/zero-break conform internal-ref-semantiek.
             if func_name in getattr(self, '_crate_fns', {}) and getattr(self, '_line_file_map', None):
                 call_node = getattr(node, 'callee', None)
                 call_line = getattr(getattr(call_node, 'location', None), 'line', 0) or \
@@ -5821,7 +6454,7 @@ class NCToNIRConverter:
                             if cb == _os1163.path.basename(str(getattr(self, '_main_file', ''))):
                                 if func_name not in getattr(self, '_pub_use_reexports', {}):
                                     raise SyntaxError(
-                                        f"intern: function '{func_name}' is pub(crate) "
+                                        f"internal-ref: function '{func_name}' is pub(crate) "
                                         f"to '{db}' and not re-exported (call in "
                                         f"'{cb}'). Gebruik `pub use` in de module "
                                         f"of maak de fn volledig pub."
@@ -5862,7 +6495,7 @@ class NCToNIRConverter:
                             current_block.instructions.append(converted)
                         args.append(converted.dest)
                     elif isinstance(converted, GEPInst):
-                        # intern r14b: &arr[i]-arg — emit de GEP, geef het
+                        # internal-ref r14b: &arr[i]-arg — emit de GEP, geef het
                         # dest-register (het adres) als arg (spiegel directe
                         # call-loop).
                         current_block = self._get_current_block()
@@ -5900,10 +6533,30 @@ class NCToNIRConverter:
                     is_indirect=True
                 )
 
+            # === internal-ref: arity-check op calls naar BEKENDE functies ===
+            # Een pub-fn-call met verkeerd aantal argumenten werd hiervoor
+            # STIL doorgelaten: nc_to_c _gen_call pad'de onder-arity aan met
+            # '0'-literals naar de signatuur (ndb_api_connect() werd
+            # ndb_api_connect(0, 0) -> NULL-path -> deterministische SEGV bij
+            # de gebruiker). Python geeft hiervoor een TypeError; NC geeft nu
+            # een compile-fout op de call-regel.
+            # Scope (bewust nauw, zero-break):
+            #   - alleen callee's met een BEKENDE signatuur (prescan:
+            #     _fn_arity_info; runtime-fns en externen zonder signatuur
+            #     vallen door naar het bestaande padding-mechanisme);
+            #   - over-arity = altijd fout; under-arity alleen onder het
+            #     aantal required-params (default-waarden zijn nog niet in
+            #     de taal, vandaar de aparte telling);
+            #   - self-achtige receivers zijn hier al afgehandeld: bij
+            #     method-calls met correcte arity zette de dispatch hierboven
+            #     al args=[], en local fn-calls (niet-method) hebben geen
+            #     impliciete self.
+            self._check_call_arity(func_name, node)
+
             args = []
         else:
             # Unknown callee type - convert as indirect call expression
-            # BUG FIX: str(callee) on AST nodes creates giant debug symbol names
+            # BUG FIX (internal-ref): str(callee) on AST nodes creates giant debug symbol names
             # that become undefined C symbols. Instead, try to convert callee as expression.
             callee_result = self._convert_expression(callee)
             current_block = self._get_current_block()
@@ -5921,9 +6574,9 @@ class NCToNIRConverter:
                 func_name = raw_name if raw_name and isinstance(raw_name, str) and len(raw_name) < 256 else "__nc_unknown_callable"
             args = []
         
-        # NOO-1468: sizeof(T) neemt een TYPE, geen value. De parser levert T
+        # internal-ref: sizeof(T) neemt een TYPE, geen value. De parser levert T
         # als kale IdentifierNode; nc_to_c's SIZEOF INTERCEPT resolvet de
-        # Register-naam tegen struct-sizes/primitives. Een
+        # Register-naam tegen struct-sizes/primitives (nc_to_c ~6463). Een
         # strict-undeclared-check op deze naam is een false positive (bewezen:
         # 20x sizeof(int64), sizeof(SqlColumn) in de stdlib-mass-compile).
         # Type-strictheid van sizeof-namen is een aparte toekomst-verbetering;
@@ -5934,8 +6587,39 @@ class NCToNIRConverter:
             if type(_a0).__name__ == 'IdentifierNode':
                 _sizeof_type_args.append(Register(name=str(getattr(_a0, 'name', '') or '')))
         
+        # internal-ref fix A: alloc(T, n) — de eerste arg is een TYPE-naam
+        # (i8..f64/bool/struct), geen value. De generieke arg-lus hieronder
+        # converteert elke IdentifierNode als value en internal-ref's
+        # strict-undeclared-check (23okt) weigert dan 'i32'/'f32' als
+        # undeclared identifier — vóórdat het internal-ref typed-alloc intercept
+        # (regel ~6187, dat node.arguments[0] zelf als type uitleest) kans
+        # ziet. Gevolg: typed-alloc was 23okt-28okt volledig onbruikbaar
+        # (noo138-suite 0/7). Zelfde bypass-vorm als sizeof hierboven: geef
+        # de kale naam als Register door; het intercept leest zelf de AST.
+        _typed_alloc_first_arg = False
+        if func_name == 'alloc' and len(node.arguments) == 2:
+            _a0 = node.arguments[0]
+            _a0cls = type(_a0).__name__
+            if _a0cls == 'IdentifierNode':
+                _KNOWN_DT = {'i8', 'i16', 'i32', 'i64', 'int',
+                             'f16', 'f32', 'f64', 'float', 'double', 'bool'}
+                _nm = str(getattr(_a0, 'name', '') or '')
+                if _nm in _KNOWN_DT or self.struct_registry.has(_nm):
+                    _typed_alloc_first_arg = True
+            elif _a0cls == 'UnaryExpressionNode' \
+                    and str(getattr(_a0, 'operator', '')) == '*':
+                _typed_alloc_first_arg = True
+        if _typed_alloc_first_arg:
+            _ta = node.arguments[0]
+            _ta_name = str(getattr(_ta, 'name', '') or '')
+            if not _ta_name and getattr(_ta, 'operand', None) is not None:
+                _ta_name = '*' + str(getattr(_ta.operand, 'name', '') or '')
+            args.append(Register(name=_ta_name))
+        
         # Convert additional arguments - flatten any nested expressions
         for _arg_idx, arg in enumerate(node.arguments):
+            if _typed_alloc_first_arg and _arg_idx == 0:
+                continue
             if _arg_idx < len(_sizeof_type_args):
                 args.append(_sizeof_type_args[_arg_idx])
                 continue
@@ -5948,7 +6632,7 @@ class NCToNIRConverter:
                     current_block.instructions.append(converted)
                 args.append(converted.dest)  # Use the result register
             elif isinstance(converted, GEPInst):
-                # intern r14b: &arr[i]-arg (returned door de &-lowering):
+                # internal-ref r14b: &arr[i]-arg (returned door de &-lowering):
                 # emit de GEP en gebruik het dest-register (het adres) als
                 # arg. Voorheen viel dit in de else-tak: de GEP werd NOOIT
                 # ge-emit en het kale GEPInst-object kwam in de args-lijst.
@@ -5992,15 +6676,15 @@ class NCToNIRConverter:
         # Intercept print() to dispatch to print_str or print_int
         if func_name == 'print' and node.arguments:
             first_arg = node.arguments[0]
-            # intern FIX A: untyped float-expressies (fn-call met f64-return,
+            # internal-ref FIX A: untyped float-expressies (fn-call met f64-return,
             # float-literal-aritmetiek, nc_math_* etc.) vielen door de per-
             # node-type else-keten naar print_int — de bits van een double
             # printen als %lld (4655767036515615925 i.p.v. 1830.86).
             # _is_float_operand() is het bewezen type-inferentie-mechanisme
-            # (intern/157): literals, float-vars, f64-returns uit
+            # (internal-ref/157): literals, float-vars, f64-returns uit
             # func_return_types, recursieve binaire exprs, [float]-indexering.
             # String-exprs gaan vóór: "a"+x blijft string-concat/print_str.
-            # intern FIX A: string-vars eerst (identifier zonder literal):
+            # internal-ref FIX A: string-vars eerst (identifier zonder literal):
             # let naam = "Hav"; print(naam) moet print_str blijven (de waarde
             # is een char*-pointer, print_int toont het adres als getal).
             _fa_id_name = getattr(first_arg, 'name', '')
@@ -6010,13 +6694,51 @@ class NCToNIRConverter:
             elif (type(first_arg).__name__ == 'IdentifierNode'
                     and _fa_id_name in getattr(self.ctx, 'float_vars', set())):
                 func_name = 'print_float'
+            elif (type(first_arg).__name__ == 'FieldAccessNode'
+                    and self._field_access_is_string(first_arg)):
+                # NOO-3455: print(obj.veld) met een `str`-veld viel door naar
+                # print_int -> het char*-adres als getal (4351783428 i.p.v. 'proc').
+                func_name = 'print_str'
+            elif (type(first_arg).__name__ == 'BinaryExpressionNode'
+                  and getattr(first_arg, 'operator', '') == '+'
+                  and (self._is_string_concat_side(getattr(first_arg, 'left', None))
+                       or self._is_string_concat_side(getattr(first_arg, 'right', None)))):
+                # NOO-3455: print(a + b) met a/b str-VARIABELEN (of een call met
+                # str-return) viel door naar print_int -> char*-adres als getal
+                # (105553159569816 i.p.v. '/tmp/abc'); alleen een letteraal aan
+                # de linkerkant gaf print_str. Zelfde bewijs-regel als de
+                # identifier-tak hierboven: declared annotatie > string_vars.
+                func_name = 'print_str'
+            elif (type(first_arg).__name__ == 'BinaryExpressionNode'
+                  and getattr(first_arg, 'operator', '') in _PRINT_BOOL_BINOPS):
+                # NOO-3455: print(s == "x") / print(cmp(a, b) > 0). Een
+                # vergelijking of logische operator levert int/bool, ook als er
+                # een string-literal in de expressie staat. De literal-tak
+                # hieronder stuurde dit naar print_str -> de 0/1 als char*
+                # gedefereerd = SEGV (minimalrepro probe/boolp.nc).
+                func_name = 'print_int'
+            elif (type(first_arg).__name__ in ('TERNARY_EXPRESSION',
+                                               'TernaryExpressionNode')):
+                # NOO-3455: print(cond ? a : b) — het resultaattype van een
+                # ternary wordt bepaald door de TWEE branches (a/b), NOOIT door
+                # de conditie. Een string-literal in de conditie (of in de args
+                # van een branch-call) zegt niets over het resultaattype.
+                # Bewijs pp_my.nc: print(myeq("abc","abc") ? 1 : 0) — de
+                # string-literal-branch stuurde dit naar print_str -> 0/1 als
+                # char* gedereferend = SEGV. Branches via de bewezen
+                # _is_string_concat_side (literal/annot/var/call/veld/+-nest).
+                if (self._is_string_concat_side(getattr(first_arg, 'true_expr', None))
+                        or self._is_string_concat_side(getattr(first_arg, 'false_expr', None))):
+                    func_name = 'print_str'
+                else:
+                    func_name = 'print_int'
             elif self._expr_contains_string_literal(first_arg):
-                # intern FIX (segv): een call-expr met string-literal ARGS
+                # internal-ref FIX (segv): een call-expr met string-literal ARGS
                 # (vb. __nc_datediff("d", a, b)) zegt NIETS over het retour-
                 # type — de arg-literal mag de dispatch niet naar print_str
                 # trekken (print_str(int64) = segv, bewezen t_b/t_e/t_f).
                 # Alleen non-call exprs (ternaries/casts/binaries rond
-                # literals — de oorspronkelijke intern IIf-cases) mogen
+                # literals — de oorspronkelijke internal-ref IIf-cases) mogen
                 # via literal-classificatie naar print_str.
                 _n181 = type(first_arg).__name__
                 _is_call181 = (_n181 in ('FUNCTION_CALL', 'FunctionCallNode',
@@ -6029,7 +6751,7 @@ class NCToNIRConverter:
                 func_name = 'print_float'
             else:
                 func_name = 'print_int'
-            # intern FIX A (nadrukkelijke volgorde-regels): bovenstaande
+            # internal-ref FIX A (nadrukkelijke volgorde-regels): bovenstaande
             # dekt de brede gevallen; onderstaande per-node-type checks
             # blijven als verfijning voor calls met BEKENDE semantiek
             # (str-returning builtins, NC-functies met -> str annotatie).
@@ -6046,6 +6768,8 @@ class NCToNIRConverter:
                                         'str', 'string_upper', 'string_lower',
                                         'string_trim', 'string_replace', 'str_dup',
                                         'read_file', 'read_line', 'input',
+                                        'int_to_str', 'int64_to_string',
+                                        'float_to_str', 'bool_to_str',
                                         '__nc_str_upper', '__nc_str_lower',
                                         '__nc_str_trim', '__nc_str_ltrim',
                                         '__nc_str_rtrim', '__nc_str_reverse',
@@ -6059,6 +6783,7 @@ class NCToNIRConverter:
                                         '__nc_string_substring',
                                         '__nc_string_concat', 'nc_str')
                         or callee_name.endswith('_to_string')
+                        or callee_name.endswith('_to_str')
                         or callee_name.endswith('__str__')
                         or callee_name.endswith('__repr__')
                         or callee_name.endswith('to_string')
@@ -6066,8 +6791,16 @@ class NCToNIRConverter:
                     )
                     if string_returning:
                         func_name = 'print_str'
-                # Ternary/cast-expr met string-literal in de sub-expressie
-                elif self._expr_contains_string_literal(first_arg):
+                # Ternary/cast-expr met string-literal in de sub-expressie.
+                # NOO-3455: bool-binops (==/!=/<>/&&/||) blijven print_int:
+                # de string-literal in de operand zegt niets over het
+                # int/bool-resultaat (proof boolp.nc: print(s == "ab") gaf
+                # print_str -> 0/1 als char* gedereferend, SEGV).
+                elif (not (type(first_arg).__name__ in ('TERNARY_EXPRESSION',
+                                                        'TernaryExpressionNode'))
+                      and not (type(first_arg).__name__ == 'BinaryExpressionNode'
+                               and getattr(first_arg, 'operator', '') in _PRINT_BOOL_BINOPS)
+                      and self._expr_contains_string_literal(first_arg)):
                     func_name = 'print_str'
         elif func_name == 'print' and not node.arguments:
             func_name = 'print_nl'
@@ -6075,11 +6808,11 @@ class NCToNIRConverter:
         # Create call instruction
         dest = self.ctx.new_temp()
 
-        # === intern: typed-alloc suikerlaag ===
+        # === internal-ref: typed-alloc suikerlaag ===
         # alloc(<type>, n): raw typed buffer van n <type>-elementen.
         #   - type arg: IdentifierNode ('i8'..'f64','bool','int','float',struct)
         #     of UnaryExpressionNode('*') voor pointer-elementen (*i64).
-        #   - size-arg: n = AANTAL ELEMENTEN (niet bytes; intern-semantiek).
+        #   - size-arg: n = AANTAL ELEMENTEN (niet bytes; internal-ref-semantiek).
         # Lowering: noodle_alloc(n * sizeof(T)) + CallInst.result_type =
         # PointerType(T) → GEP/load/store gebruiken het echte element-type
         # (nc_to_c OPT-002-pad), var_type in _convert_let = PointerType(T).
@@ -6159,7 +6892,7 @@ class NCToNIRConverter:
                             arguments=[_bytes_reg],
                             result_type=_ta_result_type
                         )
-                        # intern warning-register: laat typecheck-pad weten
+                        # internal-ref warning-register: laat typecheck-pad weten
                         # dat deze call-site een typed buffer maakt.
                         try:
                             self._typed_alloc_sites[dest.name] = _tspec
@@ -6177,7 +6910,7 @@ class NCToNIRConverter:
         # Typed-alloc is afgehandeld bovenaan (vroege return); dit pad is
         # alleen voor alloc(n)/alloc_bytes(n)/gewone calls.
 
-        # === intern: alloc(n) = n int64 ELEMENTEN ===
+        # === internal-ref: alloc(n) = n int64 ELEMENTEN ===
         # alloc(n) → noodle_alloc((n+2)*8): n elementen + 2 legacy GEP-header
         # slots (C-backend GEP emits idx+2 sinds oudsher; array literals doen
         # dit al: (2+n)*8). alloc_bytes(n) → noodle_alloc(n) raw bytes.
@@ -6194,6 +6927,27 @@ class NCToNIRConverter:
                 current_block.instructions.append(ArithmeticInst(
                     dest=bytes_reg, opcode='mul',
                     operand1=hdr_reg, operand2=Literal(value=8)))
+            # internal-ref (F6 Gate-1): bij NC_BOUNDS=1 de [len][cap]-header van
+            # alloc(n)-arrays vullen via nc_alloc_hdr_init(ptr, n). Root
+            # cause 18nov: alloc(n) reserveert n+2 slots (legacy GEP-header)
+            # maar calloc laat hdr[0]/hdr[1] op 0 — de NC_BOUNDS-check leest
+            # hdr[0] als lengte -> ELKE index "schending" -> fallback
+            # element 0 -> stil verkeerde output (graphbfs total=0 i.p.v.
+            # 26.163.200; 820.000 vals-positieve schendingen). Array-
+            # literals schrijven de header al wel; dit aligneert alloc()
+            # met dat contract, alléén achter de vlag (additief).
+            import os as _os
+            if _os.environ.get("NC_BOUNDS", "0") == "1" and dest is not None:
+                cb = self._get_current_block()
+                if cb is not None:
+                    cb.instructions.append(CallInst(
+                        dest=dest,
+                        function=GlobalSymbol(name="noodle_alloc"),
+                        arguments=[bytes_reg]))
+                    cb.instructions.append(CallInst(
+                        function=GlobalSymbol(name="nc_alloc_hdr_init"),
+                        arguments=[dest, args[0]]))
+                return dest
             call_inst = CallInst(
                 dest=dest,
                 function=GlobalSymbol(name="noodle_alloc"),
@@ -6206,7 +6960,7 @@ class NCToNIRConverter:
                 arguments=args
             )
         else:
-            # === intern FIX C (NIR-niveau): nc_str(float_bits) → __nc_format_f64 ===
+            # === internal-ref FIX C (NIR-niveau): nc_str(float_bits) → __nc_format_f64 ===
             # nc_str() formatteert %lld van zijn arg; voor bewezen float-args
             # (f64-var, float-expr, f64-call-return) moet dat __nc_format_f64
             # zijn (1830.86 i.p.v. 4655767036515615925). Redirect al op
@@ -6218,13 +6972,13 @@ class NCToNIRConverter:
                 from noodle_lang.errors import SourceLocation as _SL
                 func_name = '__nc_format_f64'
                 node.arguments.append(_NLN(0, _SL(0, 0, 0)))
-            # === intern FIX B: nc_math_* bit-semantiek args ===
+            # === internal-ref FIX B: nc_math_* bit-semantiek args ===
             # De nc_math_-runtime implementeert de double-wiskunde op de
             # RAW BITS (memcpy in/out), dus int-literal args (nc_math_pow(10,2)
-            # denormaal-bits 10 = 4.94e-323, pow wordt dan 1.0 STIL FOUT) moeten
+            # → bits 10 = denormaal 4.94e-323 → pow ≈ 1.0 STIL FOUT) moeten
             # naar IEEE754 double-bits literal worden gepromoot. Conformeert
             # untyped int-literals aan de float-context van de callee —
-            # zelfde familie als intern (gemengde expressies) maar dan voor
+            # zelfde familie als internal-ref (gemengde expressies) maar dan voor
             # call-args. _is_float_operand dekt vars/exprs; dit pad zet
             # LITERALS om (bare NumberLiteralNode met int-value).
             _NC_MATH_FNS = ('nc_math_pow', 'nc_math_sqrt', 'nc_math_sin',
@@ -6295,6 +7049,15 @@ class NCToNIRConverter:
         if hasattr(obj, 'name') and obj.name in self.enum_registry:
             enum_variants = self.enum_registry[obj.name]
             if field_name in enum_variants:
+                # internal-ref (F1, NC_ENUM_PACK): unit-variant van een
+                # payload-enum krijgt een tag-only box (8B) i.p.v. een kale
+                # Literal — zodat de variant overal als pointer door het
+                # zelfde dispatch-pasd kan (get(s,0) = tag). Alleen bij
+                # vlag AAN én alléén voor enums mét payload-varianten.
+                _ep = self._enum_pack_registry()
+                if _ep and obj.name in _ep and field_name in _ep[obj.name]:
+                    return self._convert_enum_pack_construct(
+                        obj.name, field_name, _ep[obj.name][field_name], [])
                 # This is an enum variant - return the literal value
                 return Literal(value=enum_variants[field_name])
         
@@ -6330,7 +7093,7 @@ class NCToNIRConverter:
             obj_type = unwrapped_type
             field_idx = obj_type.flattened_field_index(field_name)
             if field_idx is not None:
-                # intern fase-2: priv-veld toegangscheck (module-privacy).
+                # internal-ref fase-2: priv-veld toegangscheck (module-privacy).
                 self._check_field_privacy(obj_type, field_name, node, access_kind="read")
                 # Generate GEP instruction
                 gep_dest = self.ctx.new_temp(prefix="gep")                
@@ -6351,12 +7114,12 @@ class NCToNIRConverter:
                         if intermediate_type.startswith('*'):
                             needs_load = True
                     elif isinstance(intermediate_type, StructType):
-                        # intern: de instantiator slaat geneste struct-velden
+                        # internal-ref: de instantiator slaat geneste struct-velden
                         # ALS POINTER op (store [%gep], [%inner]) maar de
                         # flattened-GEP behandelde het slot als inline basis.
                         # Eerst de pointer LADEN, dan pas de volgende level
                         # GEP-en (zelfde mechanisme als PointerType-velden).
-                        # intern: MAAR allleen bij echte geneste chains
+                        # internal-ref: MAAR allleen bij echte geneste chains
                         # (obj is zelf FieldAccess). Bij ArrayIndex-basis
                         # (rows[i].field) bevat het slot een WAARDE (C-helpers
                         # bouwen rijen, geen 926-instantiator) - de extra load
@@ -6396,7 +7159,7 @@ class NCToNIRConverter:
                 return MemoryRef(address=gep_dest)
         
         # Fallback for untyped field access.
-        # intern: When type resolution fails, we try to find the field index
+        # internal-ref: When type resolution fails, we try to find the field index
         # by searching the struct_registry. Previously this picked the FIRST
         # struct with a matching field name — which is WRONG when multiple
         # structs share field names (e.g. 'name' exists in AstNode, SqlColumn,
@@ -6422,13 +7185,13 @@ class NCToNIRConverter:
                 candidates.sort(key=lambda c: c[2], reverse=True)
                 fallback_idx = candidates[0][1]
                 import sys as _sys
-                print(f"WARNING intern: field '{field_name}' found in {len(candidates)} structs "
+                print(f"WARNING internal-ref: field '{field_name}' found in {len(candidates)} structs "
                       f"({[c[0] for c in candidates]}), using '{candidates[0][0]}' idx {fallback_idx}. "
                       f"Add type annotation to resolve.", file=_sys.stderr)
         
         if fallback_idx is None:
             import sys as _sys
-            print(f"ERROR intern: Cannot resolve field '{field_name}' — not found in any struct. "
+            print(f"ERROR internal-ref: Cannot resolve field '{field_name}' — not found in any struct. "
                   f"Type resolution failed and no struct has this field.", file=_sys.stderr)
             fallback_idx = 0  # Last resort: use offset 0 (will read wrong field)
         
@@ -6558,7 +7321,7 @@ class NCToNIRConverter:
                     return resolved
             return var_type
         
-        # Case 1b: function call (mk(3).b) — resolve via the
+        # Case 1b (internal-ref): function call (mk(3).b) — resolve via the
         # func_return_types registry. Zonder dit geval returned de resolver
         # None en viel _convert_field_access door naar de stille
         # new_temp("field")-fallback: de CallInst werd NOOIT geëmit,
@@ -6646,15 +7409,41 @@ class NCToNIRConverter:
         
         return None
     
-    def _warn_typed_alloc_store_mismatch(self, var_name: str, value_node: Any) -> None:
-        """intern punt 3: compile-time waarschuwing bij evident type-mismatch
-        op store naar typed-alloc buffer (alloc(T, n)).
+    def _typed_alloc_mismatch_error(self, var_name: str, buffer_tspec: str,
+                                    value_desc: str, location: Any) -> SyntaxError:
+        """internal-ref: harde compile-error voor evident type-mismatch op store
+        naar typed-alloc buffer. Volgt het internal-ref-foutformaat."""
+        loc_node = getattr(location, 'location', None) or location
+        loc = getattr(loc_node, 'line', 0) or 0
+        col = getattr(loc_node, 'column', 0) or 0
+        fname = getattr(loc_node, 'file', '') or ''
+        where = f"{fname}:{loc}" + (f":{col}" if col else "") if fname else f"line {loc}"
+        return SyntaxError(
+            f"internal-ref: type mismatch op store naar typed buffer at {where}: "
+            f"{value_desc} in alloc({buffer_tspec})-buffer '{var_name}' — "
+            f"NC doet GEEN impliciete conversie op typed buffers (de waarde "
+            f"leest stil terug als 0). Gebruik een literal van het juiste "
+            f"type (7.0 i.p.v. 7) of een expliciete cast: (float)x / "
+            f"waarde-annotatie `let v: float = x`."
+        )
 
-        Bewezen risico (20aug): int-literal in f32-buffer (en float-literal in
-        i32-buffer) schrijft niets zinnigs — readback geeft stil 0. Er is geen
-        impliciete conversie. We waarschuwen alléén bij évidente mismatches
-        (float-literal/-expressie -> int-buffer, int-literal -> float-buffer);
-        onbekende expressie-types blijven stil (geen false positives).
+    def _warn_typed_alloc_store_mismatch(self, var_name: str, value_node: Any) -> None:
+        """internal-ref (was internal-ref punt 3): compile-time check bij store naar
+        typed-alloc buffer (alloc(T, n)).
+
+        Bewezen risico (20aug): int-literal in f32-buffer (en float in
+        i32-buffer) schrijft niets zinnigs — readback geeft stil 0. Er is
+        geen impliciete conversie. Sinds internal-ref (29okt) zijn EVIDENTE
+        mismatches een HARDE compile-error (Michaels vraag: memory-safe-
+        claim hard maken; een warning bleef onzichtbaar onder build-ruis):
+          - int-literal  -> float-buffer  : hard error
+          - float-literal -> int-buffer   : hard error
+          - float-expressie -> int-buffer : hard error (_is_float_operand,
+            bewezen inferentie internal-ref/157)
+          - int-expressie -> float-buffer (non-literal): WARNING (int-
+            inferentie op fn-calls is nog niet bewezen betrouwbaar; geen
+            false-positive hard errors op twijfelgevallen).
+        Onbekende expressie-types blijven stil. Hard error nooit stil 0.
         """
         _tspec = getattr(self, '_typed_alloc_vars', {}).get(var_name)
         if not _tspec:
@@ -6664,33 +7453,45 @@ class NCToNIRConverter:
         _INT = {'i8', 'i16', 'i32', 'i64', 'int'}
         if _base not in _FLOAT and _base not in _INT:
             return
-        # 1) NumberLiteralNode: evident, direct classificeren
+        # 1) NumberLiteralNode: evident, direct classificeren -> hard error
         _val = getattr(value_node, 'value', None)
         if _val is not None and not isinstance(_val, bool) \
                 and isinstance(_val, (int, float)):
             _is_float_lit = isinstance(_val, float)
             if _base in _FLOAT and not _is_float_lit:
-                import sys as _sys
-                print(f"WARNING intern: int literal {_val} stored into "
-                      f"alloc({_base}) buffer '{var_name}' — no implicit "
-                      f"conversion (readback can be 0); use a float literal",
-                      file=_sys.stderr)
+                raise self._typed_alloc_mismatch_error(
+                    var_name, _base, f"int-literal {_val}", value_node)
             elif _base in _INT and _is_float_lit:
-                import sys as _sys
-                print(f"WARNING intern: float literal {_val} stored into "
-                      f"alloc({_base}) buffer '{var_name}' — no implicit "
-                      f"conversion (fraction is lost; readback can be 0)",
-                      file=_sys.stderr)
+                raise self._typed_alloc_mismatch_error(
+                    var_name, _base, f"float-literal {_val}", value_node)
             return
-        # 2) Andere expressies: alleen float->int-buffer (via bestaande
-        #    float-detectie); int->float bij non-literal laat ik stil (te
-        #    veel false positives: fn-calls, unknown types).
+        # 2) float-expressie -> int-buffer: hard error (breuk gaat verloren,
+        #    readback kan 0 zijn; _is_float_operand = bewezen mechanisme)
         if _base in _INT and self._is_float_operand(value_node):
-            import sys as _sys
-            print(f"WARNING intern: float-valued expression stored into "
-                  f"alloc({_base}) buffer '{var_name}' — no implicit "
-                  f"conversion (fraction is lost; readback can be 0)",
-                  file=_sys.stderr)
+            raise self._typed_alloc_mismatch_error(
+                var_name, _base, "float-waardige expressie", value_node)
+        # 3) int-expressie -> float-buffer: hard error alléén bij bewezen
+        #    int (_is_int_operand: int-literal/type/fn-return/cast). Twijfel
+        #    (onbekend type) = geen error: geen false positives, maar ook
+        #    hier NOOIT stil door laten gaan zonder signaal — twijfelgevallen
+        #    krijgen een warning.
+        if _base in _FLOAT:
+            if self._is_int_operand(value_node):
+                raise self._typed_alloc_mismatch_error(
+                    var_name, _base, "int-waardige expressie", value_node)
+            # twijfel-warning alleen voor NIET-geclassificeerde expressies:
+            # bewezen float (_is_float_operand) is legaal en moet stil zijn.
+            if not self._is_float_operand(value_node) \
+                    and type(value_node).__name__ != 'NumberLiteralNode':
+                _vn = type(value_node).__name__
+                if _vn in ('IdentifierNode', 'BinaryExpressionNode',
+                           'FunctionCallNode', 'CallExpressionNode'):
+                    import sys as _sys
+                    print(f"WARNING internal-ref: mogelijk int-waardige expressie "
+                          f"stored into alloc({_base})-buffer '{var_name}' — "
+                          f"geen impliciete conversie (readback kan 0 zijn); "
+                          f"cast expliciet met (float)x als dit de bedoeling is",
+                          file=_sys.stderr)
 
     def _convert_index_assignment(self, index_node: Any, value_node: Any) -> Optional[StoreInst]:
         """
@@ -6700,7 +7501,7 @@ class NCToNIRConverter:
         """
         current_block = self._get_current_block()
         
-        # intern punt 3: compile-time mismatch-waarschuwing op stores naar
+        # internal-ref punt 3: compile-time mismatch-waarschuwing op stores naar
         # typed-alloc buffers (vóór conversie; alleen identifier-bases).
         try:
             from noodle_lang.parser_new import IdentifierNode as _IdN
@@ -6756,10 +7557,16 @@ class NCToNIRConverter:
                     # Array type annotation like [int], [float] → NoodleArray with header
                     is_raw_pointer_store = False
                 elif raw_ta.startswith('*') or raw_ta in ('*int8', '*i64', '*i8', '*void', '*char'):
-                    is_raw_pointer_store = True
+                    # internal-ref: *T-FUNCTIE-PARAMS volgen de interprocedurale
+                    # handle-bewijsing (spiegel van het read-pad in
+                    # _convert_array_index): élke zichtbare call-site geeft een
+                    # [T]-let-handle → +2 header-GEP; locale *T-lets en
+                    # niet-bewezen params blijven raw (status quo).
+                    is_raw_pointer_store = not (var_name in getattr(self, '_current_params', set())
+                                                and (self.ctx.current_function, var_name) in getattr(self, '_interproc_handle_params', set()))
                 elif var_name in self._skip_box_params and var_name in getattr(self, '_current_params', set()):
-                    # intern: idem load-pad — interprocedurale bewijzing.
-                    # internb: idem P12-collisie-guard met _current_params.
+                    # internal-ref: idem load-pad — interprocedurale bewijzing.
+                    # internal-refb: idem P12-collisie-guard met _current_params.
                     if (self.ctx.current_function, var_name) in self._interproc_raw_params:
                         is_raw_pointer_store = True
                     else:
@@ -6777,7 +7584,7 @@ class NCToNIRConverter:
                 if field_name in POINTER_FIELDS:
                     is_raw_pointer_store = True
                 else:
-                    # intern (14aug): struct field met pointer type = raw buffer, geen
+                    # internal-ref (14aug): struct field met pointer type = raw buffer, geen
                     # NoodleArray header. Zelfde fix als _convert_array_index_addr read-pad.
                     try:
                         ft = self._resolve_field_access_type(array_expr)
@@ -6821,7 +7628,26 @@ class NCToNIRConverter:
                                 gep_source_type = pointee
                 elif isinstance(array_expr, FieldAccessNode):
                     field_name = getattr(array_expr, 'field_name', '')
-                    if field_name in ('data',):
+                    # NOO-3455 (poort 4, collections.nc list_append): de naam-heuristiek
+                    # 'data' = I8 gaf hier BYTE-grootte terwijl het LEES-pad
+                    # (_convert_array_index, zelfde expressie) het echte veldtype
+                    # opzoekt en 8-byte slots gebruikt. Gevolg: `list.data[list.length]
+                    # = element` (data: **void) schreef 1 byte op (char*)data + length
+                    # (byte-offset) -> gelezen waarde weg / buffer-overschrijding.
+                    # Eerst het echte pointee-type; alleen bij ONBEKEND type de
+                    # naam-heuristiek (StringBuffer.data is *int8).
+                    _fpt = self._lookup_field_pointee_type(array_expr)
+                    if _fpt is not None:
+                        from noodlecore.nir.ast import PointerType as _PT, PrimitiveTypeNode as _PN
+                        if isinstance(_fpt, _PT):
+                            # **T / **void: pointer-slots van 8 bytes
+                            gep_source_type = PrimitiveTypeNode(PrimitiveType.I64)
+                        elif isinstance(_fpt, (_PN, PrimitiveType)):
+                            gep_source_type = _fpt if isinstance(_fpt, _PN) else PrimitiveTypeNode(_fpt)
+                        else:
+                            # struct-elementen: laat de C-backend via source_type schalen
+                            gep_source_type = _fpt
+                    elif field_name in ('data',):
                         gep_source_type = PrimitiveTypeNode(PrimitiveType.I8)
             except (ImportError, AttributeError):
                 pass
@@ -6833,7 +7659,8 @@ class NCToNIRConverter:
             dest=gep_dest,
             base_ptr=array_ptr,
             source_type=gep_source_type,
-            indices=[gep_index]
+            indices=[gep_index],
+            bounds_check=(not is_raw_pointer_store)  # internal-ref: container-subscript
         )
         if current_block:
             current_block.instructions.append(gep)
@@ -6873,12 +7700,12 @@ class NCToNIRConverter:
         # Convert the operand to get the pointer value
         ptr_result = self._convert_expression(operand)
 
-        # intern: *(ptr + i) = value — de operand is pointer-arithmetic die
+        # internal-ref: *(ptr + i) = value — de operand is pointer-arithmetic die
         # als GEPInst terugkomt (nog NIET aan het blok toegevoegd). De GEP is
         # het element-adres; emit de GEP en store naar diens dest. Vóór deze
         # fix werd MemoryRef(address=GEPInst) gebouwd, waar de C-backend geen
         # addr_name uit kon afleiden → 8-byte *(int64_t*) store op een
-        # byte-GEP-adres → heap-corruptie / 0xC0000005 (intern/1052/1053).
+        # byte-GEP-adres → heap-corruptie / 0xC0000005 (internal-ref/1052/1053).
         if isinstance(ptr_result, GEPInst):
             if current_block:
                 current_block.instructions.append(ptr_result)
@@ -7010,7 +7837,7 @@ class NCToNIRConverter:
                 current_block.instructions.append(load_arr_inst)
             array_addr = load_arr_dest
         elif isinstance(array, CallInst):
-            # intern r8: call-base (chars(x)[0], getopt.ll) — de CallInst
+            # internal-ref r8: call-base (chars(x)[0], getopt.ll) — de CallInst
             # is door _convert_expression nog NIET toegevoegd aan het blok
             # (alleen geretourneerd), terwijl de GEP hieronder ernaar
             # verwijst. Eerst appenden, anders 'forward referenced'.
@@ -7028,7 +7855,7 @@ class NCToNIRConverter:
         except ImportError:
             CastExpressionNode = ()
         if isinstance(node.array, CastExpressionNode):
-            # intern r8: (expr as *T)[i] — een cast produceert een RAW
+            # internal-ref r8: (expr as *T)[i] — een cast produceert een RAW
             # pointer (bitcast op handle/adres), GEEN NoodleArray met
             # [len,cap]-header. +2 adjust leest hier element i+2 (ffi.nc:
             # (ptr as *float32)[0] las slot 2). Raw GEP zonder header.
@@ -7039,7 +7866,7 @@ class NCToNIRConverter:
             if raw_ta.startswith('*') or raw_ta in ('*int8', '*i64', '*i8', '*void', '*char'):
                 is_raw_pointer = True
         elif isinstance(node.array, FieldAccessNode):
-            # intern (14aug): struct field met pointer type (bv ix.doc_lens: *int64)
+            # internal-ref (14aug): struct field met pointer type (bv ix.doc_lens: *int64)
             # is een raw buffer (noodle_alloc), GEEN NoodleArray met [len,cap] header.
             # Zonder deze check kreeg ix.doc_lens[rowid-1] een +2 header offset
             # -> heap-buffer-overflow bij schrijven op de laatste slots.
@@ -7058,7 +7885,7 @@ class NCToNIRConverter:
         # Without this, items[1] overlaps items[0]'s fields.
         struct_elem_size = 1
         resolved_elem_type = self._resolve_field_access_type(node.array)
-        # intern: typed-alloc var (alloc(Point, n)) zonder annotatie —
+        # internal-ref: typed-alloc var (alloc(Point, n)) zonder annotatie —
         # dtype staat in _typed_alloc_vars.
         _ta_gep_src = None
         if resolved_elem_type is None and isinstance(node.array, IdentifierNode):
@@ -7106,7 +7933,7 @@ class NCToNIRConverter:
         
         # GEP to element address (no load!)
         gep_dest = self.ctx.new_temp(prefix="gep_addr")
-        # intern r8: cast-base ((p as *T)[i]) — gebruik de pointee van de
+        # internal-ref r8: cast-base ((p as *T)[i]) — gebruik de pointee van de
         # cast als GEP source_type, anders default de GEP naar i64-slots
         # (ffi.nc: gep i64, i64* %cast_float_ptr leest 8 bytes i.p.v. float).
         _cast_gep_src = None
@@ -7130,7 +7957,7 @@ class NCToNIRConverter:
         if current_block:
             current_block.instructions.append(gep)
         
-        # intern r14b: is_addr_of zetten — field-access op arr[i] laadt de
+        # internal-ref r14b: is_addr_of zetten — field-access op arr[i] laadt de
         # waarde via deze MemoryRef (correct), maar een &arr[i]-call-arg
         # moet het ADRES doorgeven (unary &-pad stuurt hier naartoe).
         return MemoryRef(address=gep_dest, is_addr_of=True)
@@ -7201,7 +8028,7 @@ class NCToNIRConverter:
                 current_block.instructions.append(load_arr_inst)
             array_addr = load_arr_dest
         elif isinstance(array, CallInst):
-            # intern r8: call-base (chars(x)[0]) — CallInst eerst appenden
+            # internal-ref r8: call-base (chars(x)[0]) — CallInst eerst appenden
             # (mirror van _convert_array_index_addr), anders forward-referenced GEP.
             current_block = self._get_current_block()
             if current_block:
@@ -7228,8 +8055,17 @@ class NCToNIRConverter:
             # This handles self[0] in impl string methods like is_alpha, is_digit, etc.
             if not is_string_index and isinstance(node.array, IdentifierNode):
                 var_name = getattr(node.array, 'name', '')
+                # NOO-3455 (5dec): een var/param met een ARRAY-annotatie ([str],
+                # [int64]) is nooit een string-index. ctx.string_vars is een
+                # bare-name-set over de hele link-unit: zodra een willekeurige
+                # module een str-var/param met dezelfde naam heeft (file.nc: `a`),
+                # werd arr[i] op een [str]-PARAM verlaagd tot
+                # __builtin_string_char_code(arr, i) -> header-bytes als element.
+                _raw_ta_si = str(self._raw_type_annotations.get(var_name, '') or '').strip()
+                if _raw_ta_si.startswith('['):
+                    is_string_index = False
                 # Check string_vars set (variables declared/annotated as string)
-                if var_name in self.ctx.string_vars:
+                elif var_name in self.ctx.string_vars:
                     is_string_index = True
                 # Check if the variable's registered type is "string" (impl_target for self)
                 elif var_name in self.ctx.variables:
@@ -7252,7 +8088,7 @@ class NCToNIRConverter:
                 CastExpressionNode = ()
             
             if isinstance(node.array, CastExpressionNode):
-                # intern r8: cast-base = raw pointer, geen NoodleArray-header
+                # internal-ref r8: cast-base = raw pointer, geen NoodleArray-header
                 is_raw_pointer = True
             elif isinstance(node.array, IdentifierNode):
                 var_name = getattr(node.array, 'name', '')
@@ -7262,13 +8098,19 @@ class NCToNIRConverter:
                     # Array type annotation like [int], [float] → NoodleArray with header
                     is_raw_pointer = False
                 elif raw_ta.startswith('*') or raw_ta in ('*int8', '*i64', '*i8', '*void', '*char'):
-                    is_raw_pointer = True
+                    # internal-ref: *T-FUNCTIE-PARAMS volgen de interprocedurale
+                    # handle-bewijsing: élke zichtbare call-site geeft een
+                    # [T]-let-handle (of cast daarvan) → +2 header-GEP (de
+                    # caller geeft immers de NoodleArray-handle door). Locale
+                    # *T-lets en niet-bewezen params blijven raw (status quo).
+                    is_raw_pointer = not (var_name in getattr(self, '_current_params', set())
+                                          and (self.ctx.current_function, var_name) in getattr(self, '_interproc_handle_params', set()))
                 elif var_name in self._skip_box_params and var_name in getattr(self, '_current_params', set()):
-                    # intern: untyped array-params volgen de interprocedurale
+                    # internal-ref: untyped array-params volgen de interprocedurale
                     # bewijzing — élke call-site geeft een bewijsbaar raw arg
                     # (alloc-afgeleid/*T) ⇒ raw-GEP (geen +2 header), anders
-                    # NoodleArray-handle (+2, intern/131 conservatief).
-                    # internb: _skip_box_params is een bare-name set over de
+                    # NoodleArray-handle (+2, internal-ref/131 conservatief).
+                    # internal-refb: _skip_box_params is een bare-name set over de
                     # hele link-unit — een main-let met dezelfde naam als een
                     # param van een ándere fn mag hier niet invallen (P12:
                     # let a collisie met first_neg(a)) → kwalificeer met
@@ -7291,6 +8133,26 @@ class NCToNIRConverter:
                 # NoodleArray handles (with +2 header) are only used via variables, not fields.
                 field_name = getattr(node.array, 'field_name', '')
                 is_raw_pointer = True
+                # NOO-3455: asymmetrie met het store-pad (_convert_array_index
+                # store-tak): daar is een field alleen raw bij POINTER_FIELDS
+                # ('data') of een *T/PointerType-annotatie; een [T]-veld krijgt
+                # +2 (NoodleArray-handle uit alloc()). Het read-pad nam ALTIJD
+                # raw -> q.items[i] = 42 (schrijft op +2) en daarna q.items[i]
+                # lezen (leest op +0) gaf 0/rommel (multiprocessing.nc Queue).
+                # Nu dezelfde regel aan beide kanten: [T]-veld = handle (+2),
+                # *T/'data'/onbekend = raw (status quo).
+                try:
+                    _fa_base = self._resolve_field_access_type(node.array.object)
+                    if isinstance(_fa_base, PointerType):
+                        _fa_base = _fa_base.pointee_type
+                    elif isinstance(_fa_base, str):
+                        _fa_base = self._resolve_type_to_struct(_fa_base.lstrip('*'))
+                    if isinstance(_fa_base, StructType):
+                        _fa_raw = self.struct_registry.raw_field_types.get(_fa_base.name, {}).get(field_name, '')
+                        if str(_fa_raw).strip().startswith('['):
+                            is_raw_pointer = False
+                except Exception:
+                    pass
                 # Try to determine the field's pointee type for correct GEP element size
                 self._current_array_field = field_name  # used below for gep_source_type
         except (ImportError, AttributeError):
@@ -7398,7 +8260,7 @@ class NCToNIRConverter:
                 except ImportError:
                     CastExpressionNode = ()
                 if isinstance(node.array, CastExpressionNode):
-                    # intern r8: cast pointee is de GEP element-type
+                    # internal-ref r8: cast pointee is de GEP element-type
                     _tt = self._convert_type(node.array.target_type)
                     if isinstance(_tt, PointerType):
                         _pt = _tt.pointee_type
@@ -7449,7 +8311,8 @@ class NCToNIRConverter:
             dest=gep_dest,
             base_ptr=array_addr,
             source_type=gep_source_type,
-            indices=[index]
+            indices=[index],
+            bounds_check=(not is_raw_pointer)  # internal-ref: container-subscript
         )
         if current_block:
             current_block.instructions.append(gep)
@@ -7498,7 +8361,7 @@ class NCToNIRConverter:
             pointee_type = self._convert_type(pointee_str)
             if pointee_type is None:
                 pointee_type = PrimitiveTypeNode(PrimitiveType.I64)  # Default to i64
-            # intern: behoud PointerType. Eerdere WIP-collapse (return kale
+            # internal-ref: behoud PointerType. Eerdere WIP-collapse (return kale
             # StructType) maakte *MemoryBlock tot een by-VALUE type:
             # (a) flattened_field_index exp_andeerde pointer-velden van
             #     andere structs by-value (prev kreeg index 6 i.p.v. 3),
@@ -7553,7 +8416,7 @@ class NCToNIRConverter:
             'f16': PrimitiveType.F16,
             'f32': PrimitiveType.F32,
             'f64': PrimitiveType.F64,
-            # intern: NoodleCore long-form type names (used in .nc source)
+            # internal-ref: NoodleCore long-form type names (used in .nc source)
             # These map to the same primitives so _convert_type("*int8") → PointerType(I8) works
             'int8': PrimitiveType.I8,
             'int16': PrimitiveType.I16,
@@ -7669,7 +8532,11 @@ class NCToNIRConverter:
         self.ctx.extern_functions.append({
             'name': name,
             'params': params,
-            'return_type': return_type
+            'return_type': return_type,
+            # internal-ref (internal-ref): is_variadic doorsluizen naar de
+            # C-generator zodat `extern fn f(a: T, ...)` ook als variadic
+            # gedeclareerd wordt (was alleen een naam-lijstje in nc_to_c).
+            'is_variadic': bool(getattr(node, 'is_variadic', False)),
         })
         
         return None
@@ -7720,6 +8587,111 @@ class NCToNIRConverter:
         # Enum definitions don't generate code in the current implementation
         return None
     
+    # ------------------------------------------------------------------
+    # internal-ref (F4): relative references achter NC_RELPTR=1
+    # ------------------------------------------------------------------
+
+    def _relptr_enabled(self) -> bool:
+        import os
+        return os.environ.get("NC_RELPTR", "0") == "1"
+
+    def _rel_fields_registry(self) -> dict:
+        """struct_naam -> {veldnaam -> brengt niets bij} - alleen aanwezigheid
+        telt (veld is een rel-offset-veld). Leeg bij vlag UIT."""
+        if not self._relptr_enabled():
+            return {}
+        if getattr(self, '_rel_fields_cache', None) is None:
+            self._rel_fields_cache = {}
+        return self._rel_fields_cache
+
+    # ------------------------------------------------------------------
+    # internal-ref (F1): variable-sized enums achter NC_ENUM_PACK=1
+    # ------------------------------------------------------------------
+    
+    def _enum_pack_enabled(self) -> bool:
+        import os
+        return os.environ.get("NC_ENUM_PACK", "0") == "1"
+    
+    def _enum_pack_registry(self) -> dict:
+        """enum_naam -> {variant_naam -> tag(int)} alléén voor payload-enums,
+        alléén bij NC_ENUM_PACK=1. Lege dict bij vlag UIT (geen enkele
+        codegen-wijziging)."""
+        if not self._enum_pack_enabled():
+            return {}
+        if getattr(self, '_enum_pack_cache', None) is None:
+            self._enum_pack_cache = {}
+        return self._enum_pack_cache
+    
+    def _register_enum_pack(self, program_ast: Any) -> None:
+        """First pass: verzamel payload-enums (varianten mét payload_types)
+        in het pack-registry. Tag = variant-index (gelijk aan enum_registry),
+        zodat bestaande Type::Variant-lookups dezelfde waarde zien."""
+        if not self._enum_pack_enabled():
+            return
+        reg = self._enum_pack_registry()
+        for statement in program_ast.statements:
+            if not hasattr(statement, 'variants') or not hasattr(statement, 'name'):
+                continue
+            payload_variants = {}
+            has_payload = False
+            for idx, variant in enumerate(statement.variants):
+                if not hasattr(variant, 'name'):
+                    continue
+                payload = getattr(variant, 'payload_types', None)
+                if payload is not None:
+                    has_payload = True
+                payload_variants[variant.name] = idx
+            if has_payload:
+                reg[statement.name] = payload_variants
+    
+    def _convert_enum_pack_construct(self, enum_name: str, variant_name: str,
+                                     tag: int, arguments) -> Any:
+        """EnumName::Variant(args) bij NC_ENUM_PACK=1:
+        tagged box [tag, payload...] met eigen maat (1+argc)*8 — de variant
+        betaalt alleen wat hij is (F1/Goose A4), niet de max-vorm.
+        internal-ref: de box komt via een noodle_alloc-CALL, niet via AllocInst —
+        AllocInsts hoist de C-generator naar functie-start, waardoor een
+        construct in een loop EEN gedeelde box geeft (aliasing: alle slots
+        wijzen naar dezelfde 3 boxen — bewezen in de A/B-meting). Een call
+        alloceert per executie een verse box. Raw bytes (alloc_bytes-stijl):
+        géén +2 GEP-header, GEP-index hieronder is absoluut."""
+        current_block = self._get_current_block()
+        dest = self.ctx.new_temp(prefix=f"{enum_name.lower()}_{variant_name.lower()}")
+        size = (1 + len(arguments)) * 8
+        call_inst = CallInst(
+            dest=dest,
+            function=GlobalSymbol(name="noodle_alloc"),
+            arguments=[Literal(value=size)]
+        )
+        if current_block:
+            current_block.instructions.append(call_inst)
+        # slot 0 = tag
+        gep_tag = self.ctx.new_temp(prefix="ep_tag")
+        gep0 = GEPInst(dest=gep_tag, base_ptr=dest,
+                       source_type=PrimitiveTypeNode(primitive=PrimitiveType.I64),
+                       indices=[Literal(value=0)])
+        store_tag = StoreInst(address=MemoryRef(address=gep_tag), value=Literal(value=tag))
+        if current_block:
+            current_block.instructions.append(gep0)
+            current_block.instructions.append(store_tag)
+        # slot 1.. = payload
+        for i, arg in enumerate(arguments):
+            value = self._convert_expression(arg)
+            if isinstance(value, (ArithmeticInst, ICmpInst, CallInst)):
+                if current_block:
+                    current_block.instructions.append(value)
+                value = value.dest
+            gep_i = self.ctx.new_temp(prefix="ep_arg")
+            gepn = GEPInst(dest=gep_i, base_ptr=dest,
+                           source_type=PrimitiveTypeNode(primitive=PrimitiveType.I64),
+                           indices=[Literal(value=1 + i)])
+            store_i = StoreInst(address=MemoryRef(address=gep_i),
+                                value=value if isinstance(value, NIROperand) else Literal(value=value))
+            if current_block:
+                current_block.instructions.append(gepn)
+                current_block.instructions.append(store_i)
+        return dest
+    
     def _prescan_impl_methods(self, program_ast: Any) -> None:
         """Pre-scan all impl blocks and trait impls to register method names before body conversion.
         
@@ -7759,6 +8731,122 @@ class NCToNIRConverter:
                             self.ctx.impl_methods[method_name] = []
                         if target_name not in self.ctx.impl_methods[method_name]:
                             self.ctx.impl_methods[method_name].append(target_name)
+    
+    def _check_call_arity(self, func_name: str, node: Any) -> None:
+        """internal-ref: compile-fout bij call-arity-mismatch t.o.v. de signatuur.
+        
+        Gebruikt de _prescan_fn_arities-tabel. Raise SyntaxError (zelfde
+        kanaal als internal-ref pub(crate)-handhaving) met fn-naam, call-regel,
+        verwachte en gegeven arity — cli.py vangt hem als
+        '[ERROR] Compilation error: ...' met exit 1.
+        """
+        info = getattr(self, '_fn_arity_info', {}).get(func_name)
+        if info is None:
+            return
+        n_given = len(getattr(node, 'arguments', []) or [])
+        loc = getattr(node, 'location', None) or getattr(
+            getattr(node, 'callee', None), 'location', None)
+        call_line = getattr(loc, 'line', 0) or 0
+        # NOO-3455: overload-op-arity. nc_to_c mangle't gelijknamige definities
+        # naar <naam>__<nparams> (file.nc copy/2 + memory.nc copy/3 in
+        # jit_compiler.nc via use + auto-link) en lost een call op arity op.
+        # De check hier liep achter (alléén de EERSTE definitie) en wees een
+        # correcte call naar de andere overloading af. Een call is geldig als
+        # ÉÉN van de definities haar arity-dekking heeft.
+        _defs = info if isinstance(info, list) else [info]
+        for n_params, n_required, def_line in _defs:
+            if n_required <= n_given <= n_params:
+                return
+        n_params, n_required, def_line = _defs[0]
+        if len(_defs) > 1:
+            _alt = ', '.join(f'{r}..{p} (line {l})' for p, r, l in _defs[1:])
+            raise SyntaxError(
+                f"internal-ref: arity-mismatch: function '{func_name}' expects "
+                f"{n_required}..{n_params} argument(s) (defined at line {def_line}) "
+                f"or one of: {_alt}, "
+                f"got {n_given} (call at line {call_line})"
+            )
+        if n_given < n_required or n_given > n_params:
+            raise SyntaxError(
+                f"internal-ref: arity-mismatch: function '{func_name}' expects "
+                f"{n_required}..{n_params} argument(s) (defined at line {def_line}), "
+                f"got {n_given} (call at line {call_line})"
+            )
+    
+    def _prescan_fn_arities(self, program_ast: Any) -> None:
+        """internal-ref: verzamel arity-info van alle functie-signaturen vóór de
+        body-conversie.
+        
+        Registreert per (mangled) naam: lijst van (param_count, n_required, locatie).
+        n_required = params zonder default_value (default is momenteel een
+        gereserveerd veld in de parser, maar als het ooit gevuld wordt is de
+        check nu al correct: under-arity tot n_required is legaal).
+        NOO-3455: meerdere definities met verschillende arity zijn overloading
+        (nc_to_c: <naam>__<nparams>); alle varianten worden geregistreerd.
+        """
+        def _reg(fn_node: Any) -> None:
+            name = getattr(fn_node, 'name', None)
+            if not name:
+                return
+            params = getattr(fn_node, 'parameters', None) or []
+            n_params = len(params)
+            n_required = sum(
+                1 for _p in params
+                if getattr(_p, 'default_value', None) is None
+            )
+            loc = getattr(fn_node, 'location', None)
+            line = getattr(loc, 'line', 0) or 0
+            _lst = self._fn_arity_info.setdefault(name, [])
+            if isinstance(_lst, tuple):
+                _lst = self._fn_arity_info[name] = [_lst]
+            if not any(p == n_params and r == n_required for p, r, _l in _lst):
+                _lst.append((n_params, n_required, line))
+        
+        for stmt in program_ast.statements:
+            stmt_type = type(stmt).__name__
+            if stmt_type in ('FunctionDefinitionNode', 'FUNCTION_DEFINITION'):
+                _reg(stmt)
+            elif stmt_type == 'ExternFnDeclarationNode':
+                # internal-ref (internal-ref): variadic extern-fns (format/print-klasse)
+                # mogen geen arity-plafond krijgen: registreer als onbegrensd
+                # (n_params heel groot) zodat calls met extra args niet falen.
+                _ename = getattr(stmt, 'name', None)
+                if _ename and _ename not in self._fn_arity_info:
+                    _eloc = getattr(stmt, 'location', None)
+                    self._fn_arity_info[_ename] = (
+                        10**6, 0, getattr(_eloc, 'line', 0) or 0)
+            elif stmt_type == 'ImplBlockNode':
+                for method in getattr(stmt, 'methods', []) or []:
+                    # zelfde mangling als _convert_function_def
+                    _target = getattr(stmt, 'target', None) or getattr(stmt, 'target_name', None)
+                    _mname = getattr(method, 'name', None)
+                    if _target and _mname:
+                        _mangled = f"{_target}_{_mname}"
+                        if _mangled not in self._fn_arity_info:
+                            params = getattr(method, 'parameters', None) or []
+                            n_req = sum(
+                                1 for _p in params
+                                if getattr(_p, 'default_value', None) is None
+                            )
+                            loc = getattr(method, 'location', None)
+                            self._fn_arity_info[_mangled] = (
+                                len(params), n_req, getattr(loc, 'line', 0) or 0)
+            elif stmt_type == 'TraitImplNode':
+                _tname = getattr(stmt, 'trait_name', None)
+                _target = getattr(stmt, 'target_type', None)
+                for method in getattr(stmt, 'methods', []) or []:
+                    _mname = getattr(method, 'name', None)
+                    if _target and _tname and _mname:
+                        _mangled = f"{_target}__{_tname}__{_mname}"
+                        if _mangled not in self._fn_arity_info:
+                            params = getattr(method, 'parameters', None) or []
+                            n_req = sum(
+                                1 for _p in params
+                                if getattr(_p, 'default_value', None) is None
+                            )
+                            loc = getattr(method, 'location', None)
+                            self._fn_arity_info[_mangled] = (
+                                len(params), n_req, getattr(loc, 'line', 0) or 0)
     
     def _convert_impl_block(self, node: Any) -> None:
         """Convert ImplBlockNode: iterate methods, each has impl_target set"""
@@ -8041,7 +9129,7 @@ class NCToNIRConverter:
             
             if field_dict:
                 for field_name, field_value in field_dict.items():
-                    # intern fase-2: priv-veld initialisatie-check (cross-file
+                    # internal-ref fase-2: priv-veld initialisatie-check (cross-file
                     # constructie met private velden = inkapseling doorbreken).
                     self._check_field_privacy(struct_type, field_name, node, access_kind="instantiation")
                     # Convert field value
@@ -8066,6 +9154,9 @@ class NCToNIRConverter:
                             current_block.instructions.append(gep)
                         
                         # Store value to field
+                        # internal-ref (F4): rel-veld host-vorm = rauwe pointer
+                        # (Goose par.11: "loading yields an ordinary T&");
+                        # offset-vorm alleen in de pack-image.
                         store = StoreInst(address=MemoryRef(address=gep_dest), value=value)
                         if current_block:
                             current_block.instructions.append(store)

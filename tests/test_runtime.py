@@ -523,7 +523,7 @@ class TestAIOperationsAdvanced:
         assert result["shape"] == (4, 3, 8, 8)
 
     def test_ai_op_rms_norm(self):
-        """Test RMS normalization."""
+        """Test RMS normalization (used in LLaMA)."""
         runtime = NIRRuntime()
         tensor_id = runtime.tensor_new((2, 4, 64), dtype="f32")
         result_id = runtime.ai_op("rms_norm", tensor_id, normalized_shape=(64,))

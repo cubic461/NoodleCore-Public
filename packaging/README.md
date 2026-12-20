@@ -1,4 +1,4 @@
-# packaging/ — NoodleCore cross-platform installers
+# packaging/ — NoodleCore cross-platform installers (internal-ref)
 
 Doel: één-commando installatie van de NoodleCore-toolchain op Linux, Windows
 en macOS, met zelftest na installatie en een uninstaller per platform.
@@ -19,7 +19,7 @@ de aanwezigheid en faalt duidelijk als hij ontbreekt.
 ## Per platform
 
 | Platform | Bouw | Install | Uninstall | Zelftest |
-|---|---|---|---|---|
+|---|---|---/|---|---|
 | Linux .deb | `deb/build-deb.sh` | `apt install ./noodlecore_*.deb` | `apt remove noodlecore` | `common/selftest.sh` |
 | Linux .rpm | `rpm/build-rpm.sh` (Rocky 9 bewezen) | `dnf install ./noodlecore-*.rpm` | `dnf remove noodlecore` | idem |
 | macOS .pkg | `macos/build-pkg.sh` | dubbelklik of `installer -pkg` | `macos/uninstall.sh` | idem |
@@ -34,19 +34,6 @@ Windows-install.ps1 heeft dezelfde checks ingebouwd.
 Een zelftest-FAIL is een installatiefout, geen compiler-bug — zie het err-paad
 in het script.
 
-## Status & bewijs (21 nov 2026)
-
-- Payload: PASS (pure python, 16MB, hello.nc draait)
-- .deb + .rpm: beide gebouwd; .rpm end-to-end bewezen op Rocky 9.8
-  (rpmbuild → dnf install → noodle --version → compileer hello.nc → 42,
-  2026-11-21)
-- macOS .pkg: gebouwd + lokaal geïnstalleerd (target-volumes), zelftest PASS
-- Windows-zip: gebouwd; install.ps1-test gepland (MSYS2-gcc nodig).
-  Notarization (macOS) en code-signing (Windows) zijn optionele
-  certificeringsstappen; installers werken ook zonder, macOS/Windows
-  tonen dan alleen hun standaard "onbekende uitgever"-waarschuwing.
-- POSIX install.sh + uninstall.sh aanwezig.
-
 ## Release-CI (tag-only)
 
 `.github/workflows/release-packages.yml`: bij elke tag `v*` bouwt de matrix
@@ -54,9 +41,26 @@ in het script.
 GitHub-release. `workflow_dispatch` = proefrun zonder release (geen
 Actions-minuten-verbranding op gewone pushes).
 
-## Volgende stappen (backlog)
+## Status & bewijs (21 nov 2026)
 
-- Apple Developer ID ($99/jaar) voor notarized .pkg — tegen die tijd is
-  de download-waarschuwing op macOS weg
-- Windows code-signing-cert voor signed MSI
-- Windows install.ps1-test ronden (MSYS2-gcc)
+- Payload: PASS (pure python, 16MB, hello.nc draait)
+- .deb: gebouwd op LATITUDE (NixOS-dpkg), INSTALL-PROOF op Gen9-clone niet
+  mogelijk (geen Debian/Ubuntu-host beschikbaar) — .deb + .rpm beide gebouwd,
+  .rpm end-to-end bewezen op echte Rocky 9
+- .rpm: end-to-end PASS op Gen9 (Rocky 9.8): rpmbuild → dnf install → noodle
+  --version → compileer hello.nc → 42 (2026-11-21)
+- macOS .pkg: gebouwd + lokaal geïnstalleerd (target-volumes) op de iMac,
+  zelftest PASS
+- Windows-zip: end-to-end PASS op schone Windows 11 (24nov 2026):
+  zip -> install.ps1 (findt zelf Python 3.11.9) -> zelftest (hello.nc + 6*7=42)
+  -> uninstall.ps1 clean; MSYS2-gcc 16.1.0 als C-compiler; transcript in internal-ref
+- POSIX install.sh: al aanwezig (internal-ref), uninstall.sh erbij
+- De publicatie van deze packaging-tree naar de publieke mirror volgt met de
+  eerste release (backlog) — geen publieke release vóórdat de packaging-tree
+  is doorgelicht.
+
+## Open beslispunten (backlog)
+
+1. Apple Developer ID ($99/jaar) — voor notarized .pkg
+2. Windows code-signing-cert — voor signed MSI
+3. Het moment van de eerste publieke release zelf (release-planning, backlog)

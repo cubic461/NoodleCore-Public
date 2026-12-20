@@ -30,14 +30,14 @@ pub struct ParsedOpt {
 }
 
 // Getopt parser state
-private let optind: int = 1;           // Index of next element
-private let opterr: bool = true;        // Print errors
-private let optopt: char = '\0';        // Last unknown option
-private let nextchar: string = "";      // Next character to scan
-private let posixly_correct: bool = false;
+let optind: int = 1;           // Index of next element
+let opterr: bool = true;        // Print errors
+let optopt: char = '\0';        // Last unknown option
+let nextchar: string = "";      // Next character to scan
+let posixly_correct: bool = false;
 
 // Error messages
-private let error_messages: map<string, string> = {
+let error_messages: map<string, string> = {
     "missing_arg": "option requires an argument",
     "unknown_option": "unknown option",
     "invalid_option": "invalid option",
@@ -76,9 +76,14 @@ fn error(msg_key: string, opt: string, is_long: bool): void {
     if !opterr {
         return;
     }
-    let prefix = if is_long { "--" } else { "-" };
+    let prefix = "";
+    if is_long {
+        prefix = "--";
+    } else {
+        prefix = "-";
+    }
     let msg = error_messages[msg_key];
-    stderr.println("getopt: " + prefix + opt + ": " + msg);
+    println("getopt: " + prefix + opt + ": " + msg);
 }
 
 // Simple getopt-style parsing with short options only
@@ -113,7 +118,7 @@ pub fn getopt(args: list<string>, shortopts: string): Option<ParsedOpt> {
     if !current.starts_with("--") {
         // Get next character to process
         if nextchar == "" {
-            nextchar = current.__slice(1);
+            nextchar = current.substring(1, current.length());
         }
         
         if nextchar.len() == 0 {
@@ -122,7 +127,7 @@ pub fn getopt(args: list<string>, shortopts: string): Option<ParsedOpt> {
         }
         
         let ch = nextchar.chars()[0];
-        nextchar = nextchar.__slice(1);
+        nextchar = nextchar.substring(1, nextchar.length());
         
         // Look for this option in shortopts
         let opt_pos = shortopts.find(ch);
@@ -224,15 +229,15 @@ pub fn getopt_long(args: list<string>, shortopts: string, longopts: list<OptDef>
     
     // Check if this is a long option
     if current.starts_with("--") {
-        let opt_name = current.__slice(2);
+        let opt_name = current.substring(2, current.length());
         let value = "";
         let has_explicit_value = false;
         
         // Check for --option=value syntax
         let eq_pos = opt_name.find("=");
         if eq_pos >= 0 {
-            value = opt_name.__slice(eq_pos + 1);
-            opt_name = opt_name.__slice(0, eq_pos);
+            value = opt_name.substring(eq_pos + 1, opt_name.length());
+            opt_name = opt_name.substring(0, 0 + eq_pos);
             has_explicit_value = true;
         }
         
@@ -240,28 +245,28 @@ pub fn getopt_long(args: list<string>, shortopts: string, longopts: list<OptDef>
         let found_def: Option<OptDef> = null;
         let found_exact = false;
         
-        for def in longopts {
-            if def.name == opt_name {
-                found_def = def;
+        for def_item in longopts {
+            if def_item.name == opt_name {
+                found_def = def_item;
                 found_exact = true;
                 break;
             }
-            if def.name.starts_with(opt_name) {
+            if def_item.name.starts_with(opt_name) {
                 if found_def != null {
                     // Ambiguous
                     if opterr {
-                        stderr.println("getopt: --" + opt_name + ": ambiguous option");
+                        println("getopt: --" + opt_name + ": ambiguous option");
                     }
                     optind += 1;
                     return getopt_long(args, shortopts, longopts);
                 }
-                found_def = def;
+                found_def = def_item;
             }
         }
         
         if found_def == null {
             if opterr {
-                stderr.println("getopt: --" + opt_name + ": unknown option");
+                println("getopt: --" + opt_name + ": unknown option");
             }
             optind += 1;
             return getopt_long(args, shortopts, longopts);
@@ -269,14 +274,14 @@ pub fn getopt_long(args: list<string>, shortopts: string, longopts: list<OptDef>
         
         let def = found_def;
         let result = ParsedOpt {
-            name: def.name,
-            short_name: def.short_name,
+            name: def_item.name,
+            short_name: def_item.short_name,
             value: "",
             is_long: true,
         };
         
         // Handle argument
-        if def.has_arg == OptionType::RequiredArg {
+        if def_item.has_arg == OptionType::RequiredArg {
             if has_explicit_value {
                 result.value = value;
             } else if optind + 1 < args.len() {
@@ -284,10 +289,10 @@ pub fn getopt_long(args: list<string>, shortopts: string, longopts: list<OptDef>
                 result.value = args[optind];
             } else {
                 if opterr {
-                    stderr.println("getopt: --" + opt_name + ": option requires an argument");
+                    println("getopt: --" + opt_name + ": option requires an argument");
                 }
             }
-        } else if def.has_arg == OptionType::OptionalArg {
+        } else if def_item.has_arg == OptionType::OptionalArg {
             if has_explicit_value {
                 result.value = value;
             }
@@ -318,7 +323,14 @@ pub fn parse_all(args: list<string>, shortopts: string, longopts: list<OptDef>):
 }
 
 // Convenience: Parse command line into options and arguments
-pub fn parse(argv: list<string>, options: list<OptDef>): tuple<list<ParsedOpt>, list<string>> {
+
+// Result of a full parse() call
+pub struct ParseResult {
+    parsed: list<ParsedOpt>;
+    remaining: list<string>;
+}
+
+pub fn parse(argv: list<string>, options: list<OptDef>): ParseResult {
     // Build shortopts string and longopts list
     let shortopts = "";
     let longopts: list<OptDef> = [];
@@ -339,10 +351,14 @@ pub fn parse(argv: list<string>, options: list<OptDef>): tuple<list<ParsedOpt>, 
     reset();
     
     // Parse
-    let parsed = parse_all(argv.__slice(1), shortopts, longopts);  // Skip program name
-    let remaining = get_remaining_args(argv.__slice(1));
+    let parsed = parse_all(argv.substring(1, argv.length()), shortopts, longopts);  // Skip program name
+    let remaining = get_remaining_args(argv.substring(1, argv.length()));
     
-    return (parsed, remaining);
+    let result = ParseResult {
+        parsed: parsed,
+        remaining: remaining
+    };
+    return result;
 }
 
 // Generate usage string from option definitions
@@ -402,13 +418,13 @@ pub fn has_option(parsed: list<ParsedOpt>, name: string): bool {
 }
 
 // Get option value
-pub fn get_option_value(parsed: list<ParsedOpt>, name: string, default: string = ""): string {
+pub fn get_option_value(parsed: list<ParsedOpt>, name: string, default_value: string = ""): string {
     for opt in parsed {
         if opt.name == name or opt.short_name.to_string() == name {
             return opt.value;
         }
     }
-    return default;
+    return default_value;
 }
 
 // Get all values for an option (for options that can appear multiple times)

@@ -1,10 +1,10 @@
-// noodledb_jit.nc -- NoodleDB JIT Query Compilation (intern / intern)
+// noodledb_jit.nc -- NoodleDB JIT Query Compilation (internal-ref / internal-ref)
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
 // KILLER FEATURE: hot queries compileren naar native machine code.
 //
-// Ronde 2: letterlijke SQL-herhaling, ring van 32.
-// intern (ronde 3): TEMPLATE-GEBASEERDE hot-query detectie:
+// Ronde 2 (internal-ref): letterlijke SQL-herhaling, ring van 32.
+// internal-ref (ronde 3): TEMPLATE-GEBASEERDE hot-query detectie:
 //   - Query normalisatie: literals -> '?' zodat 'WHERE id=5' en 'WHERE id=7'
 //     als hetzelfde template tellen + whitespace-collapse.
 //   - Per-template counters: hit-count + cumulatieve executietijd (us),
@@ -45,7 +45,7 @@ extern fn ndb_jit_stats(compiles: *int64, hits: *int64, misses: *int64,
 extern fn ndb_jit_last_error() -> int64
 // int64 -> IEEE754 f64 bits (voor INT-literal vs REAL-kolom)
 extern fn ndb_jit_i2f(v: int64) -> int64
-// intern: microsecond-klok (hot-detectie timing)
+// internal-ref: microsecond-klok (hot-detectie timing)
 extern fn ndb_jit_now_us() -> int64
 // byte-schrijf primitive (ndb_fast_stubs.c)
 extern fn ndb_byte_set(s: int64, idx: int64, val: int64) -> void
@@ -59,7 +59,7 @@ extern fn ndb_jit_exec_c(nodes: *int64, n_nodes: int64,
                          out: *int64, max_rows: int64) -> int64
 
 // ========================================
-// intern: Template-gebaseerde hot-query detectie
+// internal-ref: Template-gebaseerde hot-query detectie
 // ========================================
 // Normalisatie (run over de RAW SQL bytes, geen parser nodig — moet
 // goedkoop blijven in de hot path):
@@ -227,7 +227,7 @@ fn ndb_jit_tmpl_hash(buf: *int8, len: int64) -> int64 {
     return hash
 }
 
-// intern perf: fused normalize+hash — EEN pass over de SQL, geen buffer.
+// internal-ref perf: fused normalize+hash — EEN pass over de SQL, geen buffer.
 // Scheelt de ndb_byte_set schrijfsels + tweede lees-pass van de oude
 // normalize-then-hash aanpak (meetbaar in bench_ndb_jit_hot.c).
 // Symbool-ruimte-rounding: bij een spatie kijken we of de vorige of
@@ -346,7 +346,7 @@ fn ndb_jit_hot_resize(new_slots: int64) -> void {
 }
 
 // Registreer executie van een template: verhoog count + cumulatieve tijd.
-// intern: wordt POST-execution aangeroepen (executor meet de duur);
+// internal-ref: wordt POST-execution aangeroepen (executor meet de duur);
 // hot-beslissing gebeurt in ndb_jit_hot_is_hot (pre-execution, read-only).
 pub fn ndb_jit_hot_record(sql: *int8, sql_len: int64, exec_us: int64) -> void {
     ndb_jit_hot_ensure()
@@ -387,7 +387,7 @@ pub fn ndb_jit_hot_record(sql: *int8, sql_len: int64, exec_us: int64) -> void {
         probes = probes + 1
     }
     // Probe-pad volledig afgezocht zonder leeg slot: tabel is 100% vol
-    // (geen enkele key==0). Evict de koudste en probeer opnieuw — intern
+    // (geen enkele key==0). Evict de koudste en probeer opnieuw — internal-ref
     // r8 pitfall: NOOIT stil droppen, anders verdwijnen nieuwe templates
     // onmerkbaar uit de detectie.
     ndb_jit_evict_coldest()
@@ -424,7 +424,7 @@ pub fn ndb_jit_hot_is_hot(sql: *int8, sql_len: int64) -> int64 {
 }
 
 // Verwijder het minst-recent-gebruikte entry en herbouw de tabel.
-// intern: open addressing + evictie = tombstone-probleem (een leeg slot
+// internal-ref: open addressing + evictie = tombstone-probleem (een leeg slot
 // middenin een probe-chain breekt lookups van entries die verder liggen).
 // Correct en simpel: na evictie alle entries opnieuw inserten (rebuild).
 // Kosten: O(n) bij een volledig volle tabel — alleen bij evictie.
@@ -530,7 +530,7 @@ let g_jit_last_exec_us: int64 = 0
 let g_jit_norm_buf: *int8 = null_ptr()
 
 // ========================================
-// intern: configuratie-setters (PRAGMA) + report
+// internal-ref: configuratie-setters (PRAGMA) + report
 // ========================================
 
 pub fn ndb_jit_set_hit_threshold(n: int64) -> void {
@@ -538,7 +538,7 @@ pub fn ndb_jit_set_hit_threshold(n: int64) -> void {
     g_jit_hit_threshold = n
 }
 
-// intern: huidige hit-threshold (PRAGMA + autotune-diagnostiek)
+// internal-ref: huidige hit-threshold (PRAGMA + autotune-diagnostiek)
 pub fn ndb_jit_hit_threshold_get() -> int64 {
     return g_jit_hit_threshold
 }
@@ -566,7 +566,7 @@ pub fn ndb_jit_hot_report_resultset() -> *ResultSet {
         i = i + 1
     }
     let rs: *ResultSet = exec_alloc_resultset(n, 4)
-    // intern: geen directe rs.field[k] access cross-module (codegen schrijft
+    // internal-ref: geen directe rs.field[k] access cross-module (codegen schrijft
     // verkeerde offsets) — executor-helpers + inline literals (pitfall #14).
     ndb_rs_set_colname(rs, 0, "slot")
     ndb_rs_set_collen(rs, 0, 4)
@@ -609,7 +609,7 @@ pub fn ndb_jit_stats_resultset() -> *ResultSet {
     let cs: *int64 = noodle_alloc(8)
     ndb_jit_stats(c, h, m, ms, cs)
     let rs: *ResultSet = exec_alloc_resultset(1, 5)
-    // intern: executor-helpers i.p.v. directe rs.field[k] (cross-module safe)
+    // internal-ref: executor-helpers i.p.v. directe rs.field[k] (cross-module safe)
     ndb_rs_set_colname(rs, 0, "compiles")
     ndb_rs_set_collen(rs, 0, 8)
     ndb_rs_set_coltype(rs, 0, 1)
@@ -639,7 +639,7 @@ pub fn ndb_jit_stats_resultset() -> *ResultSet {
 }
 
 // ========================================
-// intern (JIT-5): Automatische threshold-tuning
+// internal-ref (JIT-5): Automatische threshold-tuning
 // ========================================
 // Statistiek-gebaseerd, geen handmatige knoppen. De executor roept
 // ndb_jit_autotune_tick() na elke geregistreerde SELECT-executie.
@@ -676,7 +676,7 @@ let g_jit_autotune_last_dir: int64 = 0    // -1 omlaag, +1 omhoog, 0 geen
 extern fn ndb_jit_ins_hits_get() -> int64
 extern fn ndb_jit_ins_fallbacks_get() -> int64
 
-// intern: PRAGMA-setters (executor roept deze aan)
+// internal-ref: PRAGMA-setters (executor roept deze aan)
 pub fn ndb_jit_autotune_set(on: int64) -> void {
     if on != 0 {
         g_jit_autotune_on = 1
@@ -758,7 +758,7 @@ pub fn ndb_jit_autotune_tick() -> void {
 // PRAGMA jit_autotune_resultset — 1 rij diagnostiek
 pub fn ndb_jit_autotune_report() -> *ResultSet {
     let rs: *ResultSet = exec_alloc_resultset(1, 5)
-    // intern: executor-helpers i.p.v. directe rs.field[k] (cross-module safe)
+    // internal-ref: executor-helpers i.p.v. directe rs.field[k] (cross-module safe)
     ndb_rs_set_colname(rs, 0, "autotune")
     ndb_rs_set_collen(rs, 0, 8)
     ndb_rs_set_coltype(rs, 0, 1)

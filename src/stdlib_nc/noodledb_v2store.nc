@@ -1,9 +1,9 @@
 // ============================================================================
-// noodledb_v2store.nc — intern: v2 adaptive engine (CAS/ARC/LSM/HNSW) als
+// noodledb_v2store.nc — internal-ref: v2 adaptive engine (CAS/ARC/LSM/HNSW) als
 // opslaglaag onder de SQL-engine. Mode 3 in de storage-mode ladder
 // (0=row, 1=columnar, 2=packed, 3=v2).
 //
-// ARCHITECTUUR (intern-interceptiepatroon, bewezen):
+// ARCHITECTUUR (internal-ref-interceptiepatroon, bewezen):
 //   - ndbv2_try_insert hook bovenin ndb_insert_row (noodledb_sql.nc):
 //     >=1 = rowid via v2-pad; 0 = niet verwerkt (row-store fallback);
 //     -2 = dup-PK geweigerd; -1 = fout.
@@ -16,7 +16,7 @@
 //     op de CAS-handle (het v2-leespad), persist via ndb_db_persist (LSM).
 //
 // Cel-layout per rij (stride = n_cols + 2): [rowid, null_mask, v0..vn-1].
-// TEXT-cellen: eigen ndb_strdup_if_text-kopie (intern/208: pointers zijn
+// TEXT-cellen: eigen ndb_strdup_if_text-kopie (internal-ref/208: pointers zijn
 // row-owned na materialisatie; eigendom gaat bij drain over op de rij).
 // ============================================================================
 
@@ -63,11 +63,11 @@ extern fn ndb_index_on_insert_nc(table: int64, data: *int64, n_vals: int64, row:
 extern fn ndb_find_table(db: *SqlDatabase, name: *int8, name_len: int64) -> *SqlTable
 
 // ============================================================================
-// Per-tabel v2-store state (registry via parallel array, intern-idioom).
+// Per-tabel v2-store state (registry via parallel array, internal-ref-idioom).
 // ============================================================================
 
 type V2Store = struct {
-    table_name: *int8,      // eigenaar via string_dup_len
+    table_name: *int8,      // eigenaar via string_dup_len (internal-ref)
     table_name_len: int64,
     n_cols: int64,          // kolommen per rij (excl. rowid/null_mask)
     n_rows: int64,          // rijen in de store
@@ -87,7 +87,7 @@ let g_v2_cap: int64 = 0
 let g_v2_init: int64 = 0         // ndb_db_init() gedaan
 let g_v2_persist_mode: int64 = 0 // 1 = persist naar LSM bij drain
 
-// intern AC-4: BitNet ternary opt-in per tabel. Comma-gescheiden
+// internal-ref AC-4: BitNet ternary opt-in per tabel. Comma-gescheiden
 // tabelnaam-lijst (PRAGMA v2_bitnet = 't1,t2'). Bewust compact: een lange
 // lijst past nog in één pagina; lookup is lineair (aantal tabellen klein).
 let g_v2_bitnet_tables: int64 = 0 // *int8 comma-lijst (eigen kopie)
@@ -96,7 +96,7 @@ let g_v2_bitnet_len: int64 = 0
 let NDBV2_GROW: int64 = 2
 
 // ============================================================================
-// intern AC-4: BitNet ternary codec — NC-native, geen C-helpers.
+// internal-ref AC-4: BitNet ternary codec — NC-native, geen C-helpers.
 // Formaat per float-segment (kolom-blok): [header 2 int64: n_vals, scale_bits]
 // + ceil(n_vals/32) int64 woorden met 2-bit codes (00=0, 01=+1, 10=-1).
 // Ruimte: 2 bits i.p.v. 64 bits = 32x op de codes; met header/schaal op
@@ -238,9 +238,9 @@ fn ndbv2_bitnet_roundtrip(src: *int64, n: int64, tmp_dst: *int64) -> int64 {
     let packed: *int64 = noodle_alloc(words * 8) as *int64
     if packed == null_ptr() as *int64 { return 0 - 1 }
     let w: int64 = ndbv2_bitnet_pack(packed, 0, src, 0, n)
-    if w < 0 { noodle_free(packed as int64); return 0 - 1 }
+    if w < 0 { noodle_free(packed); return 0 - 1 }
     let rc: int64 = ndbv2_bitnet_unpack(packed, tmp_dst, n)
-    noodle_free(packed as int64)
+    noodle_free(packed)
     return rc
 }
 
@@ -419,7 +419,7 @@ pub fn ndbv2_try_insert(table: *SqlTable, values: *int64, num_values: int64, nul
     while c < vs.n_cols {
         let src: *int64 = ndb_ptr_add_bytes(values, c * 8)
         let raw_val: int64 = src[0]
-        // intern/208: eigen kopie voor TEXT — executor-temps worden na de
+        // internal-ref/208: eigen kopie voor TEXT — executor-temps worden na de
         // insert bevrijd; de v2-buffer moet eigenaarschap hebben.
         let safe_val: int64 = ndb_strdup_if_text(table as int64, c, raw_val)
         let wc: int64 = ndb_db_transient_set(vs.buf, base + 2 + c, safe_val)
@@ -452,7 +452,7 @@ fn ndbv2_freeze_store(vs: *V2Store) -> int64 {
 
 // Persist de CAS-handle naar de v2-LSM cold store. 1 = weggeschreven,
 // 0 = niets te doen, -1 = fout. Key = tabelnaam (de LSM-put is idempotent).
-// intern AC-4: is de tabel in de BitNet-opt-in lijst, dan schrijft dit
+// internal-ref AC-4: is de tabel in de BitNet-opt-in lijst, dan schrijft dit
 // Óók een ternary packed kopie onder key '<tabel>#bn' (2-bit codes + absmean
 // per kolom-blok; 16x+ kleiner). De originele handle blijft de bron voor
 // SQL-herstel — bitnet is de compacte cold-copy (bewijsmeetbaar via
@@ -462,7 +462,7 @@ fn ndbv2_persist_store(vs: *V2Store) -> int64 {
     if vs.persisted != 0 { return 0 }
     let r: int64 = ndb_db_persist(vs.handle, vs.table_name as int64)
     if r != 0 { return 0 - 1 }
-    // intern AC-4: BitNet ternary cold-copy (opt-in per tabel).
+    // internal-ref AC-4: BitNet ternary cold-copy (opt-in per tabel).
     if ndbv2_bitnet_enabled(vs.table_name, vs.table_name_len) == 1 {
         let bn: int64 = ndbv2_bitnet_persist_copy(vs)
         if bn == 0 - 1 { return 0 - 1 }
@@ -495,14 +495,14 @@ fn ndbv2_bitnet_persist_copy(vs: *V2Store) -> int64 {
     let max_slots: int64 = vs.n_cols * (2 + (vs.n_rows + 31) / 32) + 8
     let dst: *int64 = noodle_alloc(max_slots * 8) as *int64
     if dst == null_ptr() as *int64 {
-        noodle_free(src as int64)
+        noodle_free(src)
         return 0 - 1
     }
     // col-block scratch
     let colbuf: *int64 = noodle_alloc((vs.n_rows + 1) * 8) as *int64
     if colbuf == null_ptr() as *int64 {
-        noodle_free(src as int64)
-        noodle_free(dst as int64)
+        noodle_free(src)
+        noodle_free(dst)
         return 0 - 1
     }
     let w: int64 = 0
@@ -521,9 +521,9 @@ fn ndbv2_bitnet_persist_copy(vs: *V2Store) -> int64 {
         if vs.n_rows > 0 {
             let pw: int64 = ndbv2_bitnet_pack(dst, w, colbuf, 0, vs.n_rows)
             if pw < 0 {
-                noodle_free(src as int64)
-                noodle_free(dst as int64)
-                noodle_free(colbuf as int64)
+                noodle_free(src)
+                noodle_free(dst)
+                noodle_free(colbuf)
                 return 0 - 1
             }
             w = w + pw
@@ -533,9 +533,9 @@ fn ndbv2_bitnet_persist_copy(vs: *V2Store) -> int64 {
     // persist onder key '<tabel>#bn' via een transient freeze
     let tbuf: int64 = ndb_db_transient_alloc(w)
     if tbuf == 0 {
-        noodle_free(src as int64)
-        noodle_free(dst as int64)
-        noodle_free(colbuf as int64)
+        noodle_free(src)
+        noodle_free(dst)
+        noodle_free(colbuf)
         return 0 - 1
     }
     let k: int64 = 0
@@ -547,9 +547,9 @@ fn ndbv2_bitnet_persist_copy(vs: *V2Store) -> int64 {
     let key: *int8 = noodle_alloc(vs.table_name_len + 4) as *int8
     if key == null_ptr() as *int8 {
         ndb_db_transient_free(tbuf)
-        noodle_free(src as int64)
-        noodle_free(dst as int64)
-        noodle_free(colbuf as int64)
+        noodle_free(src)
+        noodle_free(dst)
+        noodle_free(colbuf)
         return 0 - 1
     }
     let m: int64 = 0
@@ -563,20 +563,20 @@ fn ndbv2_bitnet_persist_copy(vs: *V2Store) -> int64 {
     key[vs.table_name_len + 3] = 0
     let h: int64 = ndb_db_transient_freeze(tbuf, w)
     if h == 0 {
-        noodle_free(src as int64)
-        noodle_free(dst as int64)
-        noodle_free(colbuf as int64)
-        noodle_free(key as int64)
+        noodle_free(src)
+        noodle_free(dst)
+        noodle_free(colbuf)
+        noodle_free(key)
         return 0 - 1
     }
     let pr: int64 = ndb_db_persist(h, key as int64)
     // bewijs-tellers (overflow-ongevoelig bij realistische sizes)
     g_v2_bitnet_bytes_orig = total * 8
     g_v2_bitnet_bytes_packed = w * 8
-    noodle_free(src as int64)
-    noodle_free(dst as int64)
-    noodle_free(colbuf as int64)
-    noodle_free(key as int64)
+    noodle_free(src)
+    noodle_free(dst)
+    noodle_free(colbuf)
+    noodle_free(key)
     if pr != 0 { return 0 - 1 }
     return 1
 }
@@ -623,7 +623,7 @@ fn ndbv2_drain_row(vs: *V2Store, table: *SqlTable, r: int64, row: *SqlRow) -> in
     return 0
 }
 
-// Drain de store naar row-store vorm. Naar het intern-contract: 0 = ok,
+// Drain de store naar row-store vorm. Naar het internal-ref-contract: 0 = ok,
 // -1 = fout. Idempotent (drained=1).
 fn ndbv2_drain(vs: *V2Store, table: *SqlTable) -> int64 {
     if vs.drained != 0 { return 0 }
@@ -643,7 +643,7 @@ fn ndbv2_drain(vs: *V2Store, table: *SqlTable) -> int64 {
         if row == null_ptr() as *SqlRow { return 0 - 1 }
         if ndbv2_drain_row(vs, table, r, row) != 0 { return 0 - 1 }
         ndb_row_set_next(row, null_ptr() as *SqlRow)
-        // intern: index-keys zijn row-owned (drain-rijen hebben eigen
+        // internal-ref: index-keys zijn row-owned (drain-rijen hebben eigen
         // data-alloc; TEXT-pointers zijn de strdup-kopieën uit de buffer).
         ndb_index_on_insert_nc(table as int64, ndb_row_get_data(row), vs.n_cols, row as int64)
         if prev == null_ptr() as *SqlRow {
@@ -677,7 +677,7 @@ fn ndbv2_drain_if_needed(table: *SqlTable) -> int64 {
     return 1
 }
 
-// intern: fastpath-gate-support — 1 zodra er undrained v2-data is.
+// internal-ref: fastpath-gate-support — 1 zodra er undrained v2-data is.
 pub fn ndbv2_any_undrained() -> int64 {
     if g_v2_stores == 0 { return 0 }
     let arr: *int64 = g_v2_stores as *int64

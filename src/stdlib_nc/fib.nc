@@ -22,7 +22,7 @@ let FIB_MAX_SAFE_N: int64 = 92  // Largest n where fib(n) fits in int64
 // Calculate nth Fibonacci number iteratively
 // This is the recommended implementation for most use cases
 // Time: O(n), Space: O(1)
-fn fib(n: int64): int64 {
+fn fib(n: int64) -> int64 {
     if n < 0 {
         return 0
     }
@@ -48,7 +48,7 @@ fn fib(n: int64): int64 {
 }
 
 // Iterative with bounds checking
-fn fib_safe(n: int64): int64 {
+fn fib_safe(n: int64) -> int64 {
     if n < 0 {
         return 0
     }
@@ -65,7 +65,7 @@ fn fib_safe(n: int64): int64 {
 // Naive recursive Fibonacci
 // WARNING: Extremely slow for n > 35
 // Time: O(2^n), Space: O(n) stack
-fn fib_recursive(n: int64): int64 {
+fn fib_recursive(n: int64) -> int64 {
     if n <= 1 {
         return n
     }
@@ -85,7 +85,7 @@ type FibMatrix = struct {
 }
 
 // Multiply two 2x2 matrices
-fn fib_matrix_mult(m1: *FibMatrix, m2: *FibMatrix): FibMatrix {
+fn fib_matrix_mult(m1: *FibMatrix, m2: *FibMatrix) -> FibMatrix {
     let result: FibMatrix
     
     result.a = m1.a * m2.a + m1.b * m2.c
@@ -97,7 +97,7 @@ fn fib_matrix_mult(m1: *FibMatrix, m2: *FibMatrix): FibMatrix {
 }
 
 // Matrix exponentiation by squaring
-fn fib_matrix_pow(m: *FibMatrix, n: int64): FibMatrix {
+fn fib_matrix_pow(m: *FibMatrix, n: int64) -> FibMatrix {
     if n == 1 {
         return *m
     }
@@ -114,7 +114,7 @@ fn fib_matrix_pow(m: *FibMatrix, n: int64): FibMatrix {
 
 // Fast Fibonacci using matrix exponentiation
 // Time: O(log n), Space: O(log n) stack
-fn fib_fast(n: int64): int64 {
+fn fib_fast(n: int64) -> int64 {
     if n <= 1 {
         return n
     }
@@ -141,7 +141,7 @@ fn fib_fast(n: int64): int64 {
 // F(2k+1) = F(k)^2 + F(k+1)^2
 // Time: O(log n), Space: O(log n) stack
 
-fn fib_fast_doubling(n: int64): int64 {
+fn fib_fast_doubling(n: int64) -> int64 {
     if n < 0 {
         return 0
     }
@@ -158,8 +158,8 @@ fn fib_fast_doubling(n: int64): int64 {
 }
 
 // Returns [F(n), F(n+1)]
-fn fib_fast_doubling_helper(n: int64): *int64 {
-    let result: *int64 = alloc(16) as *int64
+fn fib_fast_doubling_helper(n: int64) -> *int64 {
+    let result: *int64 = alloc(16)
     
     if n == 0 {
         result[0] = 0
@@ -183,7 +183,7 @@ fn fib_fast_doubling_helper(n: int64): *int64 {
         result[1] = f2k + f2k1
     }
     
-    free(half as *void)
+    free(half)
     return result
 }
 
@@ -195,7 +195,7 @@ fn fib_fast_doubling_helper(n: int64): *int64 {
 let fib_memo_cache: *MemoCacheInt64 = null
 
 // Initialize the global Fibonacci cache
-fn fib_memo_init(): void {
+fn fib_memo_init() -> void {
     if fib_memo_cache == null {
         fib_memo_cache = memo_cache_int64_new()
         // Pre-populate with base cases
@@ -206,7 +206,7 @@ fn fib_memo_init(): void {
 
 // Memoized Fibonacci
 // Time: O(n) first call, O(1) subsequent calls
-pub fn fib_memo(n: int64): int64 {
+pub fn fib_memo(n: int64) -> int64 {
     fib_memo_init()
     
     if n < 0 {
@@ -230,7 +230,7 @@ pub fn fib_memo(n: int64): int64 {
 }
 
 // Clear the memoization cache
-fn fib_memo_clear(): void {
+fn fib_memo_clear() -> void {
     if fib_memo_cache != null {
         memo_cache_int64_clear(fib_memo_cache)
         memo_cache_int64_set(fib_memo_cache, 0, 0)
@@ -239,7 +239,7 @@ fn fib_memo_clear(): void {
 }
 
 // Free the memoization cache
-fn fib_memo_free(): void {
+fn fib_memo_free() -> void {
     if fib_memo_cache != null {
         memo_cache_int64_free(fib_memo_cache)
         fib_memo_cache = null
@@ -252,12 +252,12 @@ fn fib_memo_free(): void {
 
 // Generate first n Fibonacci numbers as array
 // Returns allocated array, caller must free
-fn fib_sequence(n: int64): *int64 {
+fn fib_sequence(n: int64) -> *int64 {
     if n <= 0 {
         return null
     }
     
-    let result: *int64 = alloc(n * 8) as *int64
+    let result: *int64 = alloc(n * 8)
     
     if result == null {
         return null
@@ -281,7 +281,7 @@ fn fib_sequence(n: int64): *int64 {
 
 // Generate Fibonacci sequence up to max_value
 // Returns count of numbers generated
-fn fib_sequence_up_to(max_value: int64, out: *int64, max_count: int64): int64 {
+fn fib_sequence_up_to(max_value: int64, out: *int64, max_count: int64) -> int64 {
     if max_value < 0 || out == null || max_count <= 0 {
         return 0
     }
@@ -316,7 +316,7 @@ fn fib_sequence_up_to(max_value: int64, out: *int64, max_count: int64): int64 {
 
 // Check if n is a Fibonacci number
 // A number is Fibonacci iff one or both of (5*n^2 + 4) or (5*n^2 - 4) is a perfect square
-fn fib_is_fibonacci(n: int64): bool {
+fn fib_is_fibonacci(n: int64) -> bool {
     if n < 0 {
         return false
     }
@@ -328,7 +328,7 @@ fn fib_is_fibonacci(n: int64): bool {
 }
 
 // Check if n is a perfect square
-fn fib_is_perfect_square(n: int64): bool {
+fn fib_is_perfect_square(n: int64) -> bool {
     if n < 0 {
         return false
     }
@@ -341,7 +341,7 @@ fn fib_is_perfect_square(n: int64): bool {
 }
 
 // Integer square root
-fn fib_isqrt(n: int64): int64 {
+fn fib_isqrt(n: int64) -> int64 {
     if n < 0 {
         return 0
     }
@@ -363,7 +363,7 @@ fn fib_isqrt(n: int64): int64 {
 
 // Find the index of a Fibonacci number
 // Returns -1 if n is not a Fibonacci number
-fn fib_index(n: int64): int64 {
+fn fib_index(n: int64) -> int64 {
     if n < 0 {
         return -1
     }
@@ -400,29 +400,29 @@ fn fib_index(n: int64): int64 {
 }
 
 // Get the ratio of consecutive Fibonacci numbers (approaches golden ratio)
-fn fib_ratio(n: int64): float64 {
+fn fib_ratio(n: int64) -> float64 {
     if n <= 0 {
         return 0.0
     }
     
-    let fn: int64 = fib(n)
-    let fn1: int64 = fib(n - 1)
+    let fib_n: int64 = fib(n)
+    let fib_n1: int64 = fib(n - 1)
     
-    if fn1 == 0 {
+    if fib_n1 == 0 {
         return 0.0
     }
     
-    return (fn as float64) / (fn1 as float64)
+    return ((float)fib_n) / ((float)fib_n1)
 }
 
 // Get the golden ratio
-fn fib_golden_ratio(): float64 {
+fn fib_golden_ratio() -> float64 {
     return 1.618033988749895
 }
 
 // Sum of first n Fibonacci numbers
 // F(0) + F(1) + ... + F(n) = F(n+2) - 1
-fn fib_sum(n: int64): int64 {
+fn fib_sum(n: int64) -> int64 {
     if n < 0 {
         return 0
     }
@@ -430,7 +430,7 @@ fn fib_sum(n: int64): int64 {
 }
 
 // Get Fibonacci number mod m (useful for large n)
-fn fib_mod(n: int64, m: int64): int64 {
+fn fib_mod(n: int64, m: int64) -> int64 {
     if n <= 0 {
         return 0
     }
@@ -453,7 +453,7 @@ fn fib_mod(n: int64, m: int64): int64 {
 }
 
 // Pisano period - length of cycle in fib sequence mod m
-fn fib_pisano_period(m: int64): int64 {
+fn fib_pisano_period(m: int64) -> int64 {
     if m <= 0 {
         return 0
     }

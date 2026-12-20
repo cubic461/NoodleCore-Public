@@ -389,7 +389,7 @@ fn ini_write_file(config: *Dict, path: str): bool {
 // Read file content
 fn file_read(path: str): str {
     // Built-in function
-    return __builtin_file_read(path)
+    return __builtin_file_read_all(path)
 }
 
 // Write file content

@@ -1,6 +1,6 @@
 # NoodleCore v1.1.0 - first public release
 
-> Easy as Python, faster than C. Installs in under a minute — 279 modules included.
+> Easy as Python, fast as C.
 
 This is the first public release of NoodleCore: a programming language that
 compiles to native C. You write Python-like code, the toolchain hands you a
@@ -55,7 +55,7 @@ Linux machines without any prior setup.
 ## Install
 
 ```bash
-git clone https://github.com/cubic461/NoodleCore-Public.git
+git clone https://github.com/cubic461/NoodleCore.git
 cd NoodleCore
 ./install.sh --test
 ```

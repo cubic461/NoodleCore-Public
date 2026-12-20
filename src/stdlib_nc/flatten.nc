@@ -20,20 +20,22 @@ pub fn one(arr: list) -> list {
 }
 
 // Flatten all levels
+// NOO-3455: was een geneste fn met capture van `result` (NOO-645: fn-in-fn).
+// Top-level helper; `result` is een lijst-handle, append muteert dezelfde lijst.
+fn _flatten_deep_into(result: list, item: any) {
+    if is_list(item) {
+        for sub in item {
+            _flatten_deep_into(result, sub)
+        }
+    } else {
+        result.append(item)
+    }
+}
+
 pub fn deep(arr: list) -> list {
     let result = []
     
-    fn flatten(item: any) {
-        if is_list(item) {
-            for sub in item {
-                flatten(sub)
-            }
-        } else {
-            result.append(item)
-        }
-    }
-    
-    flatten(arr)
+    _flatten_deep_into(result, arr)
     return result
 }
 

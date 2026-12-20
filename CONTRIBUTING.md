@@ -34,8 +34,7 @@ git clone https://github.com/YOUR_USERNAME/NoodleCore.git
 cd NoodleCore
 
 # Install NoodleCore in development mode
-# (in de repo-root; de spiegel heeft een platte structuur)
-cd .
+cd noodle-lang
 pip install -e .
 
 # Verify the installation
@@ -129,14 +128,13 @@ A maintainer will review your PR. We aim to respond within 48 hours.
 All contributions that change behavior must include tests:
 
 ```bash
-# (in de repo-root; de spiegel heeft een platte structuur)
-cd .
+cd noodle-lang
 
 # Run all tests
 python -m pytest tests/ -v
 
-# Run a specific test file (bijv. de parser-tests)
-python -m pytest tests/test_parser.py -v
+# Run a specific test file
+python -m pytest tests/test_converter.py -v
 
 # Run with coverage
 python -m pytest tests/ --cov=src --cov-report=term-missing
@@ -148,7 +146,7 @@ python -m pytest tests/ --cov=src --cov-report=term-missing
 
 ## Reporting Bugs
 
-Open a [GitHub Issue](https://github.com/cubic461/NoodleCore-Public/issues) with:
+Open a [GitHub Issue](https://github.com/cubic461/NoodleCore/issues) with:
 
 1. **NoodleCore version** (`python -c "from noodle_lang import __version__; print(__version__)"`)
 2. **OS and Python version**

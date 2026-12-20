@@ -174,7 +174,7 @@ int main(void) {
             "\"index_dir\":\"/home/user/Noodle/noodledb_index/\","
             "\"doc_count\":7649,"
             "\"embedding_dim\":768,"
-            "\"sources\":[\"noodle\",\"delta\",\"workstation\"],"
+            "\"sources\":[\"noodle\",\"dell\",\"imac\"],"
             "\"config\":{"
                 "\"chunk_size\":512,"
                 "\"overlap\":64,"

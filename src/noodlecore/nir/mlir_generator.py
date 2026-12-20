@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+
+# Copyright (c) 2025-2026 NoodleCore / Michael van Erp
+# SPDX-License-Identifier: PolyForm-NC-1.0.0
+
 """
 NIR to MLIR Generator — Converts NIR to MLIR (func, arith, memref, cf dialects)
 

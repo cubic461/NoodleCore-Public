@@ -1,5 +1,5 @@
-// noodledb_compression_t2.nc - NDB Compression Tier-2
-// General-purpose codecs volgens NDB VISION 2030 principe 16 (vervolg intern):
+// noodledb_compression_t2.nc - NDB Compression Tier-2 (internal-ref)
+// General-purpose codecs volgens NDB VISION 2030 principe 16 (vervolg internal-ref):
 //   - LZ4 block format (greedy hash matcher, deterministisch)
 //   - FOR bit-packing (frame-of-reference, 0-64 bits, LSB-first bitstream)
 //   - PIPELINE: semantic encoding (RLE/DELTA/FOR) -> LZ4 (zoals Parquet)
@@ -45,7 +45,7 @@ pub fn ndbc2_zz_dec(v: int64) -> int64 {
 }
 
 // Unsigned varint write; v is bit-pattern (logische shift, ALLE 64 bits).
-// intern FIX (v2): de vorige aanpak `(rest & 0x7FFF..FF) >> 7` liet bit 63
+// internal-ref FIX (v2): de vorige aanpak `(rest & 0x7FFF..FF) >> 7` liet bit 63
 // VALLEN: zigzag patronen >= 2^63 (origineel <= -2^62, bijv. INT64_MIN) kregen
 // 9 bytes i.p.v. 10 -> stille datacorruptie. Correcte logische shift:
 // arithmetic >> 7 en dan de top-7 bits (sign-vulling) wegmasken: 2^57-1.
@@ -115,7 +115,7 @@ pub fn ndbc2_varint_len(v: int64) -> int64 {
 //   matchzoek zolang i + 12 <= n; match max n - 5 - i; geen hashing binnen match
 
 fn ndbc2_le32(src: int64, i: int64) -> int64 {
-    // intern FIX (v3): ndb_byte_get is SIGNED int8 -> bytes >= 0x80 worden
+    // internal-ref FIX (v3): ndb_byte_get is SIGNED int8 -> bytes >= 0x80 worden
     // negatief en corrumperen de hash-input (valse matches, bewezen byte 1074
     // van de LZ4COL fixture). Mask elke byte naar 0..255.
     let b0: int64 = ndb_byte_get(src, i) & 255
@@ -291,7 +291,7 @@ pub fn ndbc2_lz4_decompress(src: int64, src_len: int64, out: int64, out_cap: int
     let running: int64 = 1
     while running == 1 {
         if i < src_len {
-            // intern FIX (v3): token byte masken naar unsigned; token >= 0x80
+            // internal-ref FIX (v3): token byte masken naar unsigned; token >= 0x80
             // gaf lit_len = token>>4 als NEGATIEF (arithmetic shift op int8).
             let token: int64 = ndb_byte_get(src, i) & 255
             i = i + 1
@@ -302,7 +302,7 @@ pub fn ndbc2_lz4_decompress(src: int64, src_len: int64, out: int64, out_cap: int
                     if i >= src_len {
                         return 0 - 1
                     }
-                    // intern FIX (v3): & 255 — extender 0xff las als -1
+                    // internal-ref FIX (v3): & 255 — extender 0xff las als -1
                     let b: int64 = ndb_byte_get(src, i) & 255
                     i = i + 1
                     lit_len = lit_len + b
@@ -345,7 +345,7 @@ pub fn ndbc2_lz4_decompress(src: int64, src_len: int64, out: int64, out_cap: int
                         if i >= src_len {
                             return 0 - 1
                         }
-                        // intern FIX (v3): & 255 — extender 0xff las als -1
+                        // internal-ref FIX (v3): & 255 — extender 0xff las als -1
                         let b2: int64 = ndb_byte_get(src, i) & 255
                         i = i + 1
                         mlen = mlen + b2
@@ -419,7 +419,7 @@ pub fn ndbc2_for_encode(values: *int64, n: int64, out: int64) -> int64 {
     p = ndbc2_varint_write(out, p, ndbc2_zz_enc(mn))
     p = ndbc2_varint_write(out, p, bits)
     // bitstream LSB-first
-    // intern FIX (v3): stream-expliciet zeroen — de oude code vertrouwde op
+    // internal-ref FIX (v3): stream-expliciet zeroen — de oude code vertrouwde op
     // een calloc-verse buffer, maar callers hergebruiken buffers (benchmark,
     // kolom-segments). Bitset gebruikt OR: oude bits bleven staan en
     // corrumpeerden de decode (bewezen: hergebruikte buffer gaf d[0]=510).
@@ -464,7 +464,7 @@ pub fn ndbc2_for_decode(buf: int64, values: *int64, n: int64) -> int64 {
     let bits: int64 = g_ndbc2_varint_val
     let stream: int64 = p
     let bitpos: int64 = 0
-    // intern FIX (v3): `1 << k` codegen't als 32-bits int-shift -> voor
+    // internal-ref FIX (v3): `1 << k` codegen't als 32-bits int-shift -> voor
     // k >= 32 UB (x86: bits 31..63 gezet). Int64 var forceert 64-bits shl.
     let one: int64 = 1
     let i: int64 = 0
@@ -551,7 +551,7 @@ pub fn ndbc2_lz4col_decode(buf: int64, values: *int64, n: int64) -> int64 {
     let i: int64 = 0
     while i < n {
         let o: int64 = i * 8
-        // intern FIX (v3): alle bytes masken — ndb_byte_get is signed int8,
+        // internal-ref FIX (v3): alle bytes masken — ndb_byte_get is signed int8,
         // bytes >= 0x80 sloegen de reconstructie volledig om.
         let base: int64 = (ndb_byte_get(raw, o) & 255) | ((ndb_byte_get(raw, o + 1) & 255) << 8) | ((ndb_byte_get(raw, o + 2) & 255) << 16) | ((ndb_byte_get(raw, o + 3) & 255) << 24) | ((ndb_byte_get(raw, o + 4) & 255) << 32) | ((ndb_byte_get(raw, o + 5) & 255) << 40) | ((ndb_byte_get(raw, o + 6) & 255) << 48)
         // top byte zonder signed overflow: (top-256)*2^56 voor top >= 128
@@ -709,7 +709,7 @@ pub fn ndbc2_choose_int(values: *int64, n: int64) -> int64 {
 }
 
 // ---------------------------------------------------------------- segment API
-// Drop-in integratiepunt voor columnar storage en persistence:
+// Drop-in integratiepunt voor columnar storage (internal-ref) en persistence:
 // comprimeer n int64 waarden naar een self-describing block (scheme 6),
 // decomprimeer terug. Compatibel met ndbc2_pipeline_encode/decode.
 

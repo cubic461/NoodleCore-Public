@@ -1,9 +1,9 @@
-/* ndb_security_linux.c — intern: Linux-port van de NDB security externs.
+/* ndb_security_linux.c — internal-ref: Linux-port van de NDB security externs.
  *
- * macOS gebruikt ndb_security.c met CommonCrypto; Linux (Ubuntu, geen
+ * macOS gebruikt ndb_security.c met CommonCrypto; Dell (Ubuntu, geen
  * libssl-dev) krijgt deze portable shim:
- *   - SHA-256: standalone FIPS 180-4 impl (uit nc_runtime_min.c, intern)
- *   - AES-256-CBC + PKCS7: intern portable pure-C impl (FIPS 197),
+ *   - SHA-256: standalone FIPS 180-4 impl (uit nc_runtime_min.c, internal-ref)
+ *   - AES-256-CBC + PKCS7: internal-ref portable pure-C impl (FIPS 197),
  *     self-test met FIPS-197 C.3 + SP 800-38A F.2.5 KATs bij dlopen.
  *     Returneert output-lengte (>=0) of negatief bij fout — zelfde
  *     contract als de CommonCrypto-versie op macOS.
@@ -104,7 +104,7 @@ int64_t ndb_sec_random_bytes(int64_t buf, int64_t n) {
     return got == (size_t)n ? 0 : -1;
 }
 
-/* -- AES-256 (FIPS 197) — intern portable, geen OpenSSL ------------ */
+/* -- AES-256 (FIPS 197) — internal-ref portable, geen OpenSSL ------------ */
 
 static uint8_t SBOX[256];
 static uint8_t INV_SBOX[256];
@@ -253,7 +253,7 @@ int64_t ndb_sec_aes_encrypt(int64_t key, int64_t iv, int64_t data,
 int64_t ndb_sec_aes_decrypt(int64_t key, int64_t iv, int64_t data,
                             int64_t data_len, int64_t out, int64_t out_cap);
 
-/* KAT-selftest bij dlopen: FIPS 197 C.3 (block) + SP 800-38A
+/* KAT-selftest bij dlopen (internal-ref): FIPS 197 C.3 (block) + SP 800-38A
  * F.2.5 (CBC) + PKCS7-roundtrip via de publieke entry points. Bij falen
  * blijven de AES-functies uit (-100) zodat corrupte crypto nooit stil
  * wordt gebruikt. */
@@ -310,7 +310,7 @@ static void ndb_sec_aes_selftest(void) {
 /* AES + PBKDF2 externs. PBKDF2-HMAC-SHA256 met de standalone SHA-256. */
 int64_t ndb_sec_aes_encrypt(int64_t key, int64_t iv, int64_t data,
                             int64_t data_len, int64_t out, int64_t out_cap) {
-    if (!g_aes_ok) return -100;  /* KAT-selftest gefaald */
+    if (!g_aes_ok) return -100;  /* KAT-selftest gefaald (internal-ref) */
     if (!key || !iv || !data || !out) return -1;
     if (data_len < 0 || out_cap < data_len + 16) return -2;
     const uint8_t* k = (const uint8_t*)(intptr_t)key;
@@ -341,7 +341,7 @@ int64_t ndb_sec_aes_encrypt(int64_t key, int64_t iv, int64_t data,
 
 int64_t ndb_sec_aes_decrypt(int64_t key, int64_t iv, int64_t data,
                             int64_t data_len, int64_t out, int64_t out_cap) {
-    if (!g_aes_ok) return -100;  /* KAT-selftest gefaald */
+    if (!g_aes_ok) return -100;  /* KAT-selftest gefaald (internal-ref) */
     if (!key || !iv || !data || !out) return -1;
     if (data_len <= 0 || (data_len % 16) != 0 || out_cap < data_len) return -2;
     const uint8_t* k = (const uint8_t*)(intptr_t)key;
@@ -391,7 +391,7 @@ int64_t ndb_sec_pbkdf2_sha256(int64_t pw, int64_t pw_len,
     }
     /* 1 output-blok (32 bytes) is genoeg voor NDB key-derivatie */
     unsigned char cnt[4] = {0,0,0,1};
-    /* U1 = HMAC(pw, salt || 0001). intern fix: de oude code berekende
+    /* U1 = HMAC(pw, salt || 0001). internal-ref fix: de oude code berekende
      * alléén de inner hash (SHA(ipad||salt||cnt)) en miste de outer pass
      * (SHA(opad||inner)) — afwijkende keys t.o.v. macOS/CommonCrypto, dus
      * NDB2-containers niet cross-platform leesbaar. Nu RFC 2898-correct. */

@@ -24,7 +24,7 @@ document; de historie staat in git.
 
 | Claim | Datum | Bewijs |
 |---|---|---|
-| 279 stdlib-modules in src/stdlib_nc | 2026-11-17 | ls-telling; 4 kernmodules (lexer/parser/nir_converter/llvm_generator.nc) parse-probe PARSE-OK 17 nov |
+| 279 stdlib-modules in src/stdlib_nc | 2026-12-03 | ls-telling (3dec, NOO-3458 docs-sync); README-modules-getal gelijkgetrokken |
 | Self-hosting-lijn: compiler-onderdelen herschreven in NC | 2026-09-30 | laatste sync stdlib_nc met hoofdrepo (git); de actieve compileerroute is vandaag de Python-toolchain (zie CANONICAL.md) |
 | Pure NC modules: strutils (24 fns), math, csv/dataframe-parsers, http_server | 2026-07-29 | git-historie; http_server curl-getest (/, /status, /health, 404) |
 
@@ -52,34 +52,9 @@ document; de historie staat in git.
 
 ## Niet bewezen / bewust geen claim
 
-- Async/await: `async fn` + `await` WEL geimplementeerd (NOO-3152,
-  25 nov): actieve parser accepteert de modifier en lowered await naar
-  async_runtime-calls. Buiten scope: `async with` en actor-berichten.
+- Async/await: async fn + await worden geparseerd in de actieve parser
+  en gedesugard naar async_runtime-calls (scope A; probe 3 dec 2026,
+  strict-parse OK). Async with en actor-berichten zijn expliciet niet
+  in scope.
 - GPU/CUDA/JIT-onderdelen uit eerdere docs: geen CUDA in de publieke
   tooling; claims niet herhaald.
-
-## Zie ook (2dec, dekkings-gate)
-- MLIR-backend: src/noodlecore/nir/mlir_generator.py (naast LLVM, STATUS.md)
-- FFI: src/noodle_lang/ffi.py (tutorial: docs/tutorials/FFI_TUTORIAL.md)
-
-
-## C-runtime van de NC-AI-stack (src/noodlecore/runtime/)
-
-Native runtime-laag onder de AI/GPU-schaal (MatMul, attention, OpenCL, tensors/vectors, NDB-bridges):
-
-| bestand | KB |
-|---|---|
-| `_noodle_entry.c` | 521 |
-| `bytecode_stubs.c` | 6 |
-| `nc_attention_runtime.c` | 9 |
-| `nc_cpu_dispatch.c` | 14 |
-| `nc_llvm_ndb_shim.c` | 8 |
-| `nc_matmul_runtime.c` | 4 |
-| `nc_opencl_runtime.c` | 13 |
-| `nc_runtime_min.c` | 134 |
-| `nc_runtime_prims.c` | 4 |
-| `nc_runtime_strings.c` | 9 |
-| `noodledb_bridge.c` | 8 |
-| `noodledb_stensor.c` | 51 |
-| `noodledb_tensor.c` | 17 |
-| `noodledb_vector.c` | 16 |

@@ -71,7 +71,7 @@ fn ffi_vec8f_add(a: *Vec8f, b: *Vec8f, result: *Vec8f) -> FFIError {
     args[2].type_kind = FFIType.POINTER
     args[2].pointer_val = result.data
     
-    let call_result = ffi_call(simd_lib, "add_float8", args, 3, FFIType.VOID)
+    let call_result = ffi_call(simd_lib, "add_float8", args, 3)
     return call_result.error
 }
 
@@ -92,7 +92,7 @@ fn ffi_vec8f_sub(a: *Vec8f, b: *Vec8f, result: *Vec8f) -> FFIError {
     args[2].type_kind = FFIType.POINTER
     args[2].pointer_val = result.data
     
-    let call_result = ffi_call(simd_lib, "sub_float8", args, 3, FFIType.VOID)
+    let call_result = ffi_call(simd_lib, "sub_float8", args, 3)
     return call_result.error
 }
 
@@ -113,7 +113,7 @@ fn ffi_vec8f_mul(a: *Vec8f, b: *Vec8f, result: *Vec8f) -> FFIError {
     args[2].type_kind = FFIType.POINTER
     args[2].pointer_val = result.data
     
-    let call_result = ffi_call(simd_lib, "mul_float8", args, 3, FFIType.VOID)
+    let call_result = ffi_call(simd_lib, "mul_float8", args, 3)
     return call_result.error
 }
 
@@ -134,7 +134,7 @@ fn ffi_vec8f_div(a: *Vec8f, b: *Vec8f, result: *Vec8f) -> FFIError {
     args[2].type_kind = FFIType.POINTER
     args[2].pointer_val = result.data
     
-    let call_result = ffi_call(simd_lib, "div_float8", args, 3, FFIType.VOID)
+    let call_result = ffi_call(simd_lib, "div_float8", args, 3)
     return call_result.error
 }
 
@@ -158,7 +158,7 @@ fn ffi_vec8f_fma(a: *Vec8f, b: *Vec8f, c: *Vec8f, result: *Vec8f) -> FFIError {
     args[3].type_kind = FFIType.POINTER
     args[3].pointer_val = result.data
     
-    let call_result = ffi_call(simd_lib, "fma_float8", args, 4, FFIType.VOID)
+    let call_result = ffi_call(simd_lib, "fma_float8", args, 4)
     return call_result.error
 }
 
@@ -176,7 +176,7 @@ fn ffi_vec8f_sqrt(a: *Vec8f, result: *Vec8f) -> FFIError {
     args[1].type_kind = FFIType.POINTER
     args[1].pointer_val = result.data
     
-    let call_result = ffi_call(simd_lib, "sqrt_float8", args, 2, FFIType.VOID)
+    let call_result = ffi_call(simd_lib, "sqrt_float8", args, 2)
     return call_result.error
 }
 
@@ -197,7 +197,7 @@ fn ffi_vec8f_max(a: *Vec8f, b: *Vec8f, result: *Vec8f) -> FFIError {
     args[2].type_kind = FFIType.POINTER
     args[2].pointer_val = result.data
     
-    let call_result = ffi_call(simd_lib, "max_float8", args, 3, FFIType.VOID)
+    let call_result = ffi_call(simd_lib, "max_float8", args, 3)
     return call_result.error
 }
 
@@ -218,7 +218,7 @@ fn ffi_vec8f_min(a: *Vec8f, b: *Vec8f, result: *Vec8f) -> FFIError {
     args[2].type_kind = FFIType.POINTER
     args[2].pointer_val = result.data
     
-    let call_result = ffi_call(simd_lib, "min_float8", args, 3, FFIType.VOID)
+    let call_result = ffi_call(simd_lib, "min_float8", args, 3)
     return call_result.error
 }
 
@@ -239,7 +239,7 @@ fn ffi_vec8f_dot(a: *float, b: *float, size: int64) -> float {
     args[2].type_kind = FFIType.INT64
     args[2].int64_val = size
     
-    let call_result = ffi_call(simd_lib, "dot_product_float", args, 3, FFIType.FLOAT)
+    let call_result = ffi_call(simd_lib, "dot_product_float", args, 3)
     if call_result.error != FFIError.OK {
         return 0.0
     }
@@ -268,7 +268,7 @@ fn ffi_vec4d_add(a: *Vec4d, b: *Vec4d, result: *Vec4d) -> FFIError {
     args[2].type_kind = FFIType.POINTER
     args[2].pointer_val = result.data
     
-    let call_result = ffi_call(simd_lib, "add_double4", args, 3, FFIType.VOID)
+    let call_result = ffi_call(simd_lib, "add_double4", args, 3)
     return call_result.error
 }
 
@@ -289,7 +289,7 @@ fn ffi_vec4d_mul(a: *Vec4d, b: *Vec4d, result: *Vec4d) -> FFIError {
     args[2].type_kind = FFIType.POINTER
     args[2].pointer_val = result.data
     
-    let call_result = ffi_call(simd_lib, "mul_double4", args, 3, FFIType.VOID)
+    let call_result = ffi_call(simd_lib, "mul_double4", args, 3)
     return call_result.error
 }
 
@@ -310,7 +310,7 @@ fn ffi_vec4d_dot(a: *double, b: *double, size: int64) -> double {
     args[2].type_kind = FFIType.INT64
     args[2].int64_val = size
     
-    let call_result = ffi_call(simd_lib, "dot_product_double", args, 3, FFIType.DOUBLE)
+    let call_result = ffi_call(simd_lib, "dot_product_double", args, 3)
     if call_result.error != FFIError.OK {
         return 0.0
     }
@@ -330,7 +330,7 @@ fn ffi_check_avx2() -> bool {
     }
     
     let args: FFIValue[0]
-    let call_result = ffi_call(simd_lib, "check_avx2_support", args, 0, FFIType.INT32)
+    let call_result = ffi_call(simd_lib, "check_avx2_support", args, 0)
     
     if call_result.error != FFIError.OK {
         return false
@@ -347,7 +347,7 @@ fn ffi_get_simd_info() -> string {
     }
     
     let args: FFIValue[0]
-    let call_result = ffi_call(simd_lib, "get_simd_info", args, 0, FFIType.STRING)
+    let call_result = ffi_call(simd_lib, "get_simd_info", args, 0)
     
     if call_result.error != FFIError.OK {
         return "Error getting SIMD info"

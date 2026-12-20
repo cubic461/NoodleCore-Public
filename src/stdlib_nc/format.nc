@@ -482,7 +482,10 @@ pub fn int64_to_string(value: int64): str {
 // Convert digit to char
 pub fn int64_digit_to_char(digit: int64): str {
     let digits: str = "0123456789"
-    return string_char_at(digits, digit)
+    // string_char_at geeft een ASCII-CODE (int) terug, geen string-pointer:
+    // als `str` doorgegeven aan string_concat -> strlen op een code als adres
+    // (NOO-3455, 4e poort 5dec). substring levert een echte 1-teken-string.
+    return substring(digits, digit, digit + 1)
 }
 
 // Convert string to int64

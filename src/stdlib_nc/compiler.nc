@@ -1,6 +1,6 @@
 #!/usr/bin/env noodle
 // Noodle Lang::Compiler - compiler.nc
-// Copyright (c) 2025-2026 Michael van Erp. All rights reserved.
+// Copyright (c) 2025 Michael van Erp. All rights reserved.
 //
 // DEEL 1 - Bytecode Instruction Set
 //
@@ -324,8 +324,9 @@ function compile_assignment(c: Compiler, name: str, value_node: int) {
 // DEEL 5: CONTROL FLOW COMPILATION
 // ============================================================================
 
-// Forward declaration voor recursive calls
-function compile_node(c: Compiler, node: int)
+// (NOO-3455: forward-declaratie compile_node verwijderd — dode code, werd
+// nergens aangeroepen (alle verwijzingen zitten in comments) en de body-loze
+// `function`-vorm is geen geldige NC-declaratie.)
 
 // Compileer een if statement
 function compile_if(c: Compiler, condition: int, then_branch: int, else_branch: int) {

@@ -1,8 +1,8 @@
-// noodledb_fts.nc - intern: Full-Text Search (inverted index + BM25 + fuzzy + hybrid vector)
+// noodledb_fts.nc - internal-ref: Full-Text Search (inverted index + BM25 + fuzzy + hybrid vector)
 // Native FTS zonder externe search engine. RAG-ready: keyword + vector in een query.
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
-// Patronen volgen intern (query builder): cross-module toegang via int64 handles
+// Patronen volgen internal-ref (query builder): cross-module toegang via int64 handles
 // + raw byte offsets (NC codegen kan struct fields niet cross-module resolven).
 //
 // Tokenizer normaliseert naar een buffer: lowercase + light stemmer met herschrijving
@@ -19,16 +19,16 @@ extern fn ndb_ptr_add_bytes(base: int64, offset: int64) -> int64
 extern fn ndb_byte_get(s: int64, idx: int64) -> int64
 extern fn ndb_byte_set(s: int64, idx: int64, val: int64) -> void
 
-// IEEE754 double helpers (bits-in / bits-out) — intern / intern
+// IEEE754 double helpers (bits-in / bits-out) — internal-ref / internal-ref
 extern fn ndb_fadd(a: int64, b: int64) -> int64
 extern fn ndb_fsub(a: int64, b: int64) -> int64
 extern fn ndb_fmul(a: int64, b: int64) -> int64
 extern fn ndb_fdiv(a: int64, b: int64) -> int64
 extern fn ndb_i64_to_f64(v: int64) -> int64
 extern fn ndb_i64_to_f64_cmp(a: int64, b: int64) -> int64
-extern fn ndb_ln(x_bits: int64) -> int64   // intern
+extern fn ndb_ln(x_bits: int64) -> int64   // internal-ref
 
-// VECTOR (intern/intern) — cosine retourneert double bits
+// VECTOR (internal-ref/internal-ref) — cosine retourneert double bits
 extern fn ndb_vec_cosine_sim(a_ptr: int64, b_ptr: int64) -> int64
 
 // Cross-module: tabel zoeken in SqlDatabase (noodledb_sql.nc)
@@ -40,7 +40,7 @@ extern fn ndb_find_table(db: *int64, name: *int8, name_len: int64) -> *int64
 
 let FTS_MAX_TERM:      int64 = 24    // max token lengte na stemming
 let FTS_MAX_QUERY_TERMS: int64 = 16  // max termen per query
-let FTS_BUCKETS0:      int64 = 65536 // intern Fix G: start-buckets (was FTS_BUCKETS=1024 vast)
+let FTS_BUCKETS0:      int64 = 65536 // internal-ref Fix G: start-buckets (was FTS_BUCKETS=1024 vast)
 let FTS_INIT_DOCCAP:   int64 = 1024  // initiele rowid-capaciteit
 let FTS_MAX_FUZZY_DIST: int64 = 2    // max edit distance voor fuzzy match
 let FTS_SLOT:          int64 = 25    // FTS_MAX_TERM + 1 byte per token slot
@@ -89,7 +89,7 @@ type FtsIndex = struct {
     doc_lens: *int64,       // doc_lens[rowid-1] = token count
     doc_cap: int64,         // capaciteit van doc_lens
     max_rowid: int64,       // hoogste geindexeerde rowid
-    // intern ronde 6: scratch pools (append-only velden — layout-compatibel)
+    // internal-ref ronde 6: scratch pools (append-only velden — layout-compatibel)
     scr_toks: int64,        // insert-doc token buffer (4096*FTS_SLOT), 1x gecalloceerd
     scr_tlens: *int64,      // insert-doc token lens (4096*8)
     scr_ptrs: *int64,       // insert-doc term ptr array (4096*8)
@@ -104,9 +104,9 @@ type FtsIndex = struct {
     hy_bmsco: *int64,       // hybrid: fts_search output scores (doc_cap*8)
     query_gen: int64,       // generatie-teller voor stamps (start 0, eerste query=1)
     scr_cap: int64,         // huidige capaciteit van de doc_cap-sized scratch arrays
-    // intern: top-k heap-scratch (cap = scr_cap; int-indexen in sc_cand)
+    // internal-ref: top-k heap-scratch (cap = scr_cap; int-indexen in sc_cand)
     hs_buf: *int64,         // binary max-heap buffer (cand-indexen), scr_cap entries
-    // intern: adaptief aantal hash-buckets (start 65536, groei x4 bij
+    // internal-ref: adaptief aantal hash-buckets (start 65536, groei x4 bij
     // loadfactor > 2). Vóór Fix G was dit FTS_BUCKETS=1024 vast: 166k termen
     // op 1024 buckets = chains ~162 -> fts_build superlineair (gemeten:
     // per-doc 55,8us bij 35k termen -> 361,6us bij 142k termen).
@@ -133,8 +133,8 @@ fn fts_hash_str(s: int64, len: int64) -> int64 {
     return h
 }
 
-// intern Fix G: rehash — verdubbel buckets x4, herverdeel alle termen.
-// Ouded buckets-array vrijgeven vóór toewijzing (intern-les).
+// internal-ref Fix G: rehash — verdubbel buckets x4, herverdeel alle termen.
+// Ouded buckets-array vrijgeven vóór toewijzing (internal-ref-les).
 fn fts_rehash(ix: *FtsIndex) -> void {
     let old_b: *FtsTerm = ix.buckets
     let old_n: int64 = ix.nbuckets
@@ -162,7 +162,7 @@ fn fts_rehash(ix: *FtsIndex) -> void {
         }
         b = b + 1
     }
-    noodle_free(old_b as int64)
+    noodle_free(old_b)
     ix.buckets = nb
     ix.nbuckets = new_n
 }
@@ -310,7 +310,7 @@ pub fn fts_create() -> *FtsIndex {
     ix.doc_lens = noodle_alloc(FTS_INIT_DOCCAP * 8) as *int64
     ix.doc_cap = FTS_INIT_DOCCAP
     ix.max_rowid = 0
-    // intern ronde 6: scratch pools (lazy of direct — hier direct, calloc=zero)
+    // internal-ref ronde 6: scratch pools (lazy of direct — hier direct, calloc=zero)
     ix.scr_toks = 0
     ix.scr_tlens = null_ptr()
     ix.scr_ptrs = null_ptr()
@@ -336,7 +336,7 @@ fn fts_free_posts(head: *FtsPost) -> void {
     let p: *FtsPost = head
     while p != null_ptr() as *FtsPost {
         let pn: *FtsPost = p.next
-        noodle_free(p as int64)
+        noodle_free(p)
         p = pn
     }
 }
@@ -346,8 +346,8 @@ fn fts_free_terms(head: *FtsTerm) -> void {
     while t != null_ptr() as *FtsTerm {
         let nxt: *FtsTerm = t.next
         fts_free_posts(t.head)
-        noodle_free(t.term as int64)
-        noodle_free(t as int64)
+        noodle_free(t.term)
+        noodle_free(t)
         t = nxt
     }
 }
@@ -359,23 +359,23 @@ pub fn fts_free(ix: *FtsIndex) -> void {
         fts_free_terms(bp[0] as *FtsTerm)
         b = b + 1
     }
-    noodle_free(ix.buckets as int64)
-    noodle_free(ix.doc_lens as int64)
-    // intern ronde 6: scratch pools vrijgeven
+    noodle_free(ix.buckets)
+    noodle_free(ix.doc_lens)
+    // internal-ref ronde 6: scratch pools vrijgeven
     if ix.scr_toks != 0 { noodle_free(ix.scr_toks) }
-    if ix.scr_tlens != null_ptr() as *int64 { noodle_free(ix.scr_tlens as int64) }
-    if ix.scr_ptrs != null_ptr() as *int64 { noodle_free(ix.scr_ptrs as int64) }
+    if ix.scr_tlens != null_ptr() as *int64 { noodle_free(ix.scr_tlens) }
+    if ix.scr_ptrs != null_ptr() as *int64 { noodle_free(ix.scr_ptrs) }
     if ix.q_qbuf != 0 { noodle_free(ix.q_qbuf) }
-    if ix.q_qlens != null_ptr() as *int64 { noodle_free(ix.q_qlens as int64) }
-    if ix.sc_scores != null_ptr() as *int64 { noodle_free(ix.sc_scores as int64) }
-    if ix.sc_stamps != null_ptr() as *int64 { noodle_free(ix.sc_stamps as int64) }
-    if ix.sc_cand != null_ptr() as *int64 { noodle_free(ix.sc_cand as int64) }
-    if ix.hy_perrow != null_ptr() as *int64 { noodle_free(ix.hy_perrow as int64) }
-    if ix.hy_scores != null_ptr() as *int64 { noodle_free(ix.hy_scores as int64) }
-    if ix.hy_bmrow != null_ptr() as *int64 { noodle_free(ix.hy_bmrow as int64) }
-    if ix.hy_bmsco != null_ptr() as *int64 { noodle_free(ix.hy_bmsco as int64) }
-    if ix.hs_buf != null_ptr() as *int64 { noodle_free(ix.hs_buf as int64) }
-    noodle_free(ix as int64)
+    if ix.q_qlens != null_ptr() as *int64 { noodle_free(ix.q_qlens) }
+    if ix.sc_scores != null_ptr() as *int64 { noodle_free(ix.sc_scores) }
+    if ix.sc_stamps != null_ptr() as *int64 { noodle_free(ix.sc_stamps) }
+    if ix.sc_cand != null_ptr() as *int64 { noodle_free(ix.sc_cand) }
+    if ix.hy_perrow != null_ptr() as *int64 { noodle_free(ix.hy_perrow) }
+    if ix.hy_scores != null_ptr() as *int64 { noodle_free(ix.hy_scores) }
+    if ix.hy_bmrow != null_ptr() as *int64 { noodle_free(ix.hy_bmrow) }
+    if ix.hy_bmsco != null_ptr() as *int64 { noodle_free(ix.hy_bmsco) }
+    if ix.hs_buf != null_ptr() as *int64 { noodle_free(ix.hs_buf) }
+    noodle_free(ix)
 }
 
 // groei doc_lens naar rowid
@@ -391,12 +391,12 @@ fn fts_ensure_doccap(ix: *FtsIndex, rowid: int64) -> void {
         nd[i] = ix.doc_lens[i]
         i = i + 1
     }
-    noodle_free(ix.doc_lens as int64)
+    noodle_free(ix.doc_lens)
     ix.doc_lens = nd
     ix.doc_cap = newcap
 }
 
-// intern ronde 6: zorg dat de insert-doc scratch buffers bestaan (1x, hergebruik)
+// internal-ref ronde 6: zorg dat de insert-doc scratch buffers bestaan (1x, hergebruik)
 fn fts_ensure_docscratch(ix: *FtsIndex) -> void {
     if ix.scr_toks != 0 { return }
     ix.scr_toks = noodle_alloc(4096 * FTS_SLOT)
@@ -404,7 +404,7 @@ fn fts_ensure_docscratch(ix: *FtsIndex) -> void {
     ix.scr_ptrs = noodle_alloc(4096 * 8) as *int64
 }
 
-// intern ronde 6: zorg dat de doc_cap-sized score/stamp/candidate arrays bestaan
+// internal-ref ronde 6: zorg dat de doc_cap-sized score/stamp/candidate arrays bestaan
 // en minstens cap entries hebben. Groei verdubbelt + kopieert (calloc = zeroed).
 fn fts_ensure_scratch(ix: *FtsIndex, cap: int64) -> void {
     if ix.scr_cap >= cap { return }
@@ -433,13 +433,13 @@ fn fts_ensure_scratch(ix: *FtsIndex, cap: int64) -> void {
             q0[i] = ix.hy_bmsco[i]
             i = i + 1
         }
-        noodle_free(ix.sc_scores as int64)
-        noodle_free(ix.sc_stamps as int64)
-        noodle_free(ix.sc_cand as int64)
-        noodle_free(ix.hy_perrow as int64)
-        noodle_free(ix.hy_scores as int64)
-        noodle_free(ix.hy_bmrow as int64)
-        noodle_free(ix.hy_bmsco as int64)
+        noodle_free(ix.sc_scores)
+        noodle_free(ix.sc_stamps)
+        noodle_free(ix.sc_cand)
+        noodle_free(ix.hy_perrow)
+        noodle_free(ix.hy_scores)
+        noodle_free(ix.hy_bmrow)
+        noodle_free(ix.hy_bmsco)
     }
     ix.sc_scores = s0
     ix.sc_stamps = t0
@@ -457,7 +457,7 @@ fn fts_ensure_scratch(ix: *FtsIndex, cap: int64) -> void {
 // ========================================
 
 // bucket head lezen als aparte functie (call-init is veilig zolang niet gereassignd).
-// CHAIN WALKS: int64 loop-var + cast per iteratie (Bug #42/#12 patroon uit intern).
+// CHAIN WALKS: int64 loop-var + cast per iteratie (Bug #42/#12 patroon uit internal-ref).
 // Pointer-typed let + reassign compileert als store-doorheen-pointer → chain corruptie.
 fn fts_term_next(t: *FtsTerm) -> *FtsTerm {
     return t.next
@@ -484,7 +484,7 @@ fn fts_find_term(ix: *FtsIndex, s: int64, len: int64) -> *FtsTerm {
 fn fts_find_or_add_term(ix: *FtsIndex, s: int64, len: int64) -> *FtsTerm {
     let existing: *FtsTerm = fts_find_term(ix, s, len)
     if existing != null_ptr() { return existing }
-    // intern Fix G: loadfactor > 2 -> x4 rehash vóór de insert (de nieuwe
+    // internal-ref Fix G: loadfactor > 2 -> x4 rehash vóór de insert (de nieuwe
     // term komt in de nieuw gedimensioneerde bucket terecht).
     if ix.num_terms + 1 > ix.nbuckets * 2 { fts_rehash(ix) }
     let h: int64 = fts_hash_str(s, len) % ix.nbuckets
@@ -524,7 +524,7 @@ fn fts_post_find(term: *FtsTerm, rowid: int64) -> *FtsPost {
 }
 
 // Indexeer een document (rowid + tekst). Retourneert token count.
-// intern (14aug): per-doc term dedup vóór posting-aanmaak. Vroeger deed elke
+// internal-ref (14aug): per-doc term dedup vóór posting-aanmaak. Vroeger deed elke
 // token-occurrence een fts_post_find (lineaire posting-scan) → O(tf*df) per
 // doc bij repetitieve tekst. Nu: sort tokens op term-ptr (identiek ptr =
 // identiek woord), pack unieke termen, tf tellen, 1 posting per uniek term.
@@ -592,7 +592,7 @@ pub fn fts_insert_doc(ix: *FtsIndex, rowid: int64, text: *int8, text_len: int64)
     ix.num_docs = ix.num_docs + 1
     ix.total_tf = ix.total_tf + n
     if rowid > ix.max_rowid { ix.max_rowid = rowid }
-    // intern ronde 6: scratch is index-eigen — niet free'en
+    // internal-ref ronde 6: scratch is index-eigen — niet free'en
     return n
 }
 
@@ -665,7 +665,7 @@ fn fts_resolve_term(ix: *FtsIndex, slot: int64, len: int64, fuzzy: int64) -> *Ft
     return null_ptr()
 }
 
-// intern ronde 6: BM25-accumulatie met generatie-stamps. Vult out_scores voor
+// internal-ref ronde 6: BM25-accumulatie met generatie-stamps. Vult out_scores voor
 // alle geraakte rowids (0 bij eerste touch, daarna opgeteld), verzamelt kandidaat-
 // rowids in ix.sc_cand. Retourneert aantal kandidaten. Geen full-array zero-pass.
 fn fts_bm25_accumulate(ix: *FtsIndex, qbuf: int64, qlens: *int64, nq: int64, fuzzy: int64, gen: int64, out_scores: *int64) -> int64 {
@@ -713,11 +713,11 @@ fn fts_bm25_accumulate(ix: *FtsIndex, qbuf: int64, qlens: *int64, nq: int64, fuz
     return nc
 }
 
-// intern ronde 6: top-k via partial selection over de kandidatenlijst.
+// internal-ref ronde 6: top-k via partial selection over de kandidatenlijst.
 // O(k*nc) i.p.v. O(k*max_rowid) volledige array scans. Gepruneerde entries
 // krijgen score -1 (worden door de >0 guard overgeslagen).
 //
-// intern: partial selection was het dominante deel van fts_search bij echte
+// internal-ref: partial selection was het dominante deel van fts_search bij echte
 // workloads (bewezen ksplit-meting 30sep: a6 k=1 0,66ms vs k=200 9,81ms over
 // nc=12791 — 91% van de query-tijd zat in de k herhalingen van de lineaire
 // scan). Nieuw hoofd-pad: binary max-heap over de kandidaten-index.
@@ -727,7 +727,7 @@ fn fts_bm25_accumulate(ix: *FtsIndex, qbuf: int64, qlens: *int64, nq: int64, fuz
 // omdat kind-indexen strikt groter zijn dan de ouder-index).
 // Score-rendering identiek: -1 marker in sc_scores blijft.
 // Fallback: k<=0 of nc<=0 -> 0; heap-buffer te klein (k>hs_cap) -> oud pad.
-// intern: strikte totale pop-orde voor de top-k heap: hogere score eerst,
+// internal-ref: strikte totale pop-orde voor de top-k heap: hogere score eerst,
 // bij exact gelijke score de LAAGSTE cand-index eerst (identiek aan partial
 // selection, die de eerste strict beste in cand-scanvolgorde pakt).
 // cand-volgorde = accumulatievolgorde (postings-prepend), NIET rid-oplopend.
@@ -815,7 +815,7 @@ fn fts_topk(ix: *FtsIndex, scores: *int64, cand: *int64, nc: int64, k: int64, ou
     return out_n
 }
 
-// Oude partial-selection implementatie (intern ronde 6) — fallback voor
+// Oude partial-selection implementatie (internal-ref ronde 6) — fallback voor
 // k > heap-capaciteit. Orde-semantiek = de historische referentie.
 fn fts_topk_select(scores: *int64, cand: *int64, nc: int64, k: int64, out_rowids: *int64, out_scores: *int64) -> int64 {
     let out_n: int64 = 0
@@ -911,7 +911,7 @@ fn fts_edit_dist(s: int64, len: int64, term: *int8, term_len: int64, cap: int64)
             jj = jj + 1
         }
         if rowmin > cap {
-            noodle_free(rows as int64)
+            noodle_free(rows)
             return cap + 1
         }
         let sw: int64 = prev_off
@@ -920,7 +920,7 @@ fn fts_edit_dist(s: int64, len: int64, term: *int8, term_len: int64, cap: int64)
         i = i + 1
     }
     let result: int64 = rows[prev_off + term_len]
-    noodle_free(rows as int64)
+    noodle_free(rows)
     return result
 }
 
@@ -957,7 +957,7 @@ fn fts_suggest(ix: *FtsIndex, s: int64, len: int64) -> *int8 {
 // ========================================
 
 // score = wk * bm25 + wv * cosine(query_vec, rij_vec)
-// BM25 over de FTS index; cosine via VECTOR kolom per kandidaat-rij.
+// BM25 over de FTS index; cosine via VECTOR kolom (internal-ref) per kandidaat-rij.
 pub fn fts_search_hybrid(ix: *FtsIndex, query: *int8, query_len: int64, k: int64, fuzzy: int64,
                      db_raw: int64, table: *int8, vec_col_idx: int64,
                      qvec: int64, wk_bits: int64, wv_bits: int64,

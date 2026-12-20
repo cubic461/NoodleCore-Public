@@ -1,5 +1,5 @@
 #!/bin/sh
-# NoodleCore post-install selftest.
+# NoodleCore post-install selftest (internal-ref).
 # Bewijst dat de geinstalleerde toolchain werkt: versie + echt programma compileren.
 # Gebruik: selftest.sh [pad-naar-noodle]  (default: noodle uit PATH)
 # Exit 0 = PASS, 1 = FAIL.

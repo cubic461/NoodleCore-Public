@@ -1,4 +1,4 @@
-// noodledb_sharding.nc - intern FASE 2: Sharding + distributed queries + failover
+// noodledb_sharding.nc - internal-ref FASE 2: Sharding + distributed queries + failover
 // Distribueert tabellen over meerdere shard-nodes (elk een eigen SqlDatabase).
 // Copyright (c) 2026 Michael van Erp. All rights reserved.
 //
@@ -10,7 +10,7 @@
 //                  Point lookup = routing pruning (1 node).
 //   failover     : ndb_shard_node_fail(idx) markeert node down; route herberekent
 //                  hash % alive_count zodat nieuwe writes doorstromen.
-//                  Raft consensus = FASE 3 (zie internal ticket).
+//                  Raft consensus = FASE 3 (zie ticket internal-ref).
 //
 // CODEGEN-VEILIGHEIDSRECEPTEN (zelfde als noodledb_replication.nc):
 //   - GEEN struct field access cross-module: int64 handles + ndb_arr_get/set
@@ -31,7 +31,7 @@ extern fn ndb_arr_get(arr: *int64, idx: int64) -> int64
 extern fn ndb_arr_set(arr: *int64, idx: int64, val: int64) -> void
 extern fn ndb_byte_get(s: int64, idx: int64) -> int64
 
-// intern: Raft-term routering (noodledb_raft.nc, in-process simulator)
+// internal-ref: Raft-term routering (noodledb_raft.nc, in-process simulator)
 extern fn ndb_raft_setup(n: int64) -> int64
 extern fn ndb_raft_start_election(node: int64) -> int64
 extern fn ndb_raft_tick_once() -> int64
@@ -92,7 +92,7 @@ let g_shard_dbs: *int64 = null_ptr()      // array van node-db pointers (int64 h
 let g_shard_alive: *int64 = null_ptr()    // per node: 1=up, 0=down (failover)
 let g_shard_total_inserts: int64 = 0      // stats
 let g_shard_total_deletes: int64 = 0
-let g_shard_route_mode: int64 = 0         // 0=hash%alive (legacy), 1=Raft-leader
+let g_shard_route_mode: int64 = 0         // 0=hash%alive (legacy), 1=Raft-leader (internal-ref)
 
 // ========================================
 // CLUSTER SETUP
@@ -175,9 +175,9 @@ pub fn ndb_shard_hash_i64(key: int64) -> int64 {
 
 // Route een integer key naar node-index.
 //   mode 0 (legacy): hash % alive (alive-volgorde map)
-//   mode 1: alle writes naar de Raft-leader; -1 zonder quorum-leader
+//   mode 1 (internal-ref): alle writes naar de Raft-leader; -1 zonder quorum-leader
 // Return: node index, of -1 als er geen actieve nodes zijn.
-// intern codegen-safe: GEEN "i = num_nodes" break-trick — de -O2 codegen
+// internal-ref codegen-safe: GEEN "i = num_nodes" break-trick — de -O2 codegen
 // compileerde de variabelen-swap (found=i + i=num_nodes in zelfde block)
 // naar een foute register-shuffle die found verloor. Flag-patroon i.p.v. swap.
 pub fn ndb_shard_route(key: int64) -> int64 {
@@ -189,7 +189,7 @@ pub fn ndb_shard_route(key: int64) -> int64 {
         return 0 - 1
     }
     let h: int64 = ndb_shard_hash_i64(key)
-    // intern codegen-safe: modulo NIET inline in let-expressie — de codegen
+    // internal-ref codegen-safe: modulo NIET inline in let-expressie — de codegen
     // dropte de %-operator toen hij gefused werd met de mask-expressie.
     // Losse statements: eerst masken, dan mod, dan toekennen.
     let hmask: int64 = h & 9223372036854775807
@@ -238,7 +238,7 @@ pub fn ndb_shard_insert(k: int64, v: *int8) -> int64 {
     ndb_arr_set(vals, 0, k)
     ndb_arr_set(vals, 1, v as int64)
     let rowid: int64 = ndb_insert_row(table, vals, 2, 0)
-    noodle_free(vals as int64)
+    noodle_free(vals)
     if rowid < 0 {
         return 0 - 1
     }
@@ -415,7 +415,7 @@ pub fn ndb_shard_agg(mode: int64) -> int64 {
 // ========================================
 
 // Markeer node down (simuleert crash). Routing herverdeelt naar alive nodes.
-// intern: was de gedowne node de raft-leader, dan triggert dit een echte
+// internal-ref: was de gedowne node de raft-leader, dan triggert dit een echte
 // election op de eerste levende node (term+1, nieuwe leader).
 pub fn ndb_shard_node_fail(idx: int64) -> int64 {
     if idx < 0 {
@@ -472,7 +472,7 @@ pub fn ndb_shard_node_recover(idx: int64) -> int64 {
 }
 
 // ========================================
-// intern: RAFT-TERM ROUTING (mode-switch + failover-bridge)
+// internal-ref: RAFT-TERM ROUTING (mode-switch + failover-bridge)
 // ========================================
 
 // Zet routering op Raft-term (mode=1) of legacy hash%alive (mode=0).
@@ -523,7 +523,7 @@ pub fn ndb_shard_raft_term_of(idx: int64) -> int64 {
     return 0 - 1
 }
 
-// intern acceptatie 4: recovery herkoppelt de node als follower in raft-mode.
+// internal-ref acceptatie 4: recovery herkoppelt de node als follower in raft-mode.
 fn ndb_shard_node_recover_raft(idx: int64) -> int64 {
     if idx < 0 {
         return 0

@@ -3,6 +3,8 @@
 
 // unique.nc - Unique utilities for NoodleCore
 // Ported from unique.py 2026-03-11
+// NOO-3455: quick(..) -> quick uit "sort.nc"
+use "sort.nc"
 
 // Get unique elements (preserve order)
 pub fn list(arr: list) -> list {
@@ -22,7 +24,7 @@ pub fn list(arr: list) -> list {
 
 // Get unique elements (sorted)
 pub fn sorted(arr: list) -> list {
-    return sort.quick(list(arr))
+    return quick(list(arr))
 }
 
 // Count occurrences

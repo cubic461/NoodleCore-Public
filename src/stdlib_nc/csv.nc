@@ -5,6 +5,9 @@
 // CSV format: comma-separated values, one record per line.
 // VOLLEDIG PURE NC — geen C runtime voor byte-level bewerkingen!
 
+// NOO-3455: csv_write_df leest de DataFrame-administratie (_df_nrows/_df_ncols/_df_data_ptrs)
+use "dataframe.nc"
+
 // ============================================
 // INTEGER → STRING CONVERSION (pure NC)
 // ============================================

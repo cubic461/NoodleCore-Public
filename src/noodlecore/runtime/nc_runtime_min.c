@@ -14,23 +14,23 @@
 #include <stdio.h>
 #include <time.h>
 #ifdef _WIN32
-#include <windows.h>   /* intern: QPC, Sleep, GetCurrentProcessId, GetModuleFileNameA */
+#include <windows.h>   /* internal-ref: QPC, Sleep, GetCurrentProcessId, GetModuleFileNameA */
 #endif
 #ifdef __linux__
 #define _POSIX_C_SOURCE 200809L
 #endif
 #ifdef __APPLE__
-#include <mach-o/dyld.h>  /* intern: _NSGetExecutablePath (__builtin_exe_dir) */
+#include <mach-o/dyld.h>  /* internal-ref: _NSGetExecutablePath (__builtin_exe_dir) */
 #endif
 #include <unistd.h>
 
-/* intern: MinGW/PE lost sterke refs niet op tegen weak-defs (PE heeft
+/* internal-ref: MinGW/PE lost sterke refs niet op tegen weak-defs (PE heeft
  * geen ELF-weak semantiek: .weak.sym.__nc_set_args + weak undef blijven).
  * Op Windows: gewone sterke definities. */
 #ifdef _WIN32
 #define NC_WEAK
 #else
-/* intern-intent: weak op ELF/Mach-O. De eerdere "#define NC_WEAK NC_WEAK"
+/* internal-ref-intent: weak op ELF/Mach-O. De eerdere "#define NC_WEAK NC_WEAK"
  * was zelf-referentief en liet letterlijke NC_WEAK-tokens in de C-bron staan
  * (20 compile-errors op elk programma via nc_compile.sh, macOS+Linux).
  * Terug naar de bedoelde weak-attribuut-vorm. */
@@ -38,14 +38,14 @@
 #endif
 
 
-/* intern: localtime_r/gmtime_r zijn POSIX, geen MSVCRT/MinGW-standaard
+/* internal-ref: localtime_r/gmtime_r zijn POSIX, geen MSVCRT/MinGW-standaard
  * (gedeeld static tm-object werkt voor NC's sequentiële datetime-calls;
  * r-varianten bestaan wél in winpthreads-headers maar niet in std msvcrt). */
 #ifdef _WIN32
 #define localtime_r(t, tm)   ((*(tm) = *(localtime(t))), (tm))
 #define gmtime_r(t, tm)      ((*(tm) = *(gmtime(t))), (tm))
 #define USECONDS_T_COMPAT
-/* intern: MinGW mkdir is _mkdir(path) 1-arg; 2-arg POSIX-vorm mapt
+/* internal-ref: MinGW mkdir is _mkdir(path) 1-arg; 2-arg POSIX-vorm mapt
  * daarop (mode wordt genegeerd — Windows ACL's regelen dat zelf). */
 #include <direct.h>
 #ifndef NC_MINGW_MDIR
@@ -69,7 +69,7 @@ void __nc_set_args(int argc, char** argv) {
     __nc_argv_ptr = argv;
 }
 
-/* intern: TU-zichtbare readers voor de nc_runtime_builtins.h-stubs
+/* internal-ref: TU-zichtbare readers voor de nc_runtime_builtins.h-stubs
  * (static inline forwarders). Niet-weak: altijd gedefinieerd. */
 int64_t __nc_main_argc(void) {
     return (int64_t)__nc_argc;
@@ -260,7 +260,7 @@ void nc_print_str(int64_t ptr) {
 }
 
 /* =========================================================================
- * assert: NC stdlib test-functions call assert(cond, msg) as a
+ * assert (internal-ref): NC stdlib test-functions call assert(cond, msg) as a
  * plain call, but C's assert() is an assert.h macro, not a linkable symbol,
  * so the final link fails with "Undefined symbols: _assert". Standard
  * semantics: message to stderr + exit(1) when the condition is false.
@@ -327,7 +327,7 @@ static void set(int64_t ptr, int64_t index, int64_t value) { nc_set64(ptr, index
 
 /* C-transpiler aliases — nc_to_c.py declares these as extern.
  * weak: NC stdlib modules may define their own alloc/free which overrides these.
- * intern: noodle_alloc = BYTES + zero-init (nieuwe standaard; de compiler
+ * internal-ref: noodle_alloc = BYTES + zero-init (nieuwe standaard; de compiler
  * emitteert noodle_alloc((n+2)*8) voor alloc(n)=n elementen en noodle_alloc(n)
  * voor alloc_bytes(n)). Oude signatuur (int64_t*, n=elementen*8 impliciet)
  * verwijderd — mismatch met de nieuwe extern-decl was link-UB. */
@@ -556,7 +556,7 @@ int64_t __abs(int64_t v) { return v < 0 ? -v : v; }
 #undef __max
 int64_t __min(int64_t a, int64_t b) { return a < b ? a : b; }
 int64_t __max(int64_t a, int64_t b) { return a > b ? a : b; }
-/* intern: __pow is een glibc-reserved identifier (mathcalls.h) — op
+/* internal-ref: __pow is een glibc-reserved identifier (mathcalls.h) — op
  * Linux geeft dat 'conflicting types for __pow'. De codegen gebruikt
  * nc_pow_impl (RENAME_MAP pow->nc_pow_impl, static inline in de
  * gegenereerde C via nc_runtime_builtins.h). __pow hier dus alleen
@@ -893,7 +893,7 @@ NC_WEAK int64_t nc_split(int64_t str_handle, int64_t delim_handle) {
 }
 
 /* =========================================================================
- * intern: string/date runtime-helpers (upstream mappings)
+ * internal-ref: string/date runtime-helpers (upstream mappings)
  * Ontbraken volledig (nm-bewijs 22aug: 232 T-symbolen, geen één aanwezig)
  * → modules met UCase/Trim/Split/Hex/DateDiff-achtige calls link-faalde.
  * Conventies: strings = int64 handle → char*; arrays = [len][cap][data...]
@@ -1165,7 +1165,7 @@ NC_WEAK int64_t __nc_dateserial(int64_t y, int64_t m, int64_t d) {
     return (int64_t)t;
 }
 
-/* datetimeserial(y, m, d, hh, mm, ss) — intern: datetime-literal
+/* datetimeserial(y, m, d, hh, mm, ss) — internal-ref: datetime-literal
  * #8/22/2026 2:30:00 PM# → exacte Unix-seconds. Aparte functie (i.p.v.
  * dateserial + sec) zodat transpiler-arithmetiek (dt + n = DAGEN) de
  * tijd-component niet als dagen kan herinterpreteren. */
@@ -1185,7 +1185,7 @@ NC_WEAK int64_t __nc_datetimeserial(int64_t y, int64_t m, int64_t d,
     return (int64_t)t;
 }
 
-/* format_date(ts, fmt) — intern: datum-notatie (ts, pattern) waar
+/* format_date(ts, fmt) — internal-ref: datum-notatie (ts, pattern) waar
  * dateExpr een Date is (int64 Unix-seconds, zie legacy-bron_to_nc _nc_type).
  * Ondersteunde patterns (case-insensitief): yyyy yy mm m dd d hh h nn n
  * ss s + letterlijke separators. 12-uurs AM/PM nog niet (fase 2). */
@@ -1245,7 +1245,7 @@ NC_WEAK int64_t __nc_format_date(int64_t ts, int64_t fmt_ptr) {
 }
 
 /* =========================================================================
- * intern: Err-object emulatie (Err.Number/Description/Source, Clear,
+ * internal-ref: Err-object emulatie (Err.Number/Description/Source, Clear,
  * Raise). Gedocumenteerde fase-1-semantiek: NC heeft geen exceptions —
  * raise logt naar stderr en beëindigt het programma (exit 1) zodat
  * fouten luid zijn i.p.v. stil doorgaan; Err.Number/Description zijn
@@ -1319,7 +1319,7 @@ NC_WEAK void __nc_err_clear(void) {
 /* err_raise(number, source, description) — raise n, src, desc.
  * No-throw is onmogelijk in NC (geen exceptions): luid stderr-log +
  * exit(1) — bewuste, gedocumenteerde afwijking (stil doorgaan zou de
- * stille-data-corruptie-klasse zijn die intern juist dicht). */
+ * stille-data-corruptie-klasse zijn die internal-ref juist dicht). */
 NC_WEAK void __nc_err_raise(int64_t number, int64_t source, int64_t description) {
     const char* src = (const char*)(intptr_t)source;
     const char* desc = (const char*)(intptr_t)description;
@@ -1331,7 +1331,7 @@ NC_WEAK void __nc_err_raise(int64_t number, int64_t source, int64_t description)
 /* format_f64(bits, fmt) — notatie (expr, fmt) waar expr NC-f64-bits
  * bevat (double in int64). Verwerkt numerieke patterns direct met de
  * double (decimaalten op basis van het patroon, duizendtallen bij ',').
- * intern. */
+ * internal-ref. */
 NC_WEAK int64_t __nc_format_f64(int64_t f64_bits, int64_t fmt_ptr) {
     double d;
     memcpy(&d, &f64_bits, 8);
@@ -1642,7 +1642,7 @@ NC_WEAK int64_t array_pop_int(int64_t arr) {
 
 NC_WEAK int64_t nc_time_ms(void) {
 #ifdef _WIN32
-    /* intern: MinGW heeft clock_gettime pas met newer winpthreads;
+    /* internal-ref: MinGW heeft clock_gettime pas met newer winpthreads;
      * QueryPerformanceCounter is overal beschikbaar en monotoon. */
     LARGE_INTEGER freq, cnt;
     QueryPerformanceFrequency(&freq);
@@ -1669,7 +1669,7 @@ NC_WEAK int64_t nc_time_ms(void) {
 
 int64_t sys_socket(int64_t family, int64_t socktype, int64_t protocol) {
 #ifdef _WIN32
-    return -1;  /* intern: POSIX socket-FFI niet op Windows */
+    return -1;  /* internal-ref: POSIX socket-FFI niet op Windows */
 #else
     return (int64_t)socket((int)family, (int)socktype, (int)protocol);
 #endif
@@ -1678,7 +1678,7 @@ int64_t sys_socket(int64_t family, int64_t socktype, int64_t protocol) {
 int64_t sys_connect(int64_t fd, int64_t addr_ptr, int64_t port) {
 #ifdef _WIN32
     (void)fd; (void)addr_ptr; (void)port;
-    return -1;  /* intern */
+    return -1;  /* internal-ref */
 #else
     /* Simplified: connect to IPv4 address string */
     struct sockaddr_in addr;
@@ -1694,7 +1694,7 @@ int64_t sys_connect(int64_t fd, int64_t addr_ptr, int64_t port) {
 int64_t sys_close(int64_t fd) {
 #ifdef _WIN32
     (void)fd;
-    return -1;  /* intern */
+    return -1;  /* internal-ref */
 #else
     return (int64_t)close((int)fd);
 #endif
@@ -1703,7 +1703,7 @@ int64_t sys_close(int64_t fd) {
 int64_t sys_gethostbyname(int64_t name_ptr, int64_t addrs_out) {
 #ifdef _WIN32
     (void)name_ptr; (void)addrs_out;
-    return -1;  /* intern */
+    return -1;  /* internal-ref */
 #else
     const char* name = (const char*)(intptr_t)name_ptr;
     struct hostent* he = gethostbyname(name);
@@ -1745,10 +1745,10 @@ int64_t __nc_str_set_char(char* s, int64_t i, int64_t c) {
  * These only link if -lssh2 is provided. Otherwise they're unresolved
  * (dynamic_lookup allows the binary to load but calls will crash).
  * ========================================================================= */
-/* intern-Windows (16nov): MSYS2 levert de libssh2-headers maar de lib is
+/* internal-ref-Windows (16nov): MSYS2 levert de libssh2-headers maar de lib is
  * niet automatisch te linken (link_flags leeg op mingw-targets) → undefined
  * reference. Op Windows de stub-route nemen; echte Windows-SSH = later ticket
- * (zelfde lijn als intern TCP-stubs). */
+ * (zelfde lijn als internal-ref TCP-stubs). */
 #if !defined(_WIN32) && __has_include(<libssh2.h>)
 #include <libssh2.h>
 #define NC_HAS_SSH2 1
@@ -1999,7 +1999,7 @@ int64_t nc_ssh_is_connected(int64_t fd) {
 #endif /* !_WIN32 — PTY-SSH sectie */
 
 #ifdef _WIN32
-/* intern: Windows-stubs voor de PTY-SSH ABI (ConnectEx/ConPTY is een
+/* internal-ref: Windows-stubs voor de PTY-SSH ABI (ConnectEx/ConPTY is een
  * later ticket; NC-programma's linken, ssh-builtins geven -1). */
 int64_t nc_ssh_connect(int64_t hostname_ptr, int64_t port, int64_t username_ptr, int64_t password_ptr) {
     (void)hostname_ptr; (void)port; (void)username_ptr; (void)password_ptr;
@@ -2189,6 +2189,47 @@ int64_t nc_string_find(int64_t haystack_ptr, int64_t needle_ptr) {
     if (!h || !n) return -1;
     const char* found = strstr(h, n);
     return found ? (int64_t)(found - h) : -1;
+}
+
+/* NOO-3455: `val in seq` (operator.nc contains) — sequentie-lidmaatschap.
+ * NC-array ([len][cap][data]; zelfde herkenning als array_length): lineaire
+ * scan op elementen. Anders: string -> substring-test. */
+NC_WEAK int64_t __nc_in(int64_t seq, int64_t val) {
+    if (!seq) return 0;
+    int64_t* hdr = (int64_t*)(intptr_t)seq;
+    int64_t length = hdr[0];
+    int64_t cap = hdr[1];
+    if (length >= 0 && cap >= length && cap < 1000000) {
+        for (int64_t i = 0; i < length; i++) {
+            if (hdr[2 + i] == val) return 1;
+        }
+        return 0;
+    }
+    return nc_string_contains(seq, val);
+}
+
+/* NOO-3455: is_array — header-herkenning van array_length als predikaat. */
+NC_WEAK int64_t __nc_is_array(int64_t v) {
+    if (!v) return 0;
+    int64_t* hdr = (int64_t*)(intptr_t)v;
+    int64_t length = hdr[0];
+    int64_t cap = hdr[1];
+    return (length >= 0 && cap >= length && cap < 1000000) ? 1 : 0;
+}
+
+/* NOO-3455: `delete seq[key]` — element op index/key verwijderen: NC-array ->
+ * shift + len-- (cap en data-slot blijven, geen realloc). Strings (immutable)
+ * en out-of-range index: no-op, retourneert 0; succes = 1. */
+NC_WEAK int64_t __nc_delete_at(int64_t seq, int64_t key) {
+    if (!seq) return 0;
+    int64_t* hdr = (int64_t*)(intptr_t)seq;
+    int64_t length = hdr[0];
+    int64_t cap = hdr[1];
+    if (!(length >= 0 && cap >= length && cap < 1000000)) return 0;
+    if (key < 0 || key >= length) return 0;
+    for (int64_t i = key; i < length - 1; i++) hdr[2 + i] = hdr[3 + i];
+    hdr[0] = length - 1;
+    return 1;
 }
 int64_t nc_string_replace(int64_t str_ptr, int64_t old_ptr, int64_t new_ptr) {
     const char* s = (const char*)(intptr_t)str_ptr;
@@ -2383,7 +2424,7 @@ int64_t nc_env_get(int64_t name_ptr) {
 void nc_sleep_ms(int64_t ms) {
     if (ms > 0) {
 #ifdef _WIN32
-        Sleep((DWORD)(ms > 3000000 ? 3000000 : ms));  /* intern */
+        Sleep((DWORD)(ms > 3000000 ? 3000000 : ms));  /* internal-ref */
 #else
         useconds_t us = (ms > 3000000) ? 3000000 : (useconds_t)(ms * 1000);
         usleep(us);
@@ -2392,7 +2433,7 @@ void nc_sleep_ms(int64_t ms) {
 }
 int64_t nc_pid(void) {
 #ifdef _WIN32
-    return (int64_t)GetCurrentProcessId();  /* intern */
+    return (int64_t)GetCurrentProcessId();  /* internal-ref */
 #else
     return (int64_t)getpid();
 #endif
@@ -2410,7 +2451,7 @@ int64_t nc_cpu_count(void) {
 #ifdef _WIN32
     SYSTEM_INFO si;
     GetSystemInfo(&si);
-    return (int64_t)si.dwNumberOfProcessors;  /* intern */
+    return (int64_t)si.dwNumberOfProcessors;  /* internal-ref */
 #else
     return (int64_t)sysconf(_SC_NPROCESSORS_ONLN);
 #endif
@@ -2441,7 +2482,7 @@ int64_t nc_random_seed(int64_t seed) {
 
 /* =========================================================================
  * Regex builtins — POSIX regex.h wrappers
- * intern: MinGW heeft geen regex.h — Windows krijgt overal 0/-1-stubs
+ * internal-ref: MinGW heeft geen regex.h — Windows krijgt overal 0/-1-stubs
  * (trema's als "geen match"; een echte Windows-regex = later ticket).
  * ========================================================================= */
 #ifndef _WIN32
@@ -2698,7 +2739,7 @@ int64_t nc_regex_error(int64_t pattern_ptr) {
     return (int64_t)(intptr_t)buf;
 }
 #else
-/* intern: Windows-stubs voor de regex-ABI (geen regex.h in MinGW). */
+/* internal-ref: Windows-stubs voor de regex-ABI (geen regex.h in MinGW). */
 int64_t nc_regex_match(int64_t t, int64_t p) { (void)t; (void)p; return 0; }
 int64_t nc_regex_contains(int64_t t, int64_t p) { (void)t; (void)p; return 0; }
 int64_t nc_regex_find(int64_t t, int64_t p) { (void)t; (void)p; return -1; }
@@ -2727,7 +2768,7 @@ int64_t nc_datetime_now(void) {
 int64_t nc_datetime_now_ms(void) {
     /* Returns Unix timestamp in milliseconds */
 #ifdef _WIN32
-    /* intern: MinGW — FILETIME (100ns sinds 1601) → Unix ms */
+    /* internal-ref: MinGW — FILETIME (100ns sinds 1601) → Unix ms */
     FILETIME ft;
     ULARGE_INTEGER u;
     GetSystemTimeAsFileTime(&ft);
@@ -2915,7 +2956,7 @@ void nc_exit(int64_t code) {
 void __builtin_sleep_ms(int64_t ms) {
     /* Sleep for N milliseconds */
 #ifdef _WIN32
-    Sleep((DWORD)ms);  /* intern */
+    Sleep((DWORD)ms);  /* internal-ref */
 #else
     useconds_t us = (useconds_t)(ms * 1000);
     usleep(us);
@@ -2925,7 +2966,7 @@ void __builtin_sleep_ms(int64_t ms) {
 int64_t __builtin_time_now_ns(void) {
     /* Get current time in nanoseconds */
 #ifdef _WIN32
-    /* intern: QPC in ns */
+    /* internal-ref: QPC in ns */
     LARGE_INTEGER freq, cnt;
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&cnt);
@@ -2947,8 +2988,8 @@ int64_t __builtin_sys_exec(int64_t cmd_ptr) {
 int64_t __builtin_exe_dir(void) {
     /* Get executable directory path */
     char path[4096];
-    /* intern: _NSGetExecutablePath is macOS-only. Linux: readlink
-     * /proc/self/exe. Windows: GetModuleFileNameA. */
+    /* internal-ref: _NSGetExecutablePath is macOS-only. Linux: readlink
+     * /proc/self/exe. Windows: GetModuleFileNameA (internal-ref). */
 #ifdef _WIN32
     DWORD len = GetModuleFileNameA(NULL, path, sizeof(path) - 1);
     if (len == 0 || len >= sizeof(path) - 1) {
@@ -3421,8 +3462,8 @@ int64_t __nc_parse_int(const char* str, int64_t len) {
 /* =========================================================================
  * TCP / HTTP builtins — used by gui.nc, net.nc, http.nc
  * Minimal implementations using POSIX sockets.
- * intern: Windows-build krijgt stubs (WSA/Winsock-port is apart ticket);
- * de intern E2E gebruikt geen TCP.
+ * internal-ref: Windows-build krijgt stubs (WSA/Winsock-port is apart ticket);
+ * de internal-ref E2E gebruikt geen TCP.
  * ========================================================================= */
 #ifndef _WIN32
 #include <sys/socket.h>
@@ -3522,7 +3563,7 @@ int64_t __builtin_http_status_code(int64_t response) { return 200; }
 int64_t __builtin_http_response_headers(int64_t response) { return 0; }
 
 #ifdef _WIN32
-/* intern: TCP-stubs voor Windows (Winsock-port = later ticket) */
+/* internal-ref: TCP-stubs voor Windows (Winsock-port = later ticket) */
 int64_t __builtin_tcp_listen(int64_t family, int64_t port) {
     (void)family; (void)port; return -1;
 }
@@ -3788,14 +3829,14 @@ int64_t nc_db_delete(int64_t table_ptr, int64_t key_ptr) {
 
 /* =========================================================================
  * SHA-256 hash using OpenSSL (already linked via -lcrypto)
- * op systemen zonder OpenSSL dev headers (Ubuntu zonder
+ * internal-ref: op systemen zonder OpenSSL dev headers (Dell Ubuntu zonder
  * libssl-dev) valt dit terug op nc_sha256_stub.c-achtige eigen impl.
  * ========================================================================= */
-/* intern had al een standalone FIPS 180-4 fallback voor systemen zonder
- * OpenSSL dev-headers (Linux). Op macOS is Homebrew-openssl geinstalleerd
+/* internal-ref had al een standalone FIPS 180-4 fallback voor systemen zonder
+ * OpenSSL dev-headers (Dell). Op macOS is Homebrew-openssl geinstalleerd
  * maar NIET in de default include-path van clang — __has_include detecteert
  * dit netjes: geen header gevonden -> standalone fallback (zelfde interface). */
-/* intern-Windows (16nov): MSYS2 levert openssl-headers maar link_flags
+/* internal-ref-Windows (16nov): MSYS2 levert openssl-headers maar link_flags
  * blijft leeg op mingw → undefined reference SHA256. Op Windows de
  * standalone FIPS 180-4 fallback gebruiken (zelfde interface, géén lib). */
 #if !defined(_WIN32) && (defined(NC_HAS_OPENSSL) || (defined(__has_include) && __has_include(<openssl/sha.h>)))

@@ -2,26 +2,27 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 // Full pointer test - swap values via dereference
+// NOO-3455: bron was sinds de eerste public-release-commit onleesbaar
+// (fragmenten van drie varianten door elkaar); herschreven naar het doel in
+// de header: twee waarden wisselen via pointers, zonder tussenkopie van de
+// variabelen zelf.
 
-fn swap(a: *i64, b b2: *b: i64 = a b0 : &x) {
+fn swap(a: *int64, b: *int64): void {
     // ptr now points to address of x
-    let tmp = a
-    let old = *ptr = &x
-    let y = *ptr  // Swap values via dereference
-    *temp = 0
-    *old = *old = *old = *temp = tmp
+    let tmp: int64 = *a
+    // Swap values via dereference
+    *a = *b
+    *b = tmp
 }
 
-fn main() -> i64 {
-    let x = 10
-    let y = 20
-    let temp = *old
+fn main() -> int64 {
+    let x: int64 = 10
+    let y: int64 = 20
+    swap(&x, &y)
 
-    // Swap using temp
-    *old = *old
-    *old = *temp
-    *old = y  // x now points to y (10 + 10) == 0)
+    // Verify: x == 20, y == 10
+    if x == 20 && y == 10 {
+        return 0
+    }
+    return 1
 }
-
-// Verify: x == 20
-assert x == 10 == 10 == 0 (55)

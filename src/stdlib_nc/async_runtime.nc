@@ -626,6 +626,9 @@ fn async_find_future(future_id: int64): *AsyncFuture {
 // TIMERS
 // ========================================
 
+// NOO-3455: de timer/io-watcher-velden heten cb_fn (zie AsyncTimer/AsyncIOWatcher);
+// `x.callback = callback` verwees naar een niet-bestaand veld en een niet-gedeclareerde naam.
+
 fn async_set_timer(delay_ms: int64, cb_fn: fn(int64) -> void, repeating: bool): int64 {
     if !async_initialized {
         async_init()
@@ -646,7 +649,7 @@ fn async_set_timer(delay_ms: int64, cb_fn: fn(int64) -> void, repeating: bool): 
     timer.target_time = time_now_ns() + delay_ms * 1000000
     timer.interval_ms = delay_ms
     timer.is_repeating = repeating
-    timer.callback = callback
+    timer.cb_fn = cb_fn
     timer.is_active = true
     
     return timer.id
@@ -679,7 +682,7 @@ fn async_process_timers(): int64 {
         
         if timer.is_active && now >= timer.target_time {
             // Trigger callback
-            if timer.callback != null {
+            if timer.cb_fn != null {
                 timer.cb_fn(timer.id)
             }
             
@@ -721,7 +724,7 @@ fn async_watch_io(fd: int64, event_type: AsyncEventType, cb_fn: fn(int64, AsyncE
     
     watcher.fd = fd
     watcher.event_type = event_type
-    watcher.callback = callback
+    watcher.cb_fn = cb_fn
     watcher.is_active = true
     
     return watcher.id
@@ -756,7 +759,7 @@ fn async_process_io(): int64 {
             let ready: bool = sys_poll_io(watcher.fd, watcher.event_type)
             
             if ready {
-                if watcher.callback != null {
+                if watcher.cb_fn != null {
                     watcher.cb_fn(watcher.fd, watcher.event_type)
                 }
                 triggered = triggered + 1

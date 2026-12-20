@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 NoodleCore / Michael van Erp
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-// intern mini-diagnose: ::text-vorm + INSERT-VALUES-pad
+// internal-ref mini-diagnose: ::text-vorm + INSERT-VALUES-pad
 extern fn ndb_test_print_str(s: *int8) -> void
 extern fn ndb_test_print_int(v: int64) -> void
 extern fn ndb_api_connect_memory() -> *NdbConnection

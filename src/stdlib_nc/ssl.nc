@@ -107,7 +107,7 @@ fn ssl_wrap_socket(sock: *void, ctx: *SSLContext) -> *void {
     }
     
     // Cast socket pointer to file descriptor (int64)
-    var fd: int64 = *((*int64)sock);
+    var fd: int64 = *(sock as *int64);
     
     // Set the file descriptor for SSL
     if SSL_set_fd(ssl, fd) != 1 {

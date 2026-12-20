@@ -1,6 +1,6 @@
-// mysql2ndb.nc - intern: mysqldump-importer, 100% NC-glue tegen libnoodledb_sql.dylib
+// mysql2ndb.nc - internal-ref: mysqldump-importer, 100% NC-glue tegen libnoodledb_sql.dylib
 //
-// TYPE-MAPPING MySQL naar NDB (bewijs: roundtrip-SELECTs in testwerk/noo1251):
+// TYPE-MAPPING MySQL naar NDB (bewijs: roundtrip-SELECTs in run-scratch/noo1251):
 //   TINYINT(1) of BOOL of BOOLEAN  -> BOOLEAN  (TINYINT anders -> INTEGER)
 //   TINYINT,SMALLINT,MEDIUMINT,INT,INTEGER -> INTEGER    BIGINT -> BIGINT
 //   FLOAT -> FLOAT4   DOUBLE,REAL -> FLOAT8   DECIMAL(p,s),NUMERIC(p,s) -> NUMERIC
@@ -41,7 +41,7 @@ extern fn noodle_alloc(n: int64) -> int64
 extern fn noodle_free(p: int64)
 extern fn __builtin_time_now_ns(): int64
 
-// NDB API (cursor-gebaseerd, intern-les)
+// NDB API (cursor-gebaseerd, internal-ref-les)
 extern fn ndb_api_connect_memory() -> *NdbConnection
 extern fn ndb_api_cursor(conn: *NdbConnection) -> *NdbCursor
 extern fn ndb_api_execute_simple(cursor: *NdbCursor, sql: *int8, sql_len: int64) -> *NdbCursor

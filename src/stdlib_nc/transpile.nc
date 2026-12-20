@@ -272,7 +272,7 @@ fn transpile_python(source: str) -> str {
         line = string_replace(line, "null", "null")
 
         // : ->
-            (for fn definitions)
+        // (for fn definitions)
             // This is simplified - real transpiler needs proper parsing
 
             result = result + line + "\n"
