@@ -157,23 +157,25 @@ fn timer_spec_new() -> TimerSpec {
     return t
 }
 
-// Set timer (POSIX timers)
-pub fn timer_create(sig: i32) -> i64 {
+// Set timer (POSIX timers). Naam met nc_-prefix: de kale naam botst op
+// Linux met de glibc timer_create-prototype uit <time.h> onder _GNU_SOURCE
+// (macOS/Darwin heeft die prototypes niet, daar maskeerde het zichzelf).
+pub fn nc_timer_create(sig: i32) -> i64 {
     return __builtin_timer_create(sig)
 }
 
 // Set timer expiration
-pub fn timer_settime(timer_id: i64, interval: i64, value: i64) -> bool {
+pub fn nc_timer_settime(timer_id: i64, interval: i64, value: i64) -> bool {
     return __builtin_timer_settime(timer_id, interval, value)
 }
 
 // Get timer expiration
-pub fn timer_gettime(timer_id: i64) -> TimerSpec {
+pub fn nc_timer_gettime(timer_id: i64) -> TimerSpec {
     return __builtin_timer_gettime(timer_id)
 }
 
 // Delete timer
-pub fn timer_delete(timer_id: i64) -> bool {
+pub fn nc_timer_delete(timer_id: i64) -> bool {
     return __builtin_timer_delete(timer_id)
 }
 
