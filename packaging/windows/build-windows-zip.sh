@@ -15,6 +15,10 @@ set -eu
 PAYLOAD=${1:?payload-dir verplicht}
 VER=${2:?versie verplicht}
 OUTDIR=${3:?output-dir verplicht}
+# OUTDIR absoluteren t.o.v. de aanroep-CWD (aan scriptstart, vóór enige cd):
+# beneden cd't dit script naar $WORK; een relatief output-pad wijst dan
+# naar de tijdelijke map in plaats van de aanroeper.
+case "$OUTDIR" in /*) ;; *) OUTDIR=$PWD/$OUTDIR ;; esac
 REPO=${4:-$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)}
 
 WORK=$(mktemp -d /tmp/noodle-winzip.XXXXXX)
