@@ -28,6 +28,21 @@ Je hebt nodig:
 
 ## Stap 2: NoodleCore installeren
 
+**Optie A — release-zip (geen MSYS2-pakketten nodig voor de install zelf):**
+download `NoodleCore-1.1.0-windows-x64.zip` van de
+[v1.1.0 release](https://github.com/cubic461/NoodleCore-Public/releases/tag/v1.1.0),
+unzip hem en draai in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+De installer zoekt zelf een Python 3.11+, installeert en draait een
+self-test (compileert en draait `hello.nc`). Je hebt wél nog een
+C compiler nodig (Stap 1) om NC-programma's te compileren.
+
+**Optie B — vanuit de repo-bron:**
+
 ```powershell
 git clone https://github.com/cubic461/NoodleCore-Public.git
 cd NoodleCore

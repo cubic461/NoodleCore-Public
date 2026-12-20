@@ -1,7 +1,8 @@
 # Bootstrap: why there is Python in this repo
 
 NoodleCore compiles itself since May 2026 (fixed-point proven: build v4 == v5).
-The compiler is written in NoodleCore — 8 modules, ~10,400 lines, in
+The compiler is written in NoodleCore — 8 modules, ~21,700 lines (Dec 2026
+count; the May 2026 fixed point was ~10,400), in
 `src/stdlib_nc/` (lexer.nc, parser.nc, nir_converter.nc, llvm_generator.nc,
 transpile.nc, vm.nc, validator.nc, runtime.nc).
 

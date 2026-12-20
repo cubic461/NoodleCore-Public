@@ -45,6 +45,12 @@ output runs at 81% of hand-written C speed on average.
 | Linux (RHEL/Rocky/Fedora) | `noodlecore-1.1.0-1.noarch.rpm` | `sudo dnf install noodlecore-1.1.0-1.noarch.rpm` |
 | Windows | `NoodleCore-1.1.0-windows-x64.zip` | unzip, then `powershell -ExecutionPolicy Bypass -File .\install.ps1` |
 
+Packages are not code-signed yet, so macOS and Windows may show their standard
+"unknown publisher" first-run notice (macOS: right-click → Open, or use the
+`sudo installer` command above). Every release asset lists its `sha256` so a
+download can be verified independently. See
+[packaging/README.md](packaging/README.md).
+
 Or from a repo checkout (no network needed by the installer itself):
 
 ```bash
@@ -159,8 +165,9 @@ fn main() {
 - **Arrays & structs** — Native data structures with typed fields
 - **Classes & inheritance** — OOP with `super()` calls
 - **C interop** — Compiles to native C, loads as `.dylib`/`.so` via ctypes
-- **Self-hosting & self-compiling since May 2026** — fixed-point proven (v4 == v5). The NoodleCore compiler is written in NoodleCore: 8 modules, 10,400+ lines (see `BOOTSTRAP.md`).
-- **Standard library** — 306 modules including I/O, math, strings, arrays, crypto
+- **Self-hosting & self-compiling since May 2026** — fixed-point proven (v4 == v5). The NoodleCore compiler is written in NoodleCore: 8 modules, 21,700+ lines (Dec 2026 count, see `BOOTSTRAP.md`).
+- **Standard library** — 279 modules including I/O, math, strings, arrays, crypto
+  (plus 27 more in subpackages such as `jit/`, not yet in the CI compile-suite)
 - **Auto-vectorization** — Clang SIMD auto-vectorization for eligible loops
 
 ## Architecture
@@ -224,9 +231,10 @@ NoodleCore/
     noodle_lang/          Bootstrap CLI entry points (Python seed — see BOOTSTRAP.md)
     noodlecore/           Bootstrap compiler core (Python seed: NIR, C code generator)
                          + C runtime sources (the native backend)
-    stdlib_nc/            The product: 306 .nc modules — standard library AND
-                         the 8 self-hosted compiler modules (lexer.nc, parser.nc,
+    stdlib_nc/            The product: 279 top-level .nc modules — standard library
+                         AND the 8 self-hosted compiler modules (lexer.nc, parser.nc,
                          compiler.nc, nir_converter.nc, llvm_generator.nc, ...)
+                         plus subpackages (jit/, docs/)
   examples/               Example NoodleCore programs
   tests/                  Test suite
   docs/                   Documentation

@@ -1,7 +1,7 @@
 # NoodleCore — Getting Started Guide
 
-**Version:** 1.0  
-**Last Updated:** 2026-08-03  
+**Version:** 1.1  
+**Last Updated:** 2026-12-21  
 **Target audience:** Developers new to NoodleCore
 
 NoodleCore is a high-performance programming language that compiles to native C.
@@ -46,9 +46,29 @@ sudo dnf install clang       # Fedora
 
 ## Step 1: Install NoodleCore
 
+**Easiest — platform packages from the
+[v1.1.0 release](https://github.com/cubic461/NoodleCore-Public/releases/tag/v1.1.0)**
+(macOS `.pkg`, Linux `.deb`/`.rpm`, Windows `.zip`); see the
+[README](../README.md#install) for the per-platform commands.
+
+Or from a repo checkout:
+
 ```bash
 git clone https://github.com/cubic461/NoodleCore-Public.git
-cd NoodleCore/noodle-lang
+cd NoodleCore
+./install.sh --test
+```
+
+`install.sh` creates its own virtual environment, installs the `noodle`
+command, prints a version proof and — with `--test` — compiles and runs
+`examples/hello.nc` as a final check. Add the printed `bin/` directory to
+your `PATH` and you are done.
+
+Manual alternative (development install):
+
+```bash
+git clone https://github.com/cubic461/NoodleCore-Public.git
+cd NoodleCore
 pip install -e .
 ```
 
@@ -118,7 +138,7 @@ Hello, NoodleCore!
 If `noodle` is not on your PATH:
 
 ```bash
-cd NoodleCore/noodle-lang
+cd NoodleCore
 PYTHONPATH=src python3.11 -m noodlecore.nir.cli native-build hello.nc -o hello --backend c
 ./hello
 ```
@@ -269,7 +289,7 @@ You can also use the type aliases: `int`, `float`, `string`.
 Now that you can write, compile, and run NoodleCore programs:
 
 1. **[Language Specification](grammar/language_specification.md)** — syntax overview (status-marked)
-2. **[Standard library source](https://github.com/cubic461/NoodleCore-Public)** — 278 modules in `src/stdlib_nc/`
+2. **[Standard library source](https://github.com/cubic461/NoodleCore-Public)** — 279 modules in `src/stdlib_nc/`
 3. **[Architecture Overview](../README.md#architecture)** — How the compiler pipeline works
 4. **[Contributing](../CONTRIBUTING.md)** — How to contribute to NoodleCore
 
@@ -282,7 +302,7 @@ Now that you can write, compile, and run NoodleCore programs:
 The `noodle` CLI may not be on your PATH. Use the module invocation instead:
 
 ```bash
-cd NoodleCore/noodle-lang
+cd NoodleCore
 PYTHONPATH=src python3.11 -m noodlecore.nir.cli native-build file.nc -o output --backend c
 ```
 

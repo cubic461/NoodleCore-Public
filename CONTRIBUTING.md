@@ -1,4 +1,4 @@
-﻿# Contributing to NoodleCore
+# Contributing to NoodleCore
 
 Thank you for your interest in contributing to NoodleCore! We welcome
 contributions from everyone — bug fixes, features, documentation, tests, and
@@ -34,7 +34,7 @@ git clone https://github.com/YOUR_USERNAME/NoodleCore.git
 cd NoodleCore
 
 # Install NoodleCore in development mode
-cd noodle-lang
+# (from the repository root; the layout is flat)
 pip install -e .
 
 # Verify the installation
@@ -82,7 +82,7 @@ fn calc(n, c) {
 ### C (generated/transpiler)
 
 - Generated C should be readable and well-commented
-- Follow existing patterns in `noodle-lang/build/`
+- Follow existing patterns in the generated-C output of `noodle build`
 
 ## Commit Messages
 
@@ -128,13 +128,13 @@ A maintainer will review your PR. We aim to respond within 48 hours.
 All contributions that change behavior must include tests:
 
 ```bash
-cd noodle-lang
+# (from the repository root)
 
 # Run all tests
 python -m pytest tests/ -v
 
-# Run a specific test file
-python -m pytest tests/test_converter.py -v
+# Run a specific test file (e.g. the parser tests)
+python -m pytest tests/test_parser.py -v
 
 # Run with coverage
 python -m pytest tests/ --cov=src --cov-report=term-missing
