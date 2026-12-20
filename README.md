@@ -35,8 +35,17 @@ output runs at 81% of hand-written C speed on average.
 
 ### Install
 
-Easiest (Linux/macOS, from a repo checkout — no network needed by the
-installer itself):
+**Easiest — platform packages from the
+[v1.1.0 release](https://github.com/cubic461/NoodleCore-Public/releases/tag/v1.1.0):**
+
+| Platform | Package | Install |
+|---|---|---|
+| macOS | `NoodleCore-1.1.0.pkg` | double-click, or `sudo installer -pkg NoodleCore-1.1.0.pkg -target /` |
+| Linux (Debian/Ubuntu) | `noodlecore_1.1.0_all.deb` | `sudo apt install ./noodlecore_1.1.0_all.deb` |
+| Linux (RHEL/Rocky/Fedora) | `noodlecore-1.1.0-1.noarch.rpm` | `sudo dnf install noodlecore-1.1.0-1.noarch.rpm` |
+| Windows | `NoodleCore-1.1.0-windows-x64.zip` | unzip, then `powershell -ExecutionPolicy Bypass -File .\install.ps1` |
+
+Or from a repo checkout (no network needed by the installer itself):
 
 ```bash
 git clone https://github.com/cubic461/NoodleCore-Public.git
