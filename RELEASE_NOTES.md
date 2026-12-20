@@ -48,7 +48,7 @@ Linux machines without any prior setup.
 
 ## Requirements
 
-- Python 3.9 or newer
+- Python 3.11 or newer
 - A C compiler: `cc`, `gcc` or `clang` (install hints per distro in the README)
 - `git` (for installing from source and for updates)
 
