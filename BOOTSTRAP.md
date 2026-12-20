@@ -17,7 +17,7 @@ This repo chooses 2 — the same pattern GCC (bootstrap phases) and Rust
 (mrustc) use. The Python code under `src/noodle_lang/` and `src/noodlecore/`
 is that **seed only**: it compiles the NoodleCore-in-NoodleCore compiler once;
 from then on NoodleCore takes over completely. The product is the `.nc`
-language, the 305-module standard library, and the C backend.
+language, the 279-module standard library, and the C backend.
 
 **Status today:** the install flow still routes through the Python seed
 (`noodle` / `noodlec` entry points). Native-first entry points are on the

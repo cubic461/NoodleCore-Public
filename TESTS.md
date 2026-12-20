@@ -2,7 +2,7 @@
 
 Overzicht van de testsuite (gegenereerd 3 dec 2026).
 
-- Python-tests: **84** bestanden in `tests/`
+- Python-tests: **81** bestanden in `tests/`
 - NC-testbronnen: **0** bestanden in `tests/`
 - CI: `test` (pytest), `docs-gates` (feitendecking + dekkingscheck), `compile-suite` (stdlib Nx/N compile), `build` (distributie).
 

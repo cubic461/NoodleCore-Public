@@ -1,6 +1,6 @@
 # Testbank (tests/)
 
-Inventaris van 80 testbestanden.
+Inventaris van 81 testbestanden.
 Draaien: `python -m pytest tests/ -v` (zie CONTRIBUTING.md).
 
 | test | KB | wat (docstring) |

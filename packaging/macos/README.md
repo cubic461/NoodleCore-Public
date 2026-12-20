@@ -1,26 +1,29 @@
-# packaging/macos/README.md — macOS packaging internal-ref
-## Wat hier staat
-- `build-pkg.sh` — bouwt NoodleCore-<v>.pkg vanuit een pure-python payload
-- `uninstall.sh` — volledige de-installatie (framework + launchers + pkg-records)
+# packaging/macos — macOS package (.pkg)
 
-## Lay-out na installatie
-- /Library/Frameworks/NoodleCore.framework/Versions/<v>/lib — volledige python-payload
-- /usr/local/bin/noodle, /usr/local/bin/noodlec — launchers (volgen Versions/Current)
-- /usr/local/share/noodlecore/examples — voorbeelden
+## Contents
+- `build-pkg.sh` — builds `NoodleCore-<v>.pkg` from the pure-Python payload
+- `uninstall.sh` — full uninstall (framework + launchers + pkg receipts)
 
-## Notarization-status (21 nov 2026)
-GEEN Apple Developer ID aanwezig. Notarization (vereist voor Gatekeeper-doorgang
-bij download) is nog niet geregeld:
-1. Apple Developer Program-lidmaatschap ($99/jaar) — te beslissen
-2. Developer ID Application-certificaat in login-keychain
-3. Dan: `NC_SIGNING_IDENTITY="Developer ID Installer: ..." ./build-pkg.sh`
-   → build-pkg.sh signeert + notarize-submit-hook (xcrun notarytool) toevoegen
-Zonder signing werkt het pkg lokaal perfect (installer + selftest PASS),
-maar Gatekeeper blokkeert download-installs. Voor de GitHub-release betekent
-dit: het pkg wordt unsigned uitgegeven met duidelijke README-instructie (rechtermuisknop → Open),
-of wachten op Developer ID.
+## Installed layout
+- `/Library/Frameworks/NoodleCore.framework/Versions/<v>/lib` — full Python payload
+- `/usr/local/bin/noodle`, `/usr/local/bin/noodlec` — launchers (follow `Versions/Current`)
+- `/usr/local/share/noodlecore/examples` — examples
 
-## Waarom framework-lay-out
-Launchers volgen Versions/Current: toekomstige updates installeren een nieuwe
-versie-map en schuiven de symlink om — zelfde atomaire-switch patroon als
-install.sh (NOO- Versions/Current ↔ install.sh $PREFIX/current).
+## Installing a downloaded package
+Release packages are not code-signed yet, so macOS shows its standard
+first-run notice for downloaded packages. Two ways to install:
+
+- Right-click (or Control-click) the `.pkg` and choose **Open**, or
+- From a terminal:
+
+```bash
+sudo installer -pkg NoodleCore-1.1.0.pkg -target /
+```
+
+Signing and notarization are planned follow-ups. Every release lists the
+`sha256` of each asset so you can verify a download independently.
+
+## Why a framework layout
+Launchers follow `Versions/Current`: a future update installs a new version
+directory and flips the symlink — the same atomic-switch pattern `install.sh`
+uses (`versions/vX.Y.Z` + `current`).

@@ -5,11 +5,9 @@ name: release-packages
 # GitHub-release van die tag. workflow_dispatch = proefrun zonder release.
 # Pushes naar main raken dit niet (zelfde minuten-discipline als ci.yml).
 #
-# SIGNING/NOTARIZATION: nog niet geconfigureerd (geen certs aanwezig).
-# Unsigned packages zijn lokaal testbaar; signing = Michael-cert-besluit
-# (internal-ref). Windows-zip heeft geen signing nodig om te werken (SmartScreen
-# waarschuwt alleen); macOS .pkg vereist Developer ID voor Gatekeeper.
-
+# SIGNING/NOTARIZATION: not configured yet. Packages are unsigned but
+# install and run normally; platforms may show their standard first-run
+# notice for downloads. Signing is a planned follow-up.
 on:
   push:
     tags: ['v*']

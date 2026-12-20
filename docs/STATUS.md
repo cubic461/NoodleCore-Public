@@ -24,7 +24,7 @@ document; de historie staat in git.
 
 | Claim | Datum | Bewijs |
 |---|---|---|
-| 279 stdlib-modules in src/stdlib_nc | 2026-12-03 | ls-telling (3dec, NOO-3458 docs-sync); README-modules-getal gelijkgetrokken |
+| 279 stdlib-modules in src/stdlib_nc (top-level; daarnaast 27 modules in submappen zoals jit/, nog niet in de CI-compile-suite) | 2026-12-03 | ls-telling + CI compile-suite manifest (279 ok), 20 Dec 2026 |
 | Self-hosting-lijn: compiler-onderdelen herschreven in NC | 2026-09-30 | laatste sync stdlib_nc met hoofdrepo (git); de actieve compileerroute is vandaag de Python-toolchain (zie CANONICAL.md) |
 | Pure NC modules: strutils (24 fns), math, csv/dataframe-parsers, http_server | 2026-07-29 | git-historie; http_server curl-getest (/, /status, /health, 404) |
 

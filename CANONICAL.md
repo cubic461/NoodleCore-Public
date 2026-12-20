@@ -28,7 +28,7 @@ naar hetzelfde onderdeel als de .nc-lexer-onderwerpen hieronder -- zelfde naam, 
 
 | Component | Canonieke locatie | Bewijs |
 |---|---|---|
-| Stdlib .nc modules (278) | `src/stdlib_nc/*.nc` | include-resolutie van compiler; parse-probe 17nov: lexer/parser/nir_converter/llvm_generator.nc 4/4 PARSE-OK |
+| Stdlib .nc modules (279) | `src/stdlib_nc/*.nc` | include-resolutie van compiler; parse-probe 17nov: lexer/parser/nir_converter/llvm_generator.nc 4/4 PARSE-OK |
 | Stdlib usage-gidsen | `src/stdlib_nc/docs/SIMD_USAGE.md`, `THREADING_USAGE.md` | bijbehorende simd.nc/thread.nc aanwezig |
 
 De vier .nc-bestanden in `src/stdlib_nc/` (lexer.nc 806L, parser.nc,

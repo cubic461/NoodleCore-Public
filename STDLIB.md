@@ -1,7 +1,7 @@
 # Standaardbibliotheek
 
 NC wordt geleverd met **279 stdlib-modules** in `src/stdlib_nc/` 
-(ls-telling 279/279, 3 dec 2026; elke module compileert via de `compile-suite`-CI-job).
+(ls-telling 279/279 + CI-compile-suite, 20 Dec 2026; elke module compileert via de `compile-suite`-CI-job).
 
 ## Modules
 
