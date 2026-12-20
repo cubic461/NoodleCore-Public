@@ -12,7 +12,10 @@ PY=${PY:-python3}
 # nieuwste python >= 3.11 kiezen (Michael-mandaat: "geen oude zooi");
 # een expliciete PY-override (CI/bouw-machine) wordt gerespecteerd mits >= 3.11.
 best=""; bestv=0
-for cand in $(command -v python3.15 python3.14 python3.13 python3.12 python3.11 python3 python 2>/dev/null | sort -u); do
+# Opzoeken één-na-één: dash `command -v a b c` stopt na de eerste hit en
+# levert in een for-substitutie niets op (bewezen op Ubuntu 19dec: lus leeg).
+for name in python3.15 python3.14 python3.13 python3.12 python3.11 python3 python; do
+    cand=$(command -v "$name" 2>/dev/null) || continue
     v=$("$cand" -c 'import sys; print("%d%d"%sys.version_info[:2])' 2>/dev/null) || continue
     [ "$v" -ge 311 ] 2>/dev/null || continue
     # build-tijd heeft pip nodig (pip install --target); een hoogste-versie

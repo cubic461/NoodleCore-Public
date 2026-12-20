@@ -30,7 +30,7 @@ from noodlecore import setup_doctor
 # constante met de constante in de bron-repo. Geen tweede bestand.
 NOODLE_VERSION = "1.1.0"
 
-DEFAULT_UPDATE_SOURCE = "https://github.com/cubic461/NoodleCore.git"
+DEFAULT_UPDATE_SOURCE = "https://github.com/cubic461/NoodleCore-Public.git"
 
 
 def _resolve_includes(source: str, file_path: Path, _seen: Optional[set] = None) -> str:
@@ -937,7 +937,7 @@ def main():
                           help="Switch back to the newest non-active installed version")
     p_update.add_argument("--source", default=None,
                           help="Update source repo (default: env NOODLE_UPDATE_SOURCE or "
-                               "https://github.com/cubic461/NoodleCore.git)")
+                               "https://github.com/cubic461/NoodleCore-Public.git)")
     p_update.set_defaults(func=cmd_update)
 
     p_setup = sub.add_parser(

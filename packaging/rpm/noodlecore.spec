@@ -46,7 +46,9 @@ cat >"$RPM_BUILD_ROOT"/usr/bin/noodle <<'EOF'
 #!/bin/sh
 # NoodleCore launcher: kiest de nieuwste python3 >= 3.11 uit PATH.
 best=""; bestmaj=0; bestmin=0
-for cand in $(command -v python3.15 python3.14 python3.13 python3.12 python3.11 python3 2>/dev/null | sort -u); do
+# Opzoeken één-na-één: dash `command -v a b c` stopt na de eerste hit.
+for name in python3.15 python3.14 python3.13 python3.12 python3.11 python3; do
+    cand=$(command -v "$name" 2>/dev/null) || continue
     v=$("$cand" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || continue
     maj=${v%%.*}; min=${v#*.}
     [ "$maj" -eq 3 ] 2>/dev/null || continue

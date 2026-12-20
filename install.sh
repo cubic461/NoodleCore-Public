@@ -48,7 +48,10 @@ BIN_DIR="$PREFIX/bin"
 # Nieuwste stabiel op 16nov 2026: 3.15.2 (python.org).
 best=""
 bestmaj=0; bestmin=0
-for cand in $(command -v python3 python3.15 python3.14 python3.13 python3.12 python3.11 2>/dev/null | sort -u); do
+# Opzoeken één-na-één: dash `command -v a b c` stopt na de eerste hit en
+# levert in een for-substitutie niets op (bewezen op Ubuntu: lus leeg).
+for name in python3 python3.15 python3.14 python3.13 python3.12 python3.11; do
+    cand=$(command -v "$name" 2>/dev/null) || continue
     v=$("$cand" --version 2>&1 | sed 's/Python //; s/[^0-9.]//g')
     maj=${v%%.*}
     min=$(echo "$v" | cut -d. -f2)

@@ -25,9 +25,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/cubic461/NoodleCore"
-Documentation = "https://github.com/cubic461/NoodleCore/tree/main/docs"
-Repository = "https://github.com/cubic461/NoodleCore"
+Homepage = "https://github.com/cubic461/NoodleCore-Public"
+Documentation = "https://github.com/cubic461/NoodleCore-Public/tree/main/docs"
+Repository = "https://github.com/cubic461/NoodleCore-Public"
 
 [project.scripts]
 noodle = "noodlecore.public_runner:main"

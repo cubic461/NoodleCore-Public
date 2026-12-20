@@ -2,7 +2,7 @@
 
 > Easy as Python, faster than C. Installs in under a minute — 279 modules included.
 
-[![CI](https://github.com/cubic461/NoodleCore/actions/workflows/ci.yml/badge.svg)](https://github.com/cubic461/NoodleCore/actions/workflows/ci.yml)
+[![CI](https://github.com/cubic461/NoodleCore-Public/actions/workflows/ci.yml/badge.svg)](https://github.com/cubic461/NoodleCore-Public/actions/workflows/ci.yml)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](LICENSE)
 [![Website](https://img.shields.io/badge/website-noodlecore.io-orange)](https://noodlecore.io)
 
@@ -39,7 +39,7 @@ Easiest (Linux/macOS, from a repo checkout — no network needed by the
 installer itself):
 
 ```bash
-git clone https://github.com/cubic461/NoodleCore.git
+git clone https://github.com/cubic461/NoodleCore-Public.git
 cd NoodleCore
 ./install.sh --test
 ```
@@ -65,7 +65,7 @@ noodle update --rollback  # switch back to the previous version
 ```
 
 The updater reads the remote version from the source repository
-(`https://github.com/cubic461/NoodleCore.git` by default; override with
+(`https://github.com/cubic461/NoodleCore-Public.git` by default; override with
 `NOODLE_UPDATE_SOURCE` or `--source`), downloads it as a tarball, records its
 `sha256` + commit in the version's `install.json`, installs it into a fresh
 `versions/vX.Y.Z/` directory and only then switches `current` — atomically. If
@@ -75,7 +75,7 @@ back is instant: it just points `current` at the older directory again.
 Manual alternative:
 
 ```bash
-git clone https://github.com/cubic461/NoodleCore.git
+git clone https://github.com/cubic461/NoodleCore-Public.git
 cd NoodleCore
 pip install -e .
 ```
@@ -245,5 +245,5 @@ a separate license — contact michael@noodlecore.io.
 ## Links
 
 - **Website**: [noodlecore.io](https://noodlecore.io)
-- **GitHub**: [cubic461/NoodleCore](https://github.com/cubic461/NoodleCore)
-- **Issues**: [GitHub Issues](https://github.com/cubic461/NoodleCore/issues)
+- **GitHub**: [cubic461/NoodleCore-Public](https://github.com/cubic461/NoodleCore-Public)
+- **Issues**: [GitHub Issues](https://github.com/cubic461/NoodleCore-Public/issues)

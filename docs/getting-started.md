@@ -47,7 +47,7 @@ sudo dnf install clang       # Fedora
 ## Step 1: Install NoodleCore
 
 ```bash
-git clone https://github.com/cubic461/NoodleCore.git
+git clone https://github.com/cubic461/NoodleCore-Public.git
 cd NoodleCore/noodle-lang
 pip install -e .
 ```
@@ -269,7 +269,7 @@ You can also use the type aliases: `int`, `float`, `string`.
 Now that you can write, compile, and run NoodleCore programs:
 
 1. **[Language Specification](grammar/language_specification.md)** — syntax overview (status-marked)
-2. **[Standard library source](https://github.com/cubic461/NoodleCore)** — 278 modules in `src/stdlib_nc/`
+2. **[Standard library source](https://github.com/cubic461/NoodleCore-Public)** — 278 modules in `src/stdlib_nc/`
 3. **[Architecture Overview](../README.md#architecture)** — How the compiler pipeline works
 4. **[Contributing](../CONTRIBUTING.md)** — How to contribute to NoodleCore
 

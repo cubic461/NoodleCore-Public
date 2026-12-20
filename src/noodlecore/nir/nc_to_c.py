@@ -1967,6 +1967,7 @@ class CCodeGenerator:
         # macOS/clang merkt daar niks van (eerste Linux-native compile,
         # Latitude 7490 / Ubuntu 24.04, 13 okt).
         self._emit('#define _GNU_SOURCE')
+        self._emit('#include <stdbool.h>')
         self._emit('#include <stdint.h>')
         self._emit('#include <stdlib.h>')
         self._emit('#include <string.h>')

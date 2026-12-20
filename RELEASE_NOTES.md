@@ -55,7 +55,7 @@ Linux machines without any prior setup.
 ## Install
 
 ```bash
-git clone https://github.com/cubic461/NoodleCore.git
+git clone https://github.com/cubic461/NoodleCore-Public.git
 cd NoodleCore
 ./install.sh --test
 ```

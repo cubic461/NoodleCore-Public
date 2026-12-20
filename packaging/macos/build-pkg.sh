@@ -43,7 +43,9 @@ cat >"$VERDIR/launchers/noodle" <<'EOF'
 # NoodleCore launcher: nieuwste python3 >= 3.11 kiezen (zelfde beleid als install.sh)
 best=""
 bestmaj=0; bestmin=0
-for cand in $(command -v python3.15 python3.14 python3.13 python3.12 python3.11 python3 2>/dev/null | sort -u); do
+# Opzoeken één-na-één: dash `command -v a b c` stopt na de eerste hit.
+for name in python3.15 python3.14 python3.13 python3.12 python3.11 python3; do
+    cand=$(command -v "$name" 2>/dev/null) || continue
     v=$("$cand" -c 'import sys; print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || continue
     maj=${v%%.*}; min=${v#*.}
     [ "$maj" -eq 3 ] 2>/dev/null || continue

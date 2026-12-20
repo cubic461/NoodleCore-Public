@@ -1,5 +1,5 @@
 import pytest
-import numpy as np
+np = pytest.importorskip('numpy')
 import sys
 sys.path.insert(0, 'src')
 

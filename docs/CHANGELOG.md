@@ -222,9 +222,9 @@ All 5 benchmark tests passing:
 
 ## Links
 
-- **GitHub**: https://github.com/cubic461/NoodleCore
+- **GitHub**: https://github.com/cubic461/NoodleCore-Public
 - **Documentation**: [README.md](../README.md)
-- **Issues**: https://github.com/cubic461/NoodleCore/issues
+- **Issues**: https://github.com/cubic461/NoodleCore-Public/issues
 - [ ] Standard library extensions
 
 ---
