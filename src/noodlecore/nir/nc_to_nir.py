@@ -4822,7 +4822,7 @@ class NCToNIRConverter:
                         return True
             # Also check raw type annotations for plain float variables.
             # internal-ref: alleen als ctx.variables het type NIET kent — de raw-annotatie
-            # mapt op NAAM, niet op scope, dus rpg_char(n: float) infecteerde puti's
+            # mapt op NAAM, niet op scope, dus een float-parameter versie infecteerde puti's
             # en main's int-n met 'float' → n+1 werd fadd → double-bits als index → segfault.
             if var_name not in getattr(self.ctx, 'variables', {}):
                 raw_ta = self._raw_type_annotations.get(var_name, '')

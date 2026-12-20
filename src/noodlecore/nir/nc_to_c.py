@@ -3069,7 +3069,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             # Cache for call-site type checking (Fase C arg casting)
             self._func_ptr_params[fname] = ptr_indices
             # internal-ref: f64-param indices per callee — call-sites casten int-expressies
-            # naar _nc_to_float zodat rpg_char(n:int) niet raw int-bits als double leest.
+            # naar _nc_to_float zodat een int-argument niet raw int-bits als double leest.
             f64_idx = set()
             for i, param in enumerate(func.parameters):
                 pty = str(getattr(param, 'type', '') or '')
@@ -8778,7 +8778,7 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
                         arg_expr = f'(int64_t*)({arg_expr})'
             
             # internal-ref: f64-param van callee + int-arg → converteer naar double-bits.
-            # Zonder cast ging rpg_char(n) met n:int als 2 → 4.94e-323 door het leven.
+            # Zonder cast ging een int-argument als 2 → 4.94e-323 door het leven.
             if callee_name_for_types in self._func_f64_params:
                 f64p = self._func_f64_params[callee_name_for_types]
                 if i in f64p and not self._is_float_value(arg):
