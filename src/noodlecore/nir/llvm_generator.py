@@ -503,26 +503,26 @@ class LLVMIRGenerator:
             _pub_globals = getattr(module, 'crate_exports', None) or set()
             def _glink(n):
                 return '' if n in _pub_globals else 'internal '
+            # NOO-3860: gconsts (compile-time waarden) winnen van gvars
+            # (init 0) bij dezelfde naam — anders redefinition van
+            # @TYPE_BOOL e.a. Emit gconsts eerst, gvars alleen als
+            # de naam nog niet als constante is gedefinieerd.
+            for gname, gval in gconsts.items():
+                v = gval if isinstance(gval, int) else 0
+                global_defs.append(f"@{_mg(gname)} = global i64 {v}")
             for gname, gval in gvars.items():
+                if gname in gconsts:
+                    continue
                 glink = _glink(gname)
                 gname = _mg(gname)
                 # (type_str, value, type_node) — str-globals zijn i64-handles
                 ty = gval[0] if isinstance(gval, tuple) else 'i64'
                 val = gval[1] if isinstance(gval, tuple) else gval
                 if ty == 'str':
-                    # string literal -> global constant + ptrtoint is niet
-                    # mogelijk in een initializer; emit later via init-fn is
-                    # duurder. NC string ABI = i64 handle. We zetten een
-                    # private constante en gebruiken de @-naam als waarde
-                    # kan niet. Simpelste correcte: i64 0 + runtime niet
-                    # ondersteund -> alleen declareren.
                     global_defs.append(f"@{gname} = global i64 0")
                 else:
                     v = val if isinstance(val, int) else 0
                     global_defs.append(f"@{gname} = global i64 {v}")
-            for gname, gval in gconsts.items():
-                v = gval if isinstance(gval, int) else 0
-                global_defs.append(f"@{_mg(gname)} = global i64 {v}")
             output_parts.extend(global_defs)
             output_parts.append("")
 
@@ -637,6 +637,7 @@ class LLVMIRGenerator:
             # en libc-free weer vrijkomt voor C. NB: alleen bij echte
             # lokale defines; extern-declares van libc-fns (malloc e.d.
             # uit C-helpers) moeten NIET aangeraakt worden.
+            _ncm_renamed = False
             if func.name in ('free', 'malloc', 'calloc', 'realloc'):
                 _ncm = f"{func.name}.ncmem"
                 import re as _re1410
@@ -649,6 +650,7 @@ class LLVMIRGenerator:
                 if not hasattr(self, '_ncmem_collisions'):
                     self._ncmem_collisions = set()
                 self._ncmem_collisions.add(func.name)
+                _ncm_renamed = True
                 output_parts.append(
                     f"; internal-ref: libc-name collision {func.name} -> {_ncm} (internal)")
             # Apply inlining attribute if profiles are provided
@@ -739,14 +741,18 @@ class LLVMIRGenerator:
             elif _fn_key in self._emitted_function_defs:
                 _n = self._emitted_function_defs.get(_fn_key + '#count', 0) + 1
                 self._emitted_function_defs[_fn_key + '#count'] = _n
-                _new_name = f"{_fn_key}.dup{_n}"
+                # NOO-3860: ncmem-hernoeming gebeurde al vóór de dup-check;
+                # het duplicaat draagt dan al .ncmem, dus suffix daarop
+                # (anders tweede define @free.ncmem = redefinition).
+                _eff = f"{_fn_key}.ncmem" if _ncm_renamed else _fn_key
+                _new_name = f"{_eff}.dup{_n}"
                 import re as _re3
-                func_ir = _re3.sub(r'@' + _re3.escape(_fn_key) + r'(?![\w.])',
+                func_ir = _re3.sub(r'@' + _re3.escape(_eff) + r'(?![\w.])',
                                    f'@{_new_name}', func_ir)
                 # call-sites in reeds ge-emitte functies herschrijven naar
                 # het duplicaat (laatste definitie wint voor latere code)
                 _rewrite_calls_only(output_parts,
-                                    r'@' + _re3.escape(_fn_key) + r'(?![\w.])',
+                                    r'@' + _re3.escape(_eff) + r'(?![\w.])',
                                     f'@{_new_name}')
                 output_parts.append(f"; internal-ref r7: duplicate function renamed {_fn_key} -> {_new_name}")
             else:
@@ -1192,7 +1198,24 @@ class LLVMIRGenerator:
         # Add external declarations
         if self.declared_functions:
             output_parts.append("; External Declarations")
+            # NOO-3860 r2: skip declares voor namen die al als define in
+            # output_parts staan (turboquant: @to_int(i64) gedefinieerd,
+            # @to_int(double) declare = invalid redefinition).
+            _defined_names = set()
+            for _part in output_parts:
+                for _ln in str(_part).splitlines():
+                    if _ln.startswith('define ') and '@' in _ln:
+                        _defined_names.add(_ln.split('@')[1].split('(')[0])
             for decl in sorted(self.declared_functions):
+                # NOO-3860: declare van een lokaal gedefinieerde fn
+                # (bijv. @to_int(double) naast define @to_int(i64)) is
+                # invalid redefinition — de eigen define wint.
+                try:
+                    _dn = decl.split('@')[1].split('(')[0]
+                except Exception:
+                    _dn = ''
+                if _dn in _local_fn_names or _dn in _defined_names:
+                    continue
                 output_parts.append(decl)
             output_parts.append("")
 
@@ -2157,6 +2180,11 @@ class LLVMIRGenerator:
             raw_dbl = getattr(self, 'raw_double_slots', set())
 
             def _to_float(op_str: str, op_t: str) -> str:
+                # NOO-3860: kale integer-literal in float-op (fmul double %x, 100)
+                # -> float-literal, anders "integer constant must have
+                # integer type" (locale.nc). Zelfde als fcmp-pad hieronder.
+                if isinstance(op_str, str) and re.fullmatch(r'[+-]?\d+', op_str.strip()):
+                    return op_str.strip() + '.0'
                 if op_t in ("double", "float", "half"):
                     return op_str
                 _bare = op_str.lstrip('%')
@@ -2181,6 +2209,10 @@ class LLVMIRGenerator:
             # Voorbeeld sumf32: op_type=double, GEP-load=float ->
             # fpext. Zonder deze cast: 'fadd double %load(float)' error.
             def _match_float_width(op_str: str, op_t: str) -> str:
+                # NOO-3860: kale integer-literal (NIR gaf het een float-type)
+                # -> float-literal (locale.nc: fmul double %x, 100).
+                if isinstance(op_str, str) and re.fullmatch(r'[+-]?\d+', op_str.strip()):
+                    return op_str.strip() + '.0'
                 if op_t not in ("half", "float", "double"):
                     return op_str
                 if op_t == op_type:
@@ -2279,6 +2311,41 @@ class LLVMIRGenerator:
                 self.temp_counter += 1
                 result += f"{c2} = sext {op2_type} {op2} to {op_type}\n  "
                 op2 = c2
+        # NOO-3860: pointer-operand in add/sub/mul/div ongeacht welke kant
+        # (benchmark_full: add i64 %load, %deref(i64*)). Ptrtoint de
+        # pointer-operanden naar i64, dan de integer-op.
+        if (not is_float and inst.opcode in ("add", "sub", "mul", "div")
+                and ((isinstance(op1_type, str) and op1_type.endswith('*'))
+                     or (isinstance(op2_type, str) and op2_type.endswith('*')))):
+            _lm = {"add": "add", "sub": "sub", "mul": "mul", "div": "sdiv"}
+            _o1, _o2 = op1, op2
+            if isinstance(op1_type, str) and op1_type.endswith('*'):
+                _h = f"%nc_gp{self.temp_counter}"; self.temp_counter += 1
+                result += f"{_h} = ptrtoint {op1_type} {op1} to i64\n  "
+                _o1 = _h
+            if isinstance(op2_type, str) and op2_type.endswith('*'):
+                _h = f"%nc_gp{self.temp_counter}"; self.temp_counter += 1
+                result += f"{_h} = ptrtoint {op2_type} {op2} to i64\n  "
+                _o2 = _h
+            self.var_types[inst.dest.name] = "i64"
+            return f"{result}{dest} = {_lm[inst.opcode]} i64 {_o1}, {_o2}"
+        # NOO-3860: pointer-div (ffi.nc: sdiv %FFIFunction** %t, 80) —
+        # zelfde handle-semantiek als add/sub/mul: ptrtoint beide
+        # pointer-operanden naar i64, dan sdiv i64.
+        if (not is_float and inst.opcode == "div"
+                and (isinstance(op_type, str) and op_type.endswith('*')
+                     or isinstance(op2_type, str) and op2_type.endswith('*'))):
+            _o1 = op1; _o2 = op2
+            if isinstance(op1_type, str) and op1_type.endswith('*'):
+                _h = f"%nc_pd1{self.temp_counter}"; self.temp_counter += 1
+                result += f"{_h} = ptrtoint {op1_type} {op1} to i64\n  "
+                _o1 = _h
+            if isinstance(op2_type, str) and op2_type.endswith('*'):
+                _h = f"%nc_pd2{self.temp_counter}"; self.temp_counter += 1
+                result += f"{_h} = ptrtoint {op2_type} {op2} to i64\n  "
+                _o2 = _h
+            self.var_types[inst.dest.name] = "i64"
+            return f"{result}{dest} = sdiv i64 {_o1}, {_o2}"
         # internal-ref r7: pointer + integer arith. NC string-ptrs (@.str) komen
         # als i8* door NIR; `add i8* @.str.1, 2` is illegaal. C-backend
         # semantiek: int64_t rekenkunde — ptrtoint eerst, dan integer-add.
@@ -2537,7 +2604,7 @@ class LLVMIRGenerator:
         src_ptr = s.endswith('*')
         dst_ptr = d.endswith('*')
         # --- pointer <-> int (handle) ---
-        if src_ptr and not dst_ptr:
+        if src_ptr and not dst_ptr and dst not in self._FLT_W:
             # internal-ref r8: %-T* -> %-T (by-value): dit is een element-copy,
             # dus een load van de struct op die pointer (array-element naar
             # struct-slot in ffi.nc). ptrtoint naar struct-type is illegaal.
@@ -2546,6 +2613,18 @@ class LLVMIRGenerator:
                 self.temp_counter += 1
                 lines.append(f"{h} = load {dst}, {dst}* {val}")
                 return h
+            # NOO-3860 (ronde 2): pointer van een ANDER type naar struct
+            # by-value (i8* -> %Type, repl/typecheck): ptrtoint naar
+            # struct-type is illegaal. Via i64-handle: inttoptr naar
+            # dst*, dan load.
+            if dst.startswith('%'):
+                _h = f"%nc_ps{self.temp_counter}"; self.temp_counter += 1
+                lines.append(f"{_h} = ptrtoint {s} {val} to i64")
+                _p = f"%nc_ps{self.temp_counter}"; self.temp_counter += 1
+                lines.append(f"{_p} = inttoptr i64 {_h} to {dst}*")
+                _l = f"%nc_ps{self.temp_counter}"; self.temp_counter += 1
+                lines.append(f"{_l} = load {dst}, {dst}* {_p}")
+                return _l
             if dst == "i1":
                 # ptr -> bool: niet-null test (C: (int64_t)p != 0)
                 h = f"%nc_ci{self.temp_counter}"
@@ -2556,9 +2635,28 @@ class LLVMIRGenerator:
             self.temp_counter += 1
             lines.append(f"{h} = ptrtoint {s} {val} to {dst}")
             return h
+        # NOO-3860: pointer -> float: ptrtoint naar i64, dan sitofp.
+        if src_ptr and dst in self._FLT_W:
+            h = f"%nc_pf{self.temp_counter}"
+            self.temp_counter += 1
+            lines.append(f"{h} = ptrtoint {s} {val} to i64")
+            h2 = f"%nc_pf{self.temp_counter}"
+            self.temp_counter += 1
+            lines.append(f"{h2} = sitofp i64 {h} to {dst}")
+            return h2
         if dst_ptr and not src_ptr:
             if val.strip() in ("0", "null"):
                 return "null"
+            # NOO-3860: float -> pointer: eerst bitcast naar i64 (raw bits),
+            # dan inttoptr. inttoptr op double is illegaal (yaml.nc).
+            if src in self._FLT_W:
+                _b = f"%nc_cf{self.temp_counter}"
+                self.temp_counter += 1
+                lines.append(f"{_b} = bitcast {src} {val} to i64")
+                h = f"%nc_ch{self.temp_counter}"
+                self.temp_counter += 1
+                lines.append(f"{h} = inttoptr i64 {_b} to {d}")
+                return h
             # internal-ref r8: by-value STRUCT -> pointer (bijv. %Box -> %Box*).
             # inttoptr werkt niet op struct-typen (alleen ints). De waarde
             # zit in een register (call-result of load) — spilling naar een
@@ -2684,7 +2782,34 @@ class LLVMIRGenerator:
                         _rv_pre += '\n  '
                     return (f"{call_result}\n  " + _rv_pre +
                             f"store {_rv_slot} {_rv_val}, {_rv_slot}* {addr}")
-            return f"{call_result}\nstore {store_type} {value_to_store}, {store_type}* {addr}"
+            # NOO-3860: adres-register is een i64-waarde (cast van een
+            # geladen element), geen pointer — inttoptr naar store_type*
+            # vóór de store (argparse.nc: store i64 %t, i64* %cast_874).
+            _addr_pre = ''
+            if isinstance(inst.address, MemoryRef) and isinstance(inst.address.address, Register):
+                _at = self.var_types.get(inst.address.address.name)
+                if _at and not _at.endswith('*'):
+                    _h = f"%nc_ia{self.temp_counter}"; self.temp_counter += 1
+                    _addr_pre = f"{_h} = inttoptr {_at} {addr} to {store_type}*\n  "
+                    addr = _h
+            elif isinstance(inst.address, Register):
+                # NOO-3860 r2: direct Register-adres (argparse: %cast_874, i64)
+                _at = self.var_types.get(inst.address.name)
+                if _at and not _at.endswith('*'):
+                    _h = f"%nc_ia{self.temp_counter}"; self.temp_counter += 1
+                    _addr_pre = f"{_h} = inttoptr {_at} {addr} to {store_type}*\n  "
+                    addr = _h
+            else:
+                # NOO-3860 r2: adres via operand_to_string (nested cast) —
+                # als het geëmite register een int-type draagt, inttoptr.
+                _am = re.fullmatch(r'%([\w.$-]+)', (addr or '').strip())
+                if _am:
+                    _at = self.var_types.get(_am.group(1))
+                    if _at and not _at.endswith('*'):
+                        _h = f"%nc_ia{self.temp_counter}"; self.temp_counter += 1
+                        _addr_pre = f"{_h} = inttoptr {_at} {addr} to {store_type}*\n  "
+                        addr = _h
+            return f"{call_result}\n{_addr_pre}store {store_type} {value_to_store}, {store_type}* {addr}"
         
         # Normal store (not a call)
         # For the address, use the original pointer (not loaded value)
@@ -3106,6 +3231,15 @@ class LLVMIRGenerator:
         # internal-ref: integer-literal (NC `task = 0` null-init) naar pointer-
         # slot -> `null` emit, geen `store i64* 0, i64** %t` (clang: integer
         # constant must have integer type).
+        # NOO-3860 r2: adres-register is een int-waarde (argparse: %cast_874
+        # i64 uit een bitcast) maar de store verwacht een pointer — inttoptr.
+        # Alloca-registers zijn echte pointers (allocated_vars), sla die over.
+        if _addr_rn is not None and _addr_rn not in getattr(self, 'allocated_vars', set()):
+            _at2 = self.var_types.get(_addr_rn)
+            if _at2 and not _at2.endswith('*'):
+                _h = f"%nc_ia{self.temp_counter}"; self.temp_counter += 1
+                result += f"{_h} = inttoptr {_at2} {addr} to {store_type}*\n  "
+                addr = _h
         if store_type.endswith('*') and value.strip().lstrip('-').isdigit():
             value = 'null'
         result += f"store {store_type} {value}, {store_type}* {addr}"
@@ -3301,6 +3435,13 @@ class LLVMIRGenerator:
 
             # Type conversion: if ret_type != actual value type, insert a cast
             val_type = self.get_operand_type(inst.value)
+            # NOO-3860: post-conversion register-lookup — een CallInst-waarde
+            # heeft als get_operand_type de NIR-returntype (%Type), maar de
+            # ge-emitte call levert i8*; var_types[dest] is de waarheid
+            # (repl/typecheck: ret %Type %t met %t:i8*).
+            _vm = re.fullmatch(r'%([\w.$-]+)', (value or '').strip())
+            if _vm and _vm.group(1) in self.var_types:
+                val_type = self.var_types[_vm.group(1)]
 
             # Check if returning a float_vars variable (stored as i64 bit pattern)
             # The value looks like i64 but is actually a double bit pattern
@@ -3324,6 +3465,18 @@ class LLVMIRGenerator:
                     self.temp_counter += 1
                     return (f"{ld} = load {ret_type}, {val_type} {value}\n"
                             f"  ret {ret_type} {ld}")
+                # NOO-3860: struct-return uit een pointer van een ANDER type
+                # (i8*-call-result naar %Type-return, repl/typecheck):
+                # via i64-handle naar %Type* laden.
+                if ret_type.startswith('%') and not ret_type.endswith('*') \
+                        and val_type.endswith('*') and val_type != ret_type + '*':
+                    _h = f"%nc_rp{self.temp_counter}"; self.temp_counter += 1
+                    _p = f"%nc_rq{self.temp_counter}"; self.temp_counter += 1
+                    _ld = f"%nc_rr{self.temp_counter}"; self.temp_counter += 1
+                    return (f"{_h} = ptrtoint {val_type} {value} to i64\n"
+                            f"  {_p} = inttoptr i64 {_h} to {ret_type}*\n"
+                            f"  {_ld} = load {ret_type}, {ret_type}* {_p}\n"
+                            f"  ret {ret_type} {_ld}")
                 # internal-ref r7: struct-by-value (%S, geen *) naar i64-return:
                 # ptrtoint (een first-class %S aggregate kan niet direct
                 # naar int). Voorkomt "ret i64 %t" met %t:%S (box.ll
@@ -3642,6 +3795,19 @@ class LLVMIRGenerator:
                 _h = f"%nc_gs{self.temp_counter}"; self.temp_counter += 1
                 _pre.append(f"{_h} = ptrtoint i8* {idx} to i64")
                 idx = _h
+            # NOO-3860 r2: pointer-register als @get-arg (ultra: %UltraMemoryManager*
+            # -> i64) — ptrtoint naar i64, anders "defined ptr but expected i64".
+            for _nm in ('ptr', 'idx'):
+                _v = ptr if _nm == 'ptr' else idx
+                if isinstance(_v, str) and _v.startswith('%'):
+                    _rt = self.var_types.get(_v[1:])
+                    if _rt and _rt.endswith('*'):
+                        _h = f"%nc_gp{self.temp_counter}"; self.temp_counter += 1
+                        _pre.append(f"{_h} = ptrtoint {_rt} {_v} to i64")
+                        if _nm == 'ptr':
+                            ptr = _h
+                        else:
+                            idx = _h
             _prefix = ('\n'.join('  ' + p for p in _pre) + '\n  ') if _pre else ''
 
             # Check if this array was identified as float in the pre-scan
@@ -3850,6 +4016,16 @@ class LLVMIRGenerator:
                                 if not hasattr(self, 'pending_instructions'):
                                     self.pending_instructions = []
                                 self.pending_instructions.append('  ' + ln)
+                        elif not arg_type.endswith('*'):
+                            # NOO-3860: pointer-waarde naar int-arg (handle-ABI,
+                            # bijv. %UltraMemoryManager* -> i64 @get): ptrtoint.
+                            coerce_lines = []
+                            arg_str = self._coerce(arg_str, _rt, arg_type,
+                                                   coerce_lines)
+                            for ln in coerce_lines:
+                                if not hasattr(self, 'pending_instructions'):
+                                    self.pending_instructions = []
+                                self.pending_instructions.append('  ' + ln)
                 else:
                     arg_str = self.operand_to_string(arg)
                     # internal-ref r14: integer-literal (NIR Literal 0/null) naar
@@ -3858,6 +4034,16 @@ class LLVMIRGenerator:
                     # = NULL). vang dit vóór de r8/r13-coercies.
                     if arg_str.strip() in ('0', 'null'):
                         args.append(f"{arg_type} null")
+                        continue
+                    # NOO-3860 r2: kale int-literal (1, 2) naar pointer-param
+                    # (repl: %PrimitiveType* 1) -> inttoptr i64.
+                    if arg_type.endswith('*') and re.fullmatch(r'[+-]?\d+', arg_str.strip()):
+                        _hp = f"%nc_lit{self.temp_counter}"; self.temp_counter += 1
+                        if not hasattr(self, 'pending_instructions'):
+                            self.pending_instructions = []
+                        self.pending_instructions.append(
+                            f"  {_hp} = inttoptr i64 {arg_str.strip()} to {arg_type}")
+                        args.append(f"{arg_type} {_hp}")
                         continue
                     # internal-ref r8: geneste CallInst-arg (values(x).to_list(),
                     # set.ll): operand_to_string levert het i64 dest-register
@@ -3898,6 +4084,13 @@ class LLVMIRGenerator:
                 val_type = self.get_operand_type(arg)
                 if isinstance(arg, Register) and arg.name in self.var_types:
                     val_type = self.var_types[arg.name]
+                # NOO-3860: geneste CallInst/LoadInst-arg — het ge-emitte
+                # register draagt het echte type in var_types (bijv.
+                # %t_2905:%UltraMemoryManager* naar i64 @get), terwijl
+                # get_operand_type(CallInst) default i64 gaf.
+                _am = re.fullmatch(r'%([\w.$-]+)', (arg_str or '').strip())
+                if _am and _am.group(1) in self.var_types:
+                    val_type = self.var_types[_am.group(1)]
                 if arg_str.startswith('@.str'):
                     val_type = 'i8*'
                 # internal-ref r8: MemoryRef-arg (is_addr_of) naar een
@@ -4286,6 +4479,18 @@ class LLVMIRGenerator:
             # alles is int64_t; ptr == int via handle.
             t1 = op_type
             t2 = self.get_operand_type(inst.operand2)
+            # NOO-3860: post-conversion register-lookup — operand_to_string
+            # kan een geneste LoadInst hebben ge-emit (%l9 = load i1);
+            # get_operand_type(LoadInst) gaf default i64, waardoor
+            # icmp i64 %l9, 0 ontstond (pprint/reprlib). De pas-gezette
+            # var_types van het ge-emitte register is de waarheid.
+            for _os, _which in ((op1, 't1'), (op2, 't2')):
+                _m = re.fullmatch(r'%([\w.$-]+)', (_os or '').strip())
+                if _m and _m.group(1) in self.var_types:
+                    if _which == 't1':
+                        t1 = self.var_types[_m.group(1)]
+                    else:
+                        t2 = self.var_types[_m.group(1)]
             if isinstance(inst.operand2, Register) and inst.operand2.name in self.var_types:
                 t2 = self.var_types[inst.operand2.name]
             # internal-ref r8: op1 kan een gep-register (pointer) zijn dat
@@ -4311,7 +4516,6 @@ class LLVMIRGenerator:
                     op_type = 'i64'
                 elif t1 in self._INT_W and t2 in self._INT_W \
                         and t1 != t2:
-                    # internal-ref r14: integer breedte-menging (i1 call-result
                     # vs i64 0-literal, validator.ll reach_contains): C
                     # promoveert beide naar int64 — zext i1 naar i64
                     # i.p.v. icmp i1 %c1, 0(i64). Breedste wint.
@@ -4322,6 +4526,15 @@ class LLVMIRGenerator:
                     else:
                         op1 = self._coerce(op1, t1, t2, coerce)
                         op_type = t2
+                elif isinstance(t1, str) and t1.startswith('%') and not t1.endswith('*'):
+                    # NOO-3860 r2: struct-by-value vs int-literal (parser:
+                    # %ASTNode %load != 0) -> veld-0 handle, icmp op i64.
+                    _ev = f"%nc_iev{self.temp_counter}"; self.temp_counter += 1
+                    coerce.append(f"{_ev} = extractvalue {t1} {op1}, 0")
+                    _v2, _extra = self._field0_to_i64(_ev, t1)
+                    coerce.extend(_extra)
+                    op1 = _v2
+                    op_type = 'i64'
                 else:
                     # default: op2 naar op1's type
                     op2 = self._coerce(op2, t2, t1, coerce)
@@ -4387,6 +4600,46 @@ class LLVMIRGenerator:
             true_val = _to_i64(true_val, tv_type)
             false_val = _to_i64(false_val, fv_type)
             val_type = "i64"
+
+        # NOO-3860: select-dest type vastleggen (anders default i64 ->
+        # downstream store deed sitofp op een double-select, cache.nc)
+        # en ongelijke operand-types unificeren (breedste int wint;
+        # int+float -> float via sitofp).
+        _intw = {"i1": 0, "i8": 1, "i16": 2, "i32": 3, "i64": 4}
+        _fltw = {"half": 0, "float": 1, "double": 2}
+        if tv_type != fv_type:
+            if tv_type in _intw and fv_type in _intw:
+                val_type = tv_type if _intw[tv_type] >= _intw[fv_type] else fv_type
+                for _which, _v, _vt in (("t", true_val, tv_type), ("f", false_val, fv_type)):
+                    if _vt != val_type:
+                        _h = f"%nc_su{self.temp_counter}"; self.temp_counter += 1
+                        _op = "trunc" if _intw[_vt] > _intw[val_type] else ("zext" if _vt == "i1" else "sext")
+                        all_pending.append(f"{_h} = {_op} {_vt} {_v} to {val_type}")
+                        if _which == "t":
+                            true_val = _h
+                        else:
+                            false_val = _h
+            elif (tv_type in _fltw and fv_type in _intw) or (tv_type in _intw and fv_type in _fltw):
+                val_type = tv_type if tv_type in _fltw else fv_type
+                for _which, _v, _vt in (("t", true_val, tv_type), ("f", false_val, fv_type)):
+                    if _vt in _intw:
+                        _h = f"%nc_su{self.temp_counter}"; self.temp_counter += 1
+                        all_pending.append(f"{_h} = sitofp {_vt} {_v} to {val_type}")
+                        if _which == "t":
+                            true_val = _h
+                        else:
+                            false_val = _h
+                    elif _vt in _fltw and _vt != val_type:
+                        _h = f"%nc_su{self.temp_counter}"; self.temp_counter += 1
+                        _op = "fpext" if _fltw[_vt] < _fltw[val_type] else "fptrunc"
+                        all_pending.append(f"{_h} = {_op} {_vt} {_v} to {val_type}")
+                        if _which == "t":
+                            true_val = _h
+                        else:
+                            false_val = _h
+        if not hasattr(self, 'var_types'):
+            self.var_types = {}
+        self.var_types[inst.dest.name] = val_type
 
         tail = f"{dest} = select i1 {cond}, {val_type} {true_val}, {val_type} {false_val}"
         if all_pending:
@@ -4950,6 +5203,13 @@ class LLVMIRGenerator:
                         f"  {dest} = getelementptr {src_type}, "
                         f"{src_type}* {slot}, i32 0"))
             # Integer to pointer: use inttoptr
+            # NOO-3860: float -> pointer via bitcast naar i64 eerst
+            # (inttoptr double is illegaal, yaml.nc).
+            if src_type in ("half", "float", "double"):
+                _b = f"%nc_bf{self.temp_counter}"
+                self.temp_counter += 1
+                return _flush(f"{_b} = bitcast {src_type} {value} to i64\n"
+                              f"  {dest} = inttoptr i64 {_b} to {dst_type}")
             return _flush(f"{dest} = inttoptr {src_type} {value} to {dst_type}")
         elif not src_is_ptr and not dst_is_ptr and src_type != dst_type:
             # internal-ref: int->int en float->float casts zijn GEEN bitcast
@@ -5500,28 +5760,48 @@ class LLVMIRGenerator:
         op1 = self.operand_to_string(inst.operand1)
         op2 = self.operand_to_string(inst.operand2)
         
-        # Get type (default to i64)
-        op_type = self.get_operand_type(inst.operand1)
-        is_float = op_type in ("half", "float", "double")
-        
+        # Get type (default to i64) — NOO-3860 r2: float als EEN van beide
+        # operands float is; kale int-literals in float-op -> .0.
+        _t1 = self.get_operand_type(inst.operand1)
+        _t2 = self.get_operand_type(inst.operand2)
+        op_type = _t1
+        is_float = _t1 in ("half", "float", "double") or _t2 in ("half", "float", "double") \
+            or inst.opcode in ('fadd', 'fsub', 'fmul', 'fdiv')
+        if is_float:
+            _fr = {"half": 0, "float": 1, "double": 2}
+            _ft = [t for t in (_t1, _t2) if t in _fr]
+            op_type = sorted(_ft, key=lambda t: _fr[t])[-1] if _ft else "double"
+            for _nm in ('op1', 'op2'):
+                _v = locals()[_nm]
+                if isinstance(_v, str) and re.fullmatch(r'[+-]?\d+', _v.strip()):
+                    if _nm == 'op1':
+                        op1 = _v.strip() + '.0'
+                    else:
+                        op2 = _v.strip() + '.0'
         # Create temp register
         if not hasattr(self, 'nested_counter'):
             self.nested_counter = 0
         self.nested_counter += 1
         temp_reg = f"%n{self.nested_counter}"
-        
+
         # LLVM opcode
         opcode_map = {
             "add": "fadd" if is_float else "add",
             "sub": "fsub" if is_float else "sub",
             "mul": "fmul" if is_float else "mul",
             "div": "fdiv" if is_float else "sdiv",
+            "band": "and", "bor": "or", "bxor": "xor",
         }
         llvm_op = opcode_map.get(inst.opcode, inst.opcode)
         
         # Store for later emission
         if not hasattr(self, 'pending_instructions'):
             self.pending_instructions = []
+        # NOO-3860 r2: registreer het resultaat-type (locale: %n1 double
+        # werd door een volgende call als i64 gelezen).
+        if not hasattr(self, 'var_types'):
+            self.var_types = {}
+        self.var_types[temp_reg[1:]] = op_type
         self.pending_instructions.append(f"{temp_reg} = {llvm_op} {op_type} {op1}, {op2}")
         
         return temp_reg
@@ -5545,6 +5825,26 @@ class LLVMIRGenerator:
         # operands eerst naar de breedste-sext (spiegel van gen_arithmetic).
         _ot1 = self.get_operand_type(inst.operand1)
         _ot2 = self.get_operand_type(inst.operand2)
+        # NOO-3860 r2: struct-by-value operand (parser: %ASTNode != 0) ->
+        # i64-handle via extractvalue field 0; icmp op i64.
+        for _which in (1, 2):
+            _ot = _ot1 if _which == 1 else _ot2
+            _v = op1 if _which == 1 else op2
+            if isinstance(_ot, str) and _ot.startswith('%') and not _ot.endswith('*') \
+                    and _v.startswith('%'):
+                _ev = f"%nc_iev{self.temp_counter}"; self.temp_counter += 1
+                self.pending_instructions.append(f"{_ev} = extractvalue {_ot} {_v}, 0")
+                _v2, _extra = self._field0_to_i64(_ev, _ot)
+                for _ln in _extra:
+                    self.pending_instructions.append(_ln)
+                if _which == 1:
+                    op1 = _v2
+                else:
+                    op2 = _v2
+                if _which == 1:
+                    _ot1 = "i64"
+                else:
+                    _ot2 = "i64"
         _cmp_t = _ot1
         _w = {"i1": 0, "i8": 1, "i16": 2, "i32": 3, "i64": 4}
         if _ot1 in _w and _ot2 in _w and _ot1 != _ot2:
@@ -5613,6 +5913,13 @@ class LLVMIRGenerator:
                     _gt = self.var_types.get(arg.address.name, '')
                 elif hasattr(arg, 'name'):
                     _gt = self.var_types.get(arg.name, '')
+                # NOO-3860 r2: geneste ArithmeticInst-arg (locale: %n1 double
+                # naar i64 @round) — type staat op arg.dest.
+                if not _gt and hasattr(arg, 'dest') and getattr(arg, 'dest', None) is not None:
+                    _gt = self.var_types.get(arg.dest.name, '')
+                # ...of op het geëmite temp-register zelf (%n1, %cN).
+                if not _gt and isinstance(arg_str, str) and arg_str.startswith('%'):
+                    _gt = self.var_types.get(arg_str[1:], '')
                 # Coerce naar het signature-param-type:
                 # - _want pointer, waarde i64/reg  -> inttoptr (handle-ABI)
                 # - _want i64, waarde pointer      -> ptrtoint (r13-pad)
