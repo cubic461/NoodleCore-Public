@@ -34,8 +34,10 @@ find "$WORK/$SRCNAME" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null 
 find "$WORK/$SRCNAME" -name '*.pyc' -delete 2>/dev/null || true
 tar -C "$WORK" -czf "$WORK/$SRCNAME.tar.gz" "$SRCNAME"
 
-# 2. rpmbuild-boom
-mkdir -p "$WORK"/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+# 2. rpmbuild-boom (géén brace-expansion: dit script draait onder sh/dash)
+for d in BUILD RPMS SOURCES SPECS SRPMS; do
+    mkdir -p "$WORK/rpmbuild/$d"
+done
 cp "$WORK/$SRCNAME.tar.gz" "$WORK/rpmbuild/SOURCES/"
 cp "$REPO/packaging/rpm/noodlecore.spec" "$WORK/rpmbuild/SPECS/"
 # versie uit spec-param overhevelen: spec heeft harde Version; herschrijf naar opgegeven VER

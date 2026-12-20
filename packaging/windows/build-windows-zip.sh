@@ -53,7 +53,25 @@ EOF
 mkdir -p "$OUTDIR"
 ZIP="$OUTDIR/NoodleCore-$VER-windows-x64.zip"
 # --symlinks: payload bevat er geen; -X: macOS-metadata (._* ) buiten de zip houden
-cd "$WORK" && zip -q -r -X "$ZIP" lib examples install.ps1 uninstall.ps1 README.txt
+# zip binair is niet overal aanwezig (windows-runner bash heeft het niet);
+# python zipfile is overal waar python is en schrijft dezelfde archiefvorm.
+ZIPPY=$(command -v python3 || command -v python)
+export NC_ZIP_OUT="$ZIP"
+cd "$WORK" && "$ZIPPY" - <<'PYEOF'
+import zipfile, os
+zf = zipfile.ZipFile(os.environ["NC_ZIP_OUT"], "w", zipfile.ZIP_DEFLATED)
+for root, dirs, files in os.walk("."):
+    for f in sorted(files):
+        p = os.path.join(root, f)
+        zf.write(p, os.path.relpath(p, "."))
+zf.close()
+print(f"[zip] {sum(i.file_size for i in zf.infolist())} bytes in archive")
+PYEOF
 
 echo "OK: $ZIP"
-unzip -l "$ZIP" | tail -3
+"$ZIPPY" - "$ZIP" <<'PYEOF'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+names = z.namelist()
+print(f"{len(names)} files")
+PYEOF
