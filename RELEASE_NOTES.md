@@ -49,6 +49,12 @@ Linux machines without any prior setup.
 ## Requirements
 
 - Python 3.11 or newer
+  - Debian/Ubuntu: `sudo apt install python3 python3-venv` (3.11+ is standard
+    on current releases; on older ones use the deadsnakes PPA or python.org)
+  - Rocky/RHEL/CentOS 9: the default `python3` is 3.9 — install the parallel
+    package instead: `sudo dnf install python3.11 python3.11-pip`
+  - Fedora: `sudo dnf install python3`
+  - macOS/Windows: the official installers from python.org
 - A C compiler: `cc`, `gcc` or `clang` (install hints per distro in the README)
 - `git` (for installing from source and for updates)
 

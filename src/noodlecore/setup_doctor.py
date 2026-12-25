@@ -235,6 +235,7 @@ def _run_python_windows():
 def _linux_rule():
     rules = [
         ("Ubuntu/Debian", "sudo apt install build-essential python3 python3-venv"),
+        ("Rocky/RHEL", "sudo dnf install gcc python3.11 python3.11-pip"),
         ("Fedora", "sudo dnf install gcc python3"),
         ("Arch", "sudo pacman -S gcc python"),
         ("Alpine", "sudo apk add gcc musl-dev python3"),

@@ -367,6 +367,47 @@ def _defined_symbols(obj_path: str) -> set:
         return set()
 
 
+_LINUX_INSTALL_HINTS = [
+    # (id-like needles, package manager command)
+    ("rhel", "sudo dnf install gcc"),
+    ("fedora", "sudo dnf install gcc"),
+    ("centos", "sudo dnf install gcc"),
+    ("rocky", "sudo dnf install gcc"),
+    ("alma", "sudo dnf install gcc"),
+    ("opensuse", "sudo zypper install gcc"),
+    ("arch", "sudo pacman -S gcc"),
+    ("alpine", "sudo apk add gcc musl-dev"),
+    ("debian", "sudo apt install gcc"),
+    ("ubuntu", "sudo apt install gcc"),
+]
+
+
+def _linux_cc_hint() -> str:
+    """Best install command for a C compiler on this Linux distro.
+
+    Reads /etc/os-release (ID and ID_LIKE) when available; returns the
+    matching 'dnf/apt/...' command so the error names the package
+    manager the user actually has (Rocky/RHEL say dnf, not apt).
+    Falls back to a neutral 'apt/dnf' phrasing when the distro is
+    unknown. Never raises.
+    """
+    try:
+        info = {}
+        release = Path("/etc/os-release")
+        if release.is_file():
+            for line in release.read_text().splitlines():
+                if "=" in line:
+                    key, _, value = line.partition("=")
+                    info[key.strip().lower()] = value.strip().strip('"').lower()
+        ids = " ".join([info.get("id", ""), info.get("id_like", "")])
+        for needle, hint in _LINUX_INSTALL_HINTS:
+            if needle in ids:
+                return hint
+    except Exception:
+        pass
+    return "apt install gcc (Debian/Ubuntu) or dnf install gcc (Fedora/RHEL/Rocky)"
+
+
 def _detect_cc(cli_cc: Optional[str] = None, verbose: bool = True) -> str:
     """internal-ref (F1): resolve which C compiler to use.
 
@@ -387,9 +428,14 @@ def _detect_cc(cli_cc: Optional[str] = None, verbose: bool = True) -> str:
             if verbose:
                 print(f"[noodle] C compiler: {candidate} (auto-detected)", file=sys.stderr)
             return candidate
-    print("Error: no C compiler found. Install one (e.g. 'apt install gcc', "
-          "'nix-shell -p gcc' on NixOS) or set NC_CC=/path/to/compiler.",
-          file=sys.stderr)
+    hint = _linux_cc_hint() if sys.platform == "linux" else None
+    if hint:
+        print(f"Error: no C compiler found. Install one ('{hint}') "
+              "or set NC_CC=/path/to/compiler.", file=sys.stderr)
+    else:
+        print("Error: no C compiler found. Install one (Linux: 'sudo apt install gcc' "
+              "or 'sudo dnf install gcc'; NixOS: 'nix-shell -p gcc') or set "
+              "NC_CC=/path/to/compiler.", file=sys.stderr)
     sys.exit(1)
 
 

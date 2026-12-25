@@ -39,7 +39,15 @@ On Linux, install Clang via your package manager:
 
 ```bash
 sudo apt install clang       # Debian/Ubuntu
-sudo dnf install clang       # Fedora
+sudo dnf install clang       # Fedora/Rocky/RHEL/CentOS
+```
+
+On Rocky/RHEL/CentOS 9 the default `python3` is 3.9, which is too old for
+NoodleCore (needs 3.11+). Install the parallel package instead:
+
+```bash
+sudo dnf install python3.11 python3.11-pip
+python3.11 --version
 ```
 
 ---

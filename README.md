@@ -107,9 +107,14 @@ pip install -e .
 
 - macOS: `xcode-select --install` (provides clang)
 - Debian/Ubuntu: `sudo apt install clang` (or `gcc`)
+- Rocky/RHEL/CentOS/Fedora: `sudo dnf install gcc` (or `clang`)
 - NixOS: `nix-shell -p gcc` (or add gcc to your environment; clang works too)
 - Alpine: `apk add clang gcc musl-dev` (clang alone cannot link: the GCC
   runtime libraries and C startup files live in separate packages)
+
+**Note:** NoodleCore needs Python 3.11 or newer. On Rocky/RHEL/CentOS 9 the
+default `python3` is 3.9 — install the parallel package instead:
+`sudo dnf install python3.11 python3.11-pip`.
 
 The runner auto-detects the compiler (`cc`, `clang`, `gcc` — in that order)
 and you can override it with `--cc gcc` or the `NC_CC` environment variable.
