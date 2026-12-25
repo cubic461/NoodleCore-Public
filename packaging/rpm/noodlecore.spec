@@ -8,7 +8,7 @@
 # én Fedora (waar python3 nieuwer is).
 
 Name:           noodlecore
-Version:        1.1.0
+Version:        1.1.1
 Release:        1%{?dist}
 Summary:        NoodleCore toolchain - easy as Python, fast as C
 License:        PolyForm Noncommercial License 1.0.0

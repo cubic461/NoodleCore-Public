@@ -36,14 +36,14 @@ output runs at 81% of hand-written C speed on average.
 ### Install
 
 **Easiest — platform packages from the
-[v1.1.0 release](https://github.com/cubic461/NoodleCore-Public/releases/tag/v1.1.0):**
+[v1.1.1 release](https://github.com/cubic461/NoodleCore-Public/releases/tag/v1.1.1):**
 
 | Platform | Package | Install |
 |---|---|---|
-| macOS | `NoodleCore-1.1.0.pkg` | double-click, or `sudo installer -pkg NoodleCore-1.1.0.pkg -target /` |
-| Linux (Debian/Ubuntu) | `noodlecore_1.1.0_all.deb` | `sudo apt install ./noodlecore_1.1.0_all.deb` |
-| Linux (RHEL/Rocky/Fedora) | `noodlecore-1.1.0-1.noarch.rpm` | `sudo dnf install noodlecore-1.1.0-1.noarch.rpm` |
-| Windows | `NoodleCore-1.1.0-windows-x64.zip` | unzip, then `powershell -ExecutionPolicy Bypass -File .\install.ps1` |
+| macOS | `NoodleCore-1.1.1.pkg` | double-click, or `sudo installer -pkg NoodleCore-1.1.1.pkg -target /` |
+| Linux (Debian/Ubuntu) | `noodlecore_1.1.1_all.deb` | `sudo apt install ./noodlecore_1.1.1_all.deb` |
+| Linux (RHEL/Rocky/Fedora) | `noodlecore-1.1.1-1.noarch.rpm` | `sudo dnf install noodlecore-1.1.1-1.noarch.rpm` |
+| Windows | `NoodleCore-1.1.1-windows-x64.zip` | unzip, then `powershell -ExecutionPolicy Bypass -File .\install.ps1` |
 
 Packages are not code-signed yet, so macOS and Windows may show their standard
 "unknown publisher" first-run notice (macOS: right-click → Open, or use the
@@ -61,7 +61,7 @@ cd NoodleCore
 
 `install.sh` creates its own virtual environment (so it works on
 externally-managed Python — PEP 668), installs the `noodle` command, prints a
-version proof (`NoodleCore 1.1.0`) and, with `--test`, compiles and runs
+version proof (`NoodleCore 1.1.1`) and, with `--test`, compiles and runs
 `examples/hello.nc` as a final check. Add the printed `bin/` directory to your
 `PATH` and you are done.
 

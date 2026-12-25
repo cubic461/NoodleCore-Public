@@ -55,7 +55,7 @@ python3.11 --version
 ## Step 1: Install NoodleCore
 
 **Easiest — platform packages from the
-[v1.1.0 release](https://github.com/cubic461/NoodleCore-Public/releases/tag/v1.1.0)**
+[v1.1.1 release](https://github.com/cubic461/NoodleCore-Public/releases/tag/v1.1.1)**
 (macOS `.pkg`, Linux `.deb`/`.rpm`, Windows `.zip`); see the
 [README](../README.md#install) for the per-platform commands.
 

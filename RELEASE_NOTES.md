@@ -1,10 +1,24 @@
-# NoodleCore v1.1.0 - first public release
+# NoodleCore v1.1.1
 
 > Easy as Python, fast as C.
 
-This is the first public release of NoodleCore: a programming language that
-compiles to native C. You write Python-like code, the toolchain hands you a
-compiled binary - no manual translation, no C knowledge required.
+NoodleCore is a programming language that compiles to native C. You write
+Python-like code, the toolchain hands you a compiled binary - no manual
+translation, no C knowledge required.
+
+## What is new in 1.1.1
+
+- **First-run errors now speak your distro's language.** Without a C
+  compiler, the runner used to tell every Linux user `apt install gcc` -
+  wrong advice on Rocky/RHEL/CentOS/Fedora, where the package manager is
+  dnf. It now reads `/etc/os-release` and prints the install command for
+  the distro it is running on (a clean Rocky 9 machine now says
+  `sudo dnf install gcc`).
+- **The documented Python requirement is now honest everywhere**:
+  3.11 or newer, with per-distro install instructions. On
+  Rocky/RHEL/CentOS 9 the default `python3` is 3.9 — the parallel
+  package (`sudo dnf install python3.11 python3.11-pip`) is the
+  documented route.
 
 ## What works in this release (measured, not promised)
 
