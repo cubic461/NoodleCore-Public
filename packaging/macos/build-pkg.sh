@@ -88,3 +88,17 @@ fi
 
 echo "OK: $PKG"
 pkgutil --check-signature "$PKG" 2>&1 | sed -n '1,3p'
+
+# 5. notarization (opt-in: NC_NOTARIZE_PROFILE = keychain-profiel uit
+#    `xcrun notarytool store-credentials`). Vereist een signed pkg (Developer ID);
+#    zonder profile (default) slaat deze stap stil over.
+PROFILE=${NC_NOTARIZE_PROFILE:-}
+if [ -n "$PROFILE" ]; then
+    [ -n "$IDENTITY" ] || { echo "notarization overslaan: NC_SIGNING_IDENTITY ontbreekt (pkg is unsigned, notary weigert)" >&2; exit 0; }
+    SUBMIT_OUT=$(xcrun notarytool submit "$PKG" --keychain-profile "$PROFILE" --wait 2>&1)
+    echo "$SUBMIT_OUT"
+    echo "$SUBMIT_OUT" | grep -q 'status: Accepted' || { echo "notarization FAAL: zie output hierboven" >&2; exit 1; }
+    xcrun stapler staple "$PKG"
+    xcrun stapler validate "$PKG"
+    echo "NOTARIZED+STAPLED: $PKG"
+fi
