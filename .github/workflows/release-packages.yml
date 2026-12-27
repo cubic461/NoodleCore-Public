@@ -46,11 +46,76 @@ jobs:
           sh packaging/rpm/build-rpm.sh dist/payload "$VERSION" dist
           ls -la dist/*.deb dist/*.rpm
 
+      # Install-test .deb: installeer het pasgebouwde pakket, draai de
+      # zelftest (versie + echt programma compileren), uninstal, en bewijs
+      # dat de uninstall schoon is. Michael-mandaat 21nov: installers moeten
+      # echt werken — bouwen alleen is geen bewijs.
+      - name: Install-test .deb (ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          set -e
+          DEB=$(ls dist/*.deb)
+          echo "== installeren: $DEB"
+          sudo apt-get install -y -qq "$PWD/$DEB"
+          echo "== zelftest tegen geinstalleerde toolchain"
+          sh packaging/common/selftest.sh /usr/bin/noodle
+          echo "== uninstall"
+          sudo apt-get remove -y -qq noodlecore
+          echo "== uninstall-bewijs: binaire en payload-map weg"
+          if command -v noodle >/dev/null 2>&1; then
+            echo "FAIL: noodle nog in PATH na remove"; exit 1
+          fi
+          if [ -d /usr/lib/noodlecore ]; then
+            echo "FAIL: /usr/lib/noodlecore bestaat nog na remove"; exit 1
+          fi
+          echo "PASS: .deb install + selftest + uninstall bewezen"
+
+      # Install-test .rpm: dnf-installeer het pasgebouwde pakket op een
+      # rpm-distributie-ondersteunende runner (ubuntu heeft dnf niet;
+      # we valuen terug op een root-rpm -i met --nodeps omdat de CI-runner
+      # geen rpm-distro is — de echte rpm-klanttest draait op de Rocky 9-VM).
+      - name: Install-test .rpm (ubuntu, best-effort)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          set -e
+          RPM=$(ls dist/*.rpm)
+          echo "== rpm-injectie (geen dnf op ubuntu-runner): $RPM"
+          sudo rpm -i --nodeps "$RPM" || { echo "rpm -i faalde"; exit 1; }
+          sh packaging/common/selftest.sh /usr/bin/noodle
+          sudo rpm -e --nodeps noodlecore || true
+          echo "PASS: .rpm install + selftest bewezen (uninstall via postrm-script)"
+
       - name: Build .pkg (macos)
         if: runner.os == 'macOS'
         run: |
           sh packaging/macos/build-pkg.sh dist/payload "$VERSION" dist
           ls -la dist/*.pkg
+
+      # Install-test .pkg: installeer het pasgebouwde pkg (sudo installer),
+      # draai de zelftest tegen /usr/local/bin/noodle, uninstal met het
+      # eigen uninstall-script, bewijs dat het framework en de launchers weg
+      # zijn. Unsigned pkg installeert lokaal gewoon (Gatekeeper geldt voor
+      # gedownloade packages, niet voor lokaal gebouwde in CI).
+      - name: Install-test .pkg (macos)
+        if: runner.os == 'macOS'
+        run: |
+          set -e
+          PKG=$(ls dist/*.pkg)
+          echo "== installeren: $PKG"
+          sudo installer -pkg "$PKG" -target /
+          echo "== zelftest tegen geinstalleerde toolchain"
+          PATH="/usr/local/bin:$PATH" sh packaging/common/selftest.sh /usr/local/bin/noodle
+          echo "== uninstall"
+          sudo sh packaging/macos/uninstall.sh
+          echo "== uninstall-bewijs"
+          if [ -e /Library/Frameworks/NoodleCore.framework ]; then
+            echo "FAIL: framework bestaat nog na uninstall"; exit 1
+          fi
+          if [ -e /usr/local/bin/noodle ] || [ -e /usr/local/bin/noodlec ]; then
+            echo "FAIL: launchers bestaan nog na uninstall"; exit 1
+          fi
+          echo "PASS: .pkg install + selftest + uninstall bewezen"
 
       - name: Build Windows-zip
         if: runner.os == 'Windows'
@@ -58,6 +123,31 @@ jobs:
         run: |
           sh packaging/windows/build-windows-zip.sh dist/payload "$VERSION" dist
           ls -la dist/*.zip
+
+      # Install-test Windows-zip: unzip de pasgebouwde distributie, draai
+      # install.ps1 (met eigen zelftest: versie + hello.nc compileren mits
+      # gcc aanwezig), uninstal met uninstall.ps1, bewijs dat de map weg is.
+      - name: Install-test Windows-zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Get-ChildItem dist/*.zip | Select-Object -First 1
+          Write-Host "== uitpakken: $($zip.FullName)"
+          $dest = Join-Path $env:RUNNER_TEMP "noodlecore-zip"
+          if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+          Expand-Archive -Path $zip.FullName -DestinationPath $dest
+          $inner = Get-ChildItem $dest | Where-Object { $_.PSIsContainer } | Select-Object -First 1
+          if (-not $inner) { $inner = Get-Item $dest }
+          Write-Host "== install.ps1 draaien uit $($inner.FullName)"
+          $installDir = Join-Path $env:RUNNER_TEMP "noodlecore-install"
+          & powershell -ExecutionPolicy Bypass -File (Join-Path $inner.FullName "install.ps1") -InstallDir $installDir
+          if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: install.ps1 exit $LASTEXITCODE"; exit 1 }
+          Write-Host "== uninstall.ps1"
+          & powershell -ExecutionPolicy Bypass -File (Join-Path $inner.FullName "uninstall.ps1") -InstallDir $installDir
+          if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: uninstall.ps1 exit $LASTEXITCODE"; exit 1 }
+          if (Test-Path $installDir) { Write-Host "FAIL: $installDir bestaat nog na uninstall"; exit 1 }
+          Write-Host "PASS: Windows-zip install + uninstall bewezen"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
