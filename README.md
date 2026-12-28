@@ -259,10 +259,23 @@ We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ## License
 
-PolyForm Noncommercial License 1.0.0 — see [LICENSE](LICENSE) for details.
+NoodleCore is licensed under the **PolyForm Noncommercial License 1.0.0**
+([LICENSE](LICENSE)) — a standard, [SPDX-registered](https://spdx.org/licenses/PolyForm-Noncommercial-1.0.0.html)
+open license for noncommercial software.
 
-Personal, research, and educational use is permitted. Commercial use requires
-a separate license — contact michael@noodlecore.io.
+**What that means for you, in plain terms:**
+
+- **Use it freely** — personal projects, research, education, hobby builds,
+  open-source work: all fine, no cost, no ask.
+- **Companies and charities are welcome too** — schools, research institutes,
+  charities, and public organizations may use it under the same license.
+- **Commercial use needs a separate license** — if your product earns money,
+  contact michael@noodlecore.io first. Everything else stays free.
+
+GitHub shows this license as "Other" because it does not track PolyForm
+licenses in its sidebar — the license text above is the real one, and the
+SPDX marker at the top of [LICENSE](LICENSE) makes it machine-readable for
+any license scanner.
 
 ## Links
 

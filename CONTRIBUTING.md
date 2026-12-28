@@ -30,7 +30,7 @@ ideas.
 
 ```bash
 # Clone your fork
-git clone https://github.com/YOUR_USERNAME/NoodleCore.git
+git clone https://github.com/YOUR_USERNAME/NoodleCore-Public.git
 cd NoodleCore
 
 # Install NoodleCore in development mode
