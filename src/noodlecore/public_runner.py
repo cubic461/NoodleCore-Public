@@ -28,7 +28,7 @@ from noodlecore import setup_doctor
 
 # Enige versie-bron (internal-ref fase 2): update-mechanisme vergelijkt deze
 # constante met de constante in de bron-repo. Geen tweede bestand.
-NOODLE_VERSION = "1.1.1"
+NOODLE_VERSION = "1.2.0"
 
 DEFAULT_UPDATE_SOURCE = "https://github.com/cubic461/NoodleCore-Public.git"
 
