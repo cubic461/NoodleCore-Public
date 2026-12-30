@@ -33,6 +33,35 @@ NOODLE_VERSION = "1.2.0"
 DEFAULT_UPDATE_SOURCE = "https://github.com/cubic461/NoodleCore-Public.git"
 
 
+def _strip_memory_allocator_defs(source: str) -> str:
+    """NOO-4133: verwijder fn alloc / fn free defs uit memory.nc-bron.
+
+    De overige inhoud (types, globals, fn copy/set/get_stats) blijft staan.
+    De allocator-defs verdwijnen volledig (sig + body); nc_to_c emitteert dan
+    zijn normale extern-decls zodat alle noodle_alloc/noodle_free-calls in de
+    single-TU aan het companion-regime binden (intern-pariteit).
+    """
+    out: list = []
+    lines = source.splitlines(keepends=True)
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].strip()
+        if stripped.startswith("fn alloc(") or stripped.startswith("fn free("):
+            # fn-sig + body overslaan tot sluitende brace op diepte 0
+            depth = 0
+            while i < len(lines):
+                depth += lines[i].count("{") - lines[i].count("}")
+                i += 1
+                if depth <= 0:
+                    break
+            out.append("// NOO-4133: fn alloc/free def gestript (allocator "
+                       "regime-conflict met C-companions, intern-pariteit)\n")
+            continue
+        out.append(lines[i])
+        i += 1
+    return "".join(out)
+
+
 def _resolve_includes(source: str, file_path: Path, _seen: Optional[set] = None) -> str:
     """Resolve `include`/`use` directives by inlining the referenced files.
 
@@ -80,6 +109,25 @@ def _resolve_includes(source: str, file_path: Path, _seen: Optional[set] = None)
         try:
             inc_source = resolved.read_text(encoding="utf-8")
             inc_source = _resolve_includes(inc_source, resolved, _seen)
+            # NOO-4133 (30dec): memory.nc-allocator-defs strippen bij inlining.
+            # De publieke single-TU inline't memory.nc via de use-keten; zijn
+            # fn alloc/fn free renderen als STATIC noodle_alloc/noodle_free
+            # (+32-header linked-list regime via syscall_alloc) en botsen dan
+            # met de C-companions (ndb_fast_stubs.c) die dezelfde namen met
+            # een ANDER regime definieren (sc-pool/calloc + pool-aware free).
+            # public_runner hernoemt bij clash de companion-defs naar
+            # pub_unused_* ("main-versie wint") zodat NC-arrays via regime A
+            # worden gealloceerd maar via regime B (ndb_rs_free_pooled ->
+            # stubs-noodle_free) worden bevrijd: free() op base+32 =
+            # interior-pointer -> SIGABRT (warmup, bewezen mini_f3/mini_f4:
+            # strip -> externs = rc 0; anders rc 134). Intern ontsnapt hieraan
+            # omdat ndb_build_dylib.py elke module als eigen TU compileert
+            # ZONDER include-resolve: memory.nc komt daar nooit in de TU, alle
+            # modules binden extern aan het ene companion-regime. Fix:
+            # spiegel intern's model — defs nooit in de single-TU; alleen
+            # decls + de overige (niet-allocator) fns meenemen.
+            if inc_path.endswith("memory.nc") or inc_path.endswith("memory"):
+                inc_source = _strip_memory_allocator_defs(inc_source)
             return (f"// === include: {inc_path} ===\n{inc_source}\n"
                     f"// === end include: {inc_path} ===")
         except Exception as e:  # pragma: no cover - unreadable file

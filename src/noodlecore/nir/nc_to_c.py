@@ -5993,16 +5993,23 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
 
         internal-ref guard-knop: NC_F8A=0 schakelt klasse-A volledig uit (deze
         detector geeft leeg terug -> geen noodle_alloc-site krijgt
-        function-scope-arena-levensduur). Default "1" = internal-ref-gedrag,
-        byte-identiek. Reden voor de knop: de detector is structureel
-        unsound voor de parser->executor-grens (int64-cast/arithmetic-
-        escape is onzichtbaar voor de alias-flow, bewezen internal-ref:
-        ndb_arena_alloc-SEGV op main-tip onder 4 vlaggen AAN); de NDB-
-        dylib bouwt met NC_F8A=0 totdat cast-escape en cross-TU lifetime
-        bewezen sound zijn. NC_ARENA (F2-AllocInst-pad) blijft onaangetast
-        — dat was op 18nov bewezen gezond.
+        function-scope-arena-levensduur). NOO-4133 (30dec): interne boom
+        (noodle-lang nc_to_c.py :6516) heeft default "0" sinds NOO-3787
+        (18dec): de F8c-flip 17a8efd53 liet klasse-A meedraaien in elke
+        default-build terwijl de gecertificeerde 12-vlag-vorm (NOO-2560
+        gates + 24u-soak) expliciet NC_F8A=0 zette. Bewezen defectklasse:
+        free() op arena-binnen-pointer -> SIGABRT "pointer being freed was
+        not allocated" (intern bewezen op q18, 3/3 deterministisch; publiek
+        bewezen 30dec: mini met NC_F8A=0 + name-deref-fix -> SIGABRT in
+        noodle_free <- ndb_rs_free_pooled <- ndb_free_resultset <-
+        ndb750_exec_insert_select <- warmup). Het transportgat: deze
+        default is nooit meegenomen in de content-port. Default "1" hier
+        was dus het oude internal-ref-gedrag; gespiegeld aan intern:
+        klasse-A is opt-in (NC_F8A=1) tot de detector cast-escape en
+        cross-TU lifetime sound zijn (oorspronkelijke NOO-3284-afspraak).
+        NC_LEGACY=1 blijft de noodrem.
         """
-        if os.environ.get("NC_F8A", "1") != "1":
+        if os.environ.get("NC_F8A", "0") != "1":
             return set()
         from noodlecore.nir.ast import (AllocInst, GEPInst, StoreInst,
             LoadInst, Register, MemoryRef, Literal, CallInst, ReturnInst)
@@ -6401,6 +6408,20 @@ static inline int64_t nc_strcat(int64_t a, int64_t b) {
             if pname in _func_name_set:
                 self._var_rename[pname] = f'_v_{pname}'
                 self._current_func_params.add(f'_v_{pname}')
+        # NOO-4133: shadow-rename (_v_-prefix) van een getypeerde pointer-param
+        # brak de value-tak. _typed_ptr_params is bij functie-entry gevuld met
+        # de PRE-rename naam (name), maar de load-generator checkt de
+        # POST-rename naam (_v_name) en valt door naar de deref-tak:
+        # ld = *_v_name leest de eerste 8 bytes van de string als 'pointer'
+        # (bewijs: ndb_set_coldef cd.name kreeg "id INTEG" = ASCII
+        # 0x4745544e49206469, ASan-SEGV in ndb_exec_create_table). Multi-TU
+        # (intern) heeft de fn-botsing niet, single-TU publiek wél.
+        # Both-variants, zelfde patroon als _current_func_params hierboven.
+        for param in func.parameters:
+            _pn = c_safe_name(param.register.name)
+            _rn = self._var_rename.get(_pn)
+            if _rn and _pn in self._typed_ptr_params:
+                self._typed_ptr_params.add(_rn)
         # NOO-3455 (5dec): params/allocs die als WAARDE gelezen worden (load,
         # call-argument, store-value) — nooit als callee. De NIR is ambigu voor
         # een naam die zowel functie als param is (`fn sum(t, column: string)` +

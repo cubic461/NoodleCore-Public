@@ -42,6 +42,36 @@ if sys.platform == "win32":
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8")
 
 
+def _strip_memory_allocator_defs(source: str) -> str:
+    """NOO-4133: verwijder fn alloc / fn free defs uit memory.nc-bron.
+
+    Mirror van public_runner._strip_memory_allocator_defs: de allocator-defs
+    (sig + body) verdwijnen; nc_to_c emitteert dan zijn normale extern-decls
+    zodat alle noodle_alloc/noodle_free-calls in de single-TU aan het
+    companion-regime binden (intern-pariteit: ndb_build_dylib.py compileert
+    per-module TU's zonder include-resolve, memory.nc komt daar nooit in).
+    """
+    out: list = []
+    lines = source.splitlines(keepends=True)
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].strip()
+        if stripped.startswith("fn alloc(") or stripped.startswith("fn free("):
+            # fn-sig + body overslaan tot sluitende brace op diepte 0
+            depth = 0
+            while i < len(lines):
+                depth += lines[i].count("{") - lines[i].count("}")
+                i += 1
+                if depth <= 0:
+                    break
+            out.append("// NOO-4133: fn alloc/free def gestript (allocator "
+                       "regime-conflict met C-companions, intern-pariteit)\n")
+            continue
+        out.append(lines[i])
+        i += 1
+    return "".join(out)
+
+
 def _resolve_includes(source: str, file_path: Path, _seen: set | None = None) -> str:
     """Resolve NC include directives by inlining included files.
 
@@ -96,6 +126,13 @@ def _resolve_includes(source: str, file_path: Path, _seen: set | None = None) ->
             inc_source = resolved.read_text(encoding="utf-8")
             # Recursively resolve includes in the included file
             inc_source = _resolve_includes(inc_source, resolved, _seen)
+            # NOO-4133 (30dec): memory.nc-allocator-defs strippen bij inlining
+            # (regime-conflict met C-companions, intern-pariteit — zie
+            # public_runner._strip_memory_allocator_defs voor het volledige
+            # bewijs: single-TU static +32-header allocs vs stubs-sc-pool
+            # frees -> free() op interior-pointer -> SIGABRT).
+            if inc_path.endswith("memory.nc") or inc_path.endswith("memory"):
+                inc_source = _strip_memory_allocator_defs(inc_source)
             return f"// === include: {inc_path} ===\n{inc_source}\n// === end include: {inc_path} ==="
         except Exception as e:
             print(f"[WARN] Error reading include {inc_path}: {e}", file=sys.stderr)
