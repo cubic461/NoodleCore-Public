@@ -66398,8 +66398,9 @@ fn ndb_exec_pragma(db: *SqlDatabase, ast: *AstNode) -> *ResultSet {
         }
     }
     // internal-ref: PRAGMA jit = 0|1 — JIT query compilation aan/uit.
-    // Default UIT (opt-in): compilekosten (~90ms ronde 1) alleen bij
-    // expliciet aanzetten. Hot-detectie draait altijd mee (goedkoop).
+    // NOO-3325: default AAN (adaptief) — hot-detectie + yield-guard +
+    // autotune beslissen per query; koude vormen betalen nooit compile-kost.
+    // Noodrem: PRAGMA jit=0 (runtime) of env NC_JIT=0 (hard, wint van PRAGMA).
     if ast.name != null_ptr() {
         if ast.name_len == 3 {
             if string_n_equals(ast.name, "jit", 3) {

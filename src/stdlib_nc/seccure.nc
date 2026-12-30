@@ -110,8 +110,11 @@ fn decrypt_authenticated(packed: str, key: str): str
 // ============================================
 
 // Derive key from password using PBKDF2
+// NOO-2459: 5e arg alg=3 (HMAC-SHA256) is VERPLICHT sinds de echte
+// implementatie - de oude 4-arg call raakte een return-0 stub die
+// bovendien als NULL-pointer door elke strcmp heen crashte.
 fn derive_key(password: str, salt: str, iterations: int): str
-    return __builtin_crypto_pbkdf2(password, salt, iterations, 32)
+    return __builtin_crypto_pbkdf2(password, salt, iterations, 32, 3)
 
 // Derive key with default parameters
 fn derive_key_default(password: str, salt: str): str

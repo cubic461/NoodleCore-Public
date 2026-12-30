@@ -68,7 +68,22 @@ typedef struct {
 // ========================================
 // State
 // ========================================
-static int64_t g_jit_on = 0;           // default UIT (opt-in via PRAGMA)
+// NOO-3325: default AAN (adaptief). Hot-detectie (drempel+autotune) +
+// yield-guard + persist-cache beslissen per query of JIT zich terugverdient:
+// koude/eénmalige vormen betalen nooit compile-kost, herhaalde zware scans
+// wel. Noodrem zónder rebuild: env NC_JIT=0 (hard uit, wint van PRAGMA) of
+// PRAGMA jit=0 tijdens runtime.
+static int64_t g_jit_on = 1;
+// -1 = env nog niet gelezen, 0 = geen noodrem, 1 = NC_JIT=0 (hard uit)
+static int64_t g_jit_env_block = -1;
+
+static int64_t ndb_jit_env_blocked(void) {
+    if (g_jit_env_block < 0) {
+        const char *e = getenv("NC_JIT");
+        g_jit_env_block = (e != NULL && e[0] == '0' && e[1] == '\0') ? 1 : 0;
+    }
+    return g_jit_env_block;
+}
 static int64_t g_jit_compiles = 0;
 static int64_t g_jit_hits = 0;
 static int64_t g_jit_misses = 0;
@@ -87,8 +102,16 @@ typedef struct {
 static JitCacheEntry g_jit_cache[JIT_CACHE_MAX];
 static int64_t g_jit_clock = 0;
 
-void ndb_jit_enable(int64_t on) { g_jit_on = on; }
-int64_t ndb_jit_enabled(void) { return g_jit_on; }
+void ndb_jit_enable(int64_t on) {
+    // NOO-3325: NC_JIT=0 = noodrem, wint van PRAGMA jit=1 (terugdraaien
+    // zonder rebuild en zonder engine-aanpassing).
+    if (ndb_jit_env_blocked()) { g_jit_on = 0; return; }
+    g_jit_on = on;
+}
+int64_t ndb_jit_enabled(void) {
+    if (ndb_jit_env_blocked()) return 0;
+    return g_jit_on;
+}
 int64_t ndb_jit_last_error_c(void) { return (int64_t)(intptr_t)g_jit_last_error; }
 
 // int64 -> IEEE754 f64 bits (NC kan geen float casts; executor gebruikt

@@ -428,8 +428,9 @@ pub fn hex_char_to_int(c: str): int
 // ============================================
 
 // Derive key from password using PBKDF2
+// NOO-2459: 5e arg alg=3 (HMAC-SHA256) is verplicht sinds de echte implementatie
 pub fn pbkdf2(password: str, salt: str, iterations: int, key_length: int): str
-    return __builtin_crypto_pbkdf2(password, salt, iterations, key_length)
+    return __builtin_crypto_pbkdf2(password, salt, iterations, key_length, 3)
 
 // Derive key with default parameters (100000 iterations, 32 bytes)
 pub fn pbkdf2_default(password: str, salt: str): str

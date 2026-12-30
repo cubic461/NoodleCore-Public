@@ -250,6 +250,24 @@ const void* EVP_sha224(void);
 const void* EVP_sha256(void);
 const void* EVP_sha512(void);
 const void* EVP_md5(void);
+/* NOO-3872: EVP AES-GCM prototypes (ABI-stable, geen libssl-dev headers nodig).
+ * Typen als opaque struct-typedefs; gelinkt tegen libcrypto.so.3. */
+typedef struct evp_cipher_st EVP_CIPHER;
+typedef struct evp_cipher_ctx_st EVP_CIPHER_CTX;
+EVP_CIPHER_CTX* EVP_CIPHER_CTX_new(void);
+void EVP_CIPHER_CTX_free(EVP_CIPHER_CTX*);
+int EVP_EncryptInit_ex(EVP_CIPHER_CTX*, const EVP_CIPHER*, void*, const unsigned char*, const unsigned char*);
+int EVP_DecryptInit_ex(EVP_CIPHER_CTX*, const EVP_CIPHER*, void*, const unsigned char*, const unsigned char*);
+int EVP_CIPHER_CTX_ctrl(EVP_CIPHER_CTX*, int, int, void*);
+int EVP_EncryptUpdate(EVP_CIPHER_CTX*, unsigned char*, int*, const unsigned char*, int);
+int EVP_DecryptUpdate(EVP_CIPHER_CTX*, unsigned char*, int*, const unsigned char*, int);
+int EVP_EncryptFinal_ex(EVP_CIPHER_CTX*, unsigned char*, int*);
+int EVP_DecryptFinal_ex(EVP_CIPHER_CTX*, unsigned char*, int*);
+const EVP_CIPHER* EVP_aes_128_gcm(void);
+const EVP_CIPHER* EVP_aes_256_gcm(void);
+const EVP_CIPHER* EVP_aes_128_cbc(void);
+const EVP_CIPHER* EVP_aes_256_cbc(void);
+int RAND_bytes(unsigned char*, int);
 /* CC_* compat: bodies hieronder gebruiken CC_SHA256(..., CC_LONG)x — op
  * Linux mappen we die 1-op-1 op de OpenSSL tegenhangers. */
 #define CC_LONG size_t
@@ -2005,37 +2023,1023 @@ static inline int64_t __builtin_crypto_uuid_v7(void) {
     return __builtin_crypto_uuid(); // simplified to v4 for now
 }
 
-static inline int64_t __builtin_crypto_sha3_224(int64_t a, ...) { return 0; }
+// NOO-2459: crypto-encrypt/decrypt/KDF - echte implementaties.
+// Was: passthrough (encrypt/decrypt gaven STIL plaintext terug) en
+// return-0 stubs (KDFs gaven NULL terug -> crash bij elke strcmp).
+// Nu: macOS = CommonCrypto AES-GCM (CCCryptorGCMOneshot*, weak-import
+// met runtime-check) + eigen PBKDF2/HKDF boven de bewezen raw-HMAC route
+// (CCHmac). Fail-closed paden geven ALTIJD een geldige lege string terug
+// (nooit 0/NULL) zodat NC-callers met `if (x == "")` falen ZIEN i.p.v.
+// SIGILL. Password-verify stubs geven 0 (false = deny, nooit "" want
+// niet-nul zou "true" betekenen).
+// Open (stap 2 / NOO-2456 TREDE 0): Linux EVP-AEAD, scrypt, sha3,
+// blake2, bcrypt. Tot die tijd fail-closed.
+// =====================================================================
+#define NC_CRYPTO_MAX_BYTES (4u * 1024u * 1024u)
+#define NC_CRYPTO_PBKDF2_MAX_ITERS 5000000LL
 
-static inline int64_t __builtin_crypto_sha3_256(int64_t a, ...) { return 0; }
+static inline void nc_hex_encode_buf(const unsigned char* in, size_t n, char* out) {
+    static const char hc[] = "0123456789abcdef";
+    for (size_t i = 0; i < n; i++) {
+        out[i*2] = hc[in[i] >> 4];
+        out[i*2+1] = hc[in[i] & 0xF];
+    }
+    out[n*2] = 0;
+}
 
-static inline int64_t __builtin_crypto_sha3_384(int64_t a, ...) { return 0; }
+static inline int nc_hex_nibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
 
-static inline int64_t __builtin_crypto_sha3_512(int64_t a, ...) { return 0; }
+/* Retourneert aantal gedecodeerde bytes, of 0 bij ongeldige input. */
+static inline size_t nc_hex_decode_buf(const char* in, size_t inlen, unsigned char* out) {
+    if (inlen == 0 || (inlen & 1)) return 0;
+    for (size_t i = 0; i < inlen / 2; i++) {
+        int hi = nc_hex_nibble(in[i*2]);
+        int lo = nc_hex_nibble(in[i*2+1]);
+        if (hi < 0 || lo < 0) return 0;
+        out[i] = (unsigned char)((hi << 4) | lo);
+    }
+    return inlen / 2;
+}
 
-static inline int64_t __builtin_crypto_hmac_md5(int64_t a, ...) { return 0; }
+#if !defined(_WIN32)
+/* Raw HMAC voor alle algoritmen die NC's hmac.nc onderscheidt:
+ * alg 1=MD5, 2=SHA1, 3=SHA256, 4=SHA512. Onbekend -> SHA256. */
+static inline void nc_hmac_alg_raw(int alg, const unsigned char* key, size_t keylen,
+                                   const unsigned char* msg, size_t msglen,
+                                   unsigned char* out, int* hlen) {
+#if defined(__APPLE__)
+    CCHmacAlgorithm a = kCCHmacAlgSHA256; int h = 32;
+    if (alg == 1) { a = kCCHmacAlgMD5; h = 16; }
+    else if (alg == 2) { a = kCCHmacAlgSHA1; h = 20; }
+    else if (alg == 4) { a = kCCHmacAlgSHA512; h = 64; }
+    CCHmac(a, key, keylen, msg, msglen, out);
+    *hlen = h;
+#else
+    const void* md = EVP_sha256(); int h = 32;
+    if (alg == 1) { md = EVP_md5(); h = 16; }
+    else if (alg == 2) { md = EVP_sha1(); h = 20; }
+    else if (alg == 4) { md = EVP_sha512(); h = 64; }
+    unsigned int ml = 0;
+    HMAC(md, key, (int)keylen, msg, msglen, out, &ml);
+    *hlen = h;
+#endif
+}
 
-static inline int64_t __builtin_crypto_hmac_sha3_256(int64_t a, ...) { return 0; }
+/* Normaliseer een willekeurige key-string naar AES-key bytes via
+ * HMAC-SHA256(key_string, "") en truncatie. Deterministisch, zodat
+ * encrypt/decrypt met dezelfde string roundtripp'en. */
+static inline void nc_derive_aes_key(const char* key_str, size_t klen,
+                                     unsigned char* out) {
+    unsigned char k32[32];
+    int hl = 0;
+    nc_hmac_alg_raw(3, (const unsigned char*)(key_str ? key_str : ""),
+                    key_str ? strlen(key_str) : 0,
+                    (const unsigned char*)"", 0, k32, &hl);
+    memcpy(out, k32, klen);
+    memset(k32, 0, sizeof(k32));
+}
+#endif /* !_WIN32 */
 
-static inline int64_t __builtin_crypto_hmac_sha3_512(int64_t a, ...) { return 0; }
+#if defined(__APPLE__)
+/* NOO-2459: GCM-oneshot zit niet in de CommandLineTools-SDK-headers maar
+ * WEL in libcommonCrypto sinds 10.13 (macOS 15.8 hier). Eigen prototypes
+ * + weak_import + runtime-NULL-check = veilig op oudere runtime. */
+extern int CCCryptorGCMOneshotEncrypt(int alg, const void* key, size_t keyLength,
+    const void* iv, size_t ivLength, const void* aData, size_t aDataLength,
+    const void* dataIn, size_t dataInLength, void* cipherOut, void* tagOut,
+    size_t tagLength) __attribute__((weak_import));
+extern int CCCryptorGCMOneshotDecrypt(int alg, const void* key, size_t keyLength,
+    const void* iv, size_t ivLength, const void* aData, size_t aDataLength,
+    const void* dataIn, size_t dataInLength, void* dataOut, const void* tagIn,
+    size_t tagLength) __attribute__((weak_import));
 
-static inline int64_t __builtin_crypto_blake2b(int64_t a, ...) { return 0; }
+/* Encrypt -> hex(nonce12 || ct || tag16). Retourneert malloc-ptr of
+ * NOO-2459: NOOIT 0/NULL — altijd geldige ""-string (anders crasht
+ * elke strcmp in NC-land, zie ticket). */
+static inline int64_t nc_gcm_encrypt_hex(const unsigned char* key, size_t keylen,
+                                         const unsigned char* nonce12,
+                                         const char* pt, size_t ptlen) {
+    if ((&CCCryptorGCMOneshotEncrypt == NULL) || (ptlen > NC_CRYPTO_MAX_BYTES)) return (int64_t)(intptr_t)"";
+    size_t tot = 12 + ptlen + 16;
+    unsigned char* work = (unsigned char*)malloc(tot);
+    char* hex = (char*)malloc(tot * 2 + 1);
+    if (!work || !hex) { free(work); free(hex); return (int64_t)(intptr_t)""; }
+    memcpy(work, nonce12, 12);
+    int st = CCCryptorGCMOneshotEncrypt(0 /* kCCAlgorithmAES */, key, keylen,
+                                        nonce12, 12, NULL, 0, pt, ptlen,
+                                        work + 12, work + 12 + ptlen, 16);
+    if (st != 0) { free(work); free(hex); return (int64_t)(intptr_t)""; }
+    nc_hex_encode_buf(work, tot, hex);
+    free(work);
+    return (int64_t)(intptr_t)hex;
+}
 
-static inline int64_t __builtin_crypto_blake2s(int64_t a, ...) { return 0; }
+/* Decrypt hex(nonce12 || ct || tag16) -> malloc'd plaintext C-string.
+ * NOO-2459: idem — falen geeft "" i.p.v. NULL. */
+static inline int64_t nc_gcm_decrypt_hex(const unsigned char* key, size_t keylen,
+                                         const char* hex) {
+    if (&CCCryptorGCMOneshotDecrypt == NULL) return (int64_t)(intptr_t)"";
+    size_t inlen = strlen(hex);
+    if (inlen < 56 || (inlen & 1)) return (int64_t)(intptr_t)""; /* min nonce12+tag16 = 28 bytes */
+    size_t tot = inlen / 2;
+    unsigned char* work = (unsigned char*)malloc(tot);
+    if (!work) return (int64_t)(intptr_t)"";
+    if (nc_hex_decode_buf(hex, inlen, work) != tot) { free(work); return (int64_t)(intptr_t)""; }
+    size_t ctlen = tot - 28;
+    if (ctlen > NC_CRYPTO_MAX_BYTES) { free(work); return (int64_t)(intptr_t)""; }
+    char* pt = (char*)malloc(ctlen + 1);
+    if (!pt) { free(work); return (int64_t)(intptr_t)""; }
+    int st = CCCryptorGCMOneshotDecrypt(0, key, keylen, work, 12, NULL, 0,
+                                        work + 12, ctlen, pt,
+                                        work + 12 + ctlen, 16);
+    free(work);
+    if (st != 0) { free(pt); return (int64_t)(intptr_t)""; }
+    pt[ctlen] = 0;
+    return (int64_t)(intptr_t)pt;
+}
+#endif /* __APPLE__ */
 
-static inline int64_t __builtin_crypto_encrypt_with(int64_t a, ...) { return 0; }
+#if !defined(__APPLE__) && !defined(_WIN32)
+/* NOO-3872: Linux EVP AES-GCM — byte-exactzelfde formaten als de
+ * CommonCrypto-paden hierboven: hex(nonce12 || ct || tag16) voor
+ * encrypt/decrypt_with, hex(ct || tag16) voor de *_with_nonce-varianten
+ * (nonce extern). Sleutelderivatie via nc_derive_aes_key (HMAC-SHA256,
+ * platform-gelijk) — cross-OS roundtrip daarom gegarandeerd. */
+static inline const EVP_CIPHER* nc_evp_gcm_cipher(size_t keylen) {
+    return (keylen == 16) ? EVP_aes_128_gcm() : EVP_aes_256_gcm();
+}
 
-static inline int64_t __builtin_crypto_decrypt_with(int64_t a, ...) { return 0; }
+static inline int nc_evp_gcm_encrypt(const unsigned char* key, size_t keylen,
+                                     const unsigned char* nonce12,
+                                     const unsigned char* pt, size_t ptlen,
+                                     unsigned char* out) {
+    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+    if (!ctx) return -1;
+    int ok = -1, outlen = 0;
+    if (EVP_EncryptInit_ex(ctx, nc_evp_gcm_cipher(keylen), NULL, NULL, NULL) != 1) goto done;
+    if (EVP_CIPHER_CTX_ctrl(ctx, 0x09 /*EVP_CTRL_GCM_SET_IVLEN*/, 12, NULL) != 1) goto done;
+    if (EVP_EncryptInit_ex(ctx, NULL, NULL, key, nonce12) != 1) goto done;
+    if (ptlen > 0 && EVP_EncryptUpdate(ctx, out, &outlen, pt, (int)ptlen) != 1) goto done;
+    if (EVP_EncryptFinal_ex(ctx, out + outlen, &outlen) != 1) goto done;
+    {
+        unsigned char tag[16];
+        if (EVP_CIPHER_CTX_ctrl(ctx, 0x10 /*EVP_CTRL_GCM_GET_TAG*/, 16, tag) != 1) goto done;
+        memcpy(out + ptlen, tag, 16);
+    }
+    ok = 0;
+done:
+    EVP_CIPHER_CTX_free(ctx);
+    return ok;
+}
 
-static inline int64_t __builtin_crypto_encrypt_with_nonce(int64_t a, ...) { return 0; }
+static inline int nc_evp_gcm_decrypt(const unsigned char* key, size_t keylen,
+                                     const unsigned char* nonce12,
+                                     const unsigned char* ct, size_t ctlen,
+                                     const unsigned char* tag16,
+                                     unsigned char* out) {
+    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+    if (!ctx) return -1;
+    int ok = -1, outlen = 0;
+    if (EVP_DecryptInit_ex(ctx, nc_evp_gcm_cipher(keylen), NULL, NULL, NULL) != 1) goto done;
+    if (EVP_CIPHER_CTX_ctrl(ctx, 0x09 /*EVP_CTRL_GCM_SET_IVLEN*/, 12, NULL) != 1) goto done;
+    if (EVP_DecryptInit_ex(ctx, NULL, NULL, key, nonce12) != 1) goto done;
+    if (ctlen > 0 && EVP_DecryptUpdate(ctx, out, &outlen, ct, (int)ctlen) != 1) goto done;
+    if (EVP_CIPHER_CTX_ctrl(ctx, 0x11 /*EVP_CTRL_GCM_SET_TAG*/, 16, (void*)tag16) != 1) goto done;
+    if (EVP_DecryptFinal_ex(ctx, out + outlen, &outlen) != 1) goto done; /* tag-mismatch -> != 1 */
+    ok = 0;
+done:
+    EVP_CIPHER_CTX_free(ctx);
+    return ok;
+}
 
-static inline int64_t __builtin_crypto_decrypt_with_nonce(int64_t a, ...) { return 0; }
+static inline int64_t nc_gcm_encrypt_hex(const unsigned char* key, size_t keylen,
+                                         const unsigned char* nonce12,
+                                         const char* pt, size_t ptlen) {
+    if (ptlen > NC_CRYPTO_MAX_BYTES) return (int64_t)(intptr_t)"";
+    size_t tot = 12 + ptlen + 16;
+    unsigned char* work = (unsigned char*)malloc(tot);
+    char* hex = (char*)malloc(tot * 2 + 1);
+    if (!work || !hex) { free(work); free(hex); return (int64_t)(intptr_t)""; }
+    memcpy(work, nonce12, 12);
+    if (nc_evp_gcm_encrypt(key, keylen, nonce12, (const unsigned char*)pt, ptlen,
+                           work + 12) != 0) { free(work); free(hex); return (int64_t)(intptr_t)""; }
+    nc_hex_encode_buf(work, tot, hex);
+    free(work);
+    return (int64_t)(intptr_t)hex;
+}
 
-static inline int64_t __builtin_crypto_pbkdf2(int64_t a, ...) { return 0; }
+static inline int64_t nc_gcm_decrypt_hex(const unsigned char* key, size_t keylen,
+                                         const char* hex) {
+    size_t inlen = strlen(hex);
+    if (inlen < 56 || (inlen & 1)) return (int64_t)(intptr_t)"";
+    size_t tot = inlen / 2;
+    unsigned char* work = (unsigned char*)malloc(tot);
+    if (!work) return (int64_t)(intptr_t)"";
+    if (nc_hex_decode_buf(hex, inlen, work) != tot) { free(work); return (int64_t)(intptr_t)""; }
+    size_t ctlen = tot - 28;
+    if (ctlen > NC_CRYPTO_MAX_BYTES) { free(work); return (int64_t)(intptr_t)""; }
+    char* pt = (char*)malloc(ctlen + 1);
+    if (!pt) { free(work); return (int64_t)(intptr_t)""; }
+    if (nc_evp_gcm_decrypt(key, keylen, work, work + 12, ctlen,
+                           work + 12 + ctlen, (unsigned char*)pt) != 0) {
+        free(work); free(pt); return (int64_t)(intptr_t)"";
+    }
+    free(work);
+    pt[ctlen] = 0;
+    return (int64_t)(intptr_t)pt;
+}
 
-static inline int64_t __builtin_crypto_hkdf(int64_t a, ...) { return 0; }
+/* Externe-nonce varianten: hex(ct||tag16) <-> plaintext. */
+static inline int64_t nc_gcm_encrypt_ct_tag(const unsigned char* key, size_t keylen,
+                                            const unsigned char* nonce12,
+                                            const char* pt, size_t ptlen) {
+    unsigned char* out = (unsigned char*)malloc(ptlen + 16);
+    char* hex = (char*)malloc((ptlen + 16) * 2 + 1);
+    if (!out || !hex) { free(out); free(hex); return (int64_t)(intptr_t)""; }
+    if (nc_evp_gcm_encrypt(key, keylen, nonce12, (const unsigned char*)pt, ptlen, out) != 0) {
+        free(out); free(hex); return (int64_t)(intptr_t)"";
+    }
+    nc_hex_encode_buf(out, ptlen + 16, hex);
+    free(out);
+    return (int64_t)(intptr_t)hex;
+}
 
-static inline int64_t __builtin_crypto_scrypt(int64_t a, ...) { return 0; }
+static inline int64_t nc_gcm_decrypt_ct_tag(const unsigned char* key, size_t keylen,
+                                            const unsigned char* nonce12,
+                                            const unsigned char* cttag, size_t tot) {
+    size_t ctlen = tot - 16;
+    char* pt = (char*)malloc(ctlen + 1);
+    if (!pt) return (int64_t)(intptr_t)"";
+    if (nc_evp_gcm_decrypt(key, keylen, nonce12, cttag, ctlen, cttag + ctlen,
+                           (unsigned char*)pt) != 0) { free(pt); return (int64_t)(intptr_t)""; }
+    pt[ctlen] = 0;
+    return (int64_t)(intptr_t)pt;
+}
+#endif /* !__APPLE__ && !_WIN32 */
+
+static inline int64_t __builtin_crypto_sha3_224(int64_t a, ...) { (void)a; return (int64_t)(intptr_t)""; /* NOO-2459: niet geimplementeerd, fail-closed */ }
+
+static inline int64_t __builtin_crypto_sha3_256(int64_t a, ...) { (void)a; return (int64_t)(intptr_t)""; }
+
+static inline int64_t __builtin_crypto_sha3_384(int64_t a, ...) { (void)a; return (int64_t)(intptr_t)""; }
+
+static inline int64_t __builtin_crypto_sha3_512(int64_t a, ...) { (void)a; return (int64_t)(intptr_t)""; }
+
+static inline int64_t __builtin_crypto_hmac_md5(int64_t key, int64_t data) {
+#if !defined(_WIN32)
+    /* NOO-2459 vervoer-vorm: publieke API is 2-arg (key, message) — gelijk
+     * aan de codegen-tabel en de .nc call-sites. Intern is de builtin 3-arg
+     * (key, data, len); de len-parameter bestaat in de publieke .nc-API
+     * niet, dus strlen-vorm is semantisch exact gelijk aan len<=0 intern. */
+    static char hexbuf[33]; unsigned char digest[16];
+    int hl = 0;
+    const char* k = (const char*)(intptr_t)key;
+    const char* d = (const char*)(intptr_t)data;
+    if (!k || !d) return (int64_t)(intptr_t)"";
+    nc_hmac_alg_raw(1, (const unsigned char*)k, strlen(k),
+                    (const unsigned char*)d, strlen(d), digest, &hl);
+    nc_hex_encode_buf(digest, 16, hexbuf);
+    return (int64_t)(intptr_t)hexbuf;
+#else
+    (void)key; (void)data; return (int64_t)(intptr_t)"";
+#endif
+}
+
+static inline int64_t __builtin_crypto_hmac_sha3_256(int64_t a, ...) { (void)a; return (int64_t)(intptr_t)""; }
+
+static inline int64_t __builtin_crypto_hmac_sha3_512(int64_t a, ...) { (void)a; return (int64_t)(intptr_t)""; }
+
+static inline int64_t __builtin_crypto_blake2b(int64_t a, ...) { (void)a; return (int64_t)(intptr_t)""; }
+
+static inline int64_t __builtin_crypto_blake2s(int64_t a, ...) { (void)a; return (int64_t)(intptr_t)""; }
+
+/* NOO-3873: forward-declaraties voor ChaCha/CBC-helpers (implementatie
+ * staat direct na de seal/open-forward-declaraties). */
+static inline int64_t nc_chacha_encrypt_hex(const unsigned char* key32,
+                                            const unsigned char* nonce12,
+                                            const char* pt, size_t ptlen);
+static inline int64_t nc_chacha_decrypt_hex(const unsigned char* key32,
+                                            const char* hex);
+static inline int64_t nc_cbc_encrypt_hex(const unsigned char* key,
+                                         size_t keylen,
+                                         const unsigned char* iv16,
+                                         const char* pt, size_t ptlen);
+static inline int64_t nc_cbc_decrypt_hex(const unsigned char* key,
+                                         size_t keylen, const char* hex);
+
+/* args: (data, key, cipher). Ondersteund: 1=AES-128-GCM, 2=AES-256-GCM,
+ * 3=ChaCha20-Poly1305 (NOO-3873), 4=AES-128-CBC, 5=AES-256-CBC (NOO-3873).
+ * Anders -> "" (bewust fail-closed). */
+static inline int64_t __builtin_crypto_encrypt_with(int64_t data, ...) {
+#if defined(__APPLE__)
+    va_list ap; va_start(ap, data);
+    int64_t key = va_arg(ap, int64_t);
+    int64_t cipher = va_arg(ap, int64_t);
+    va_end(ap);
+    if (cipher < 1 || cipher > 5) return (int64_t)(intptr_t)"";
+    const char* k = (const char*)(intptr_t)key;
+    const char* pt = (const char*)(intptr_t)data;
+    if (!k || !pt) return (int64_t)(intptr_t)"";
+    if (cipher == 3) {
+        unsigned char kb[32]; unsigned char nonce[12];
+        nc_derive_aes_key(k, 32, kb);
+        arc4random_buf(nonce, 12);
+        return nc_chacha_encrypt_hex(kb, nonce, pt, strlen(pt));
+    }
+    if (cipher >= 4) {
+        size_t klen = (cipher == 4) ? 16 : 32;
+        unsigned char kb[32]; unsigned char iv[16];
+        nc_derive_aes_key(k, klen, kb);
+        arc4random_buf(iv, 16);
+        return nc_cbc_encrypt_hex(kb, klen, iv, pt, strlen(pt));
+    }
+    size_t klen = (cipher == 1) ? 16 : 32;
+    unsigned char kb[32]; unsigned char nonce[12];
+    nc_derive_aes_key(k, klen, kb);
+    arc4random_buf(nonce, 12);
+    return nc_gcm_encrypt_hex(kb, klen, nonce, pt, strlen(pt));
+#elif !defined(_WIN32)
+    va_list ap; va_start(ap, data);
+    int64_t key = va_arg(ap, int64_t);
+    int64_t cipher = va_arg(ap, int64_t);
+    va_end(ap);
+    if (cipher < 1 || cipher > 5) return (int64_t)(intptr_t)"";
+    const char* k = (const char*)(intptr_t)key;
+    const char* pt = (const char*)(intptr_t)data;
+    if (!k || !pt) return (int64_t)(intptr_t)"";
+    if (cipher == 3) {
+        unsigned char kb[32]; unsigned char nonce[12];
+        nc_derive_aes_key(k, 32, kb);
+        if (RAND_bytes(nonce, 12) != 1) return (int64_t)(intptr_t)"";
+        return nc_chacha_encrypt_hex(kb, nonce, pt, strlen(pt));
+    }
+    if (cipher >= 4) {
+        size_t klen = (cipher == 4) ? 16 : 32;
+        unsigned char kb[32]; unsigned char iv[16];
+        nc_derive_aes_key(k, klen, kb);
+        if (RAND_bytes(iv, 16) != 1) return (int64_t)(intptr_t)"";
+        return nc_cbc_encrypt_hex(kb, klen, iv, pt, strlen(pt));
+    }
+    size_t klen = (cipher == 1) ? 16 : 32;
+    unsigned char kb[32]; unsigned char nonce[12];
+    nc_derive_aes_key(k, klen, kb);
+    if (RAND_bytes(nonce, 12) != 1) return (int64_t)(intptr_t)"";
+    return nc_gcm_encrypt_hex(kb, klen, nonce, pt, strlen(pt));
+#else
+    (void)data; return (int64_t)(intptr_t)""; /* Windows: geen libcrypto */
+#endif
+}
+
+static inline int64_t __builtin_crypto_decrypt_with(int64_t data, ...) {
+#if defined(__APPLE__)
+    va_list ap; va_start(ap, data);
+    int64_t key = va_arg(ap, int64_t);
+    int64_t cipher = va_arg(ap, int64_t);
+    va_end(ap);
+    if (cipher < 1 || cipher > 5) return (int64_t)(intptr_t)"";
+    const char* k = (const char*)(intptr_t)key;
+    const char* hex = (const char*)(intptr_t)data;
+    if (!k || !hex) return (int64_t)(intptr_t)"";
+    if (cipher == 3) {
+        unsigned char kb[32];
+        nc_derive_aes_key(k, 32, kb);
+        return nc_chacha_decrypt_hex(kb, hex);
+    }
+    if (cipher >= 4) {
+        size_t klen = (cipher == 4) ? 16 : 32;
+        unsigned char kb[32];
+        nc_derive_aes_key(k, klen, kb);
+        return nc_cbc_decrypt_hex(kb, klen, hex);
+    }
+    size_t klen = (cipher == 1) ? 16 : 32;
+    unsigned char kb[32];
+    nc_derive_aes_key(k, klen, kb);
+    return nc_gcm_decrypt_hex(kb, klen, hex);
+#elif !defined(_WIN32)
+    va_list ap; va_start(ap, data);
+    int64_t key = va_arg(ap, int64_t);
+    int64_t cipher = va_arg(ap, int64_t);
+    va_end(ap);
+    if (cipher < 1 || cipher > 5) return (int64_t)(intptr_t)"";
+    const char* k = (const char*)(intptr_t)key;
+    const char* hex = (const char*)(intptr_t)data;
+    if (!k || !hex) return (int64_t)(intptr_t)"";
+    if (cipher == 3) {
+        unsigned char kb[32];
+        nc_derive_aes_key(k, 32, kb);
+        return nc_chacha_decrypt_hex(kb, hex);
+    }
+    if (cipher >= 4) {
+        size_t klen = (cipher == 4) ? 16 : 32;
+        unsigned char kb[32];
+        nc_derive_aes_key(k, klen, kb);
+        return nc_cbc_decrypt_hex(kb, klen, hex);
+    }
+    size_t klen = (cipher == 1) ? 16 : 32;
+    unsigned char kb[32];
+    nc_derive_aes_key(k, klen, kb);
+    return nc_gcm_decrypt_hex(kb, klen, hex);
+#else
+    (void)data; return (int64_t)(intptr_t)"";
+#endif
+}
+
+// NOO-2456 TREDE 0: ChaCha20-Poly1305 AEAD (RFC 8439) — pure C, geen
+// CommonCrypto/OpenSSL-afhankelijkheid (portabel naar Linux/NC-server).
+// Poly1305-veldmodel naar TweetNaCl (public domain): 17x 8-bit limbs,
+// add1305 + minusp-reductie. ChaCha20 = RFC 8439 sectie 2.3 block-functie.
+// =====================================================================
+#define NC_ROTL32(v, c) (((v) << (c)) | ((v) >> (32 - (c))))
+
+static inline unsigned int nc_chacha_u8to32(const unsigned char* p) {
+    return ((unsigned int)p[0]) | ((unsigned int)p[1] << 8) |
+           ((unsigned int)p[2] << 16) | ((unsigned int)p[3] << 24);
+}
+
+static inline void nc_chacha_u32to8(unsigned char* p, unsigned int v) {
+    p[0] = (unsigned char)(v & 0xff);
+    p[1] = (unsigned char)((v >> 8) & 0xff);
+    p[2] = (unsigned char)((v >> 16) & 0xff);
+    p[3] = (unsigned char)((v >> 24) & 0xff);
+}
+
+/* RFC 8439 sectie 2.1 quarter-round: a+=b; d^=a; d<<<16; c+=d; b^=c; b<<<12;
+ * a+=b; d^=a; d<<<8; c+=d; b^=c; b<<<7. */
+static inline void nc_chacha_qr(unsigned int* a, unsigned int* b, unsigned int* c, unsigned int* d) {
+    *a += *b; *d ^= *a; *d = NC_ROTL32(*d, 16);
+    *c += *d; *b ^= *c; *b = NC_ROTL32(*b, 12);
+    *a += *b; *d ^= *a; *d = NC_ROTL32(*d, 8);
+    *c += *d; *b ^= *c; *b = NC_ROTL32(*b, 7);
+}
+
+/* RFC 8439 sectie 2.3: een ChaCha20-blok (10 double-rounds: column+diagonal). */
+static inline void nc_chacha20_block(unsigned char out[64], const unsigned int in[16]) {
+    unsigned int x[16];
+    for (int i = 0; i < 16; i++) x[i] = in[i];
+    for (int i = 0; i < 10; i++) {
+        /* column rounds */
+        nc_chacha_qr(&x[0], &x[4], &x[8], &x[12]);
+        nc_chacha_qr(&x[1], &x[5], &x[9], &x[13]);
+        nc_chacha_qr(&x[2], &x[6], &x[10], &x[14]);
+        nc_chacha_qr(&x[3], &x[7], &x[11], &x[15]);
+        /* diagonal rounds */
+        nc_chacha_qr(&x[0], &x[5], &x[10], &x[15]);
+        nc_chacha_qr(&x[1], &x[6], &x[11], &x[12]);
+        nc_chacha_qr(&x[2], &x[7], &x[8], &x[13]);
+        nc_chacha_qr(&x[3], &x[4], &x[9], &x[14]);
+    }
+    for (int i = 0; i < 16; i++) nc_chacha_u32to8(out + i * 4, x[i] + in[i]);
+}
+
+static inline void nc_add1305(unsigned int* h, const unsigned int* c) {
+    unsigned int u = 0;
+    for (int j = 0; j < 17; j++) {
+        u += h[j] + c[j];
+        h[j] = u & 255;
+        u >>= 8;
+    }
+}
+
+/* Poly1305 (RFC 8439 sectie 2.5) — TweetNaCl-model. out=16-byte tag. */
+static inline void nc_poly1305(unsigned char out[16], const unsigned char* m,
+                               unsigned long long n, const unsigned char* k) {
+    static const unsigned int nc_poly_minusp[17] = {
+        5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 252
+    };
+    unsigned int r[17], h[17], c[17], g[17], x[17], u, s;
+    for (int j = 0; j < 17; j++) r[j] = h[j] = 0;
+    for (int j = 0; j < 16; j++) r[j] = k[j];
+    r[3] &= 15; r[4] &= 252; r[7] &= 15; r[8] &= 252;
+    r[11] &= 15; r[12] &= 252; r[15] &= 15;
+    while (n > 0) {
+        for (int j = 0; j < 17; j++) c[j] = 0;
+        int j = 0;
+        for (; (j < 16) && (j < (int)n); ++j) c[j] = m[j];
+        c[j] = 1;
+        m += j; n -= (unsigned long long)j;
+        nc_add1305(h, c);
+        for (int i = 0; i < 17; i++) {
+            x[i] = 0;
+            for (int jj = 0; jj < 17; jj++)
+                x[i] += h[jj] * ((jj <= i) ? r[i - jj] : 320 * r[i + 17 - jj]);
+        }
+        for (int i = 0; i < 17; i++) h[i] = x[i];
+        u = 0;
+        for (int jj = 0; jj < 16; jj++) {
+            u += h[jj];
+            h[jj] = u & 255;
+            u >>= 8;
+        }
+        u += h[16]; h[16] = u & 3;
+        u = 5 * (u >> 2);
+        for (int jj = 0; jj < 16; jj++) {
+            u += h[jj];
+            h[jj] = u & 255;
+            u >>= 8;
+        }
+        u += h[16]; h[16] = u;
+    }
+    for (int j = 0; j < 17; j++) g[j] = h[j];
+    nc_add1305(h, nc_poly_minusp);
+    s = (unsigned int)(-(int)(h[16] >> 7));
+    for (int j = 0; j < 17; j++) h[j] ^= s & (g[j] ^ h[j]);
+    for (int j = 0; j < 16; j++) c[j] = k[j + 16];
+    c[16] = 0;
+    nc_add1305(h, c);
+    for (int j = 0; j < 16; j++) out[j] = (unsigned char)h[j];
+}
+
+/* AEAD-seal: ct||tag. Retourneert 0 bij succes, -1 bij fout. AAD mag
+ * NULL/0-lengte zijn. nc_chacha20poly1305_seal(m, mlen, aad, aadlen, key32, nonce12, out)
+ * out moet mlen+16 bytes zijn. */
+static inline int nc_chacha20poly1305_seal(const unsigned char* m, size_t mlen,
+                                           const unsigned char* aad, size_t aadlen,
+                                           const unsigned char* key,
+                                           const unsigned char* nonce,
+                                           unsigned char* out) {
+    if (mlen > NC_CRYPTO_MAX_BYTES) return -1;
+    unsigned int in[16];
+    unsigned char block[64];
+    unsigned char polykey[32] = {0};
+    unsigned char tag[16];
+    /* input-state: constants || key || counter || nonce (RFC 8439 2.3) */
+    in[0] = 0x61707865; in[1] = 0x3320646e; in[2] = 0x79622d32; in[3] = 0x6b206574;
+    for (int i = 0; i < 8; i++) in[4 + i] = nc_chacha_u8to32(key + 4 * i);
+    in[12] = 0;
+    for (int i = 0; i < 3; i++) in[13 + i] = nc_chacha_u8to32(nonce + 4 * i);
+    /* poly1305 one-time key = eerste 32 keystream bytes van counter 0 */
+    nc_chacha20_block(block, in);
+    for (int i = 0; i < 32; i++) polykey[i] = block[i];
+    /* ciphertext: XOR met keystream vanaf counter 1 */
+    size_t off = 0;
+    unsigned int ctr = 1;
+    while (off < mlen) {
+        in[12] = ctr++;
+        nc_chacha20_block(block, in);
+        size_t take = mlen - off; if (take > 64) take = 64;
+        for (size_t i = 0; i < take; i++) out[off + i] = m[off + i] ^ block[i];
+        off += take;
+    }
+    /* MAC over aad || pad || ct || pad || le64(aadlen) || le64(ctlen)
+     * lens = 8+8 = 16 bytes TOTAAL (niet 32 — tot moet de exacte MAC-lengte zijn). */
+    size_t mlen_p = ((aadlen + 15) / 16) * 16;
+    size_t clen_p = ((mlen + 15) / 16) * 16;
+    size_t tot = mlen_p + clen_p + 16;
+    unsigned char* macbuf = (unsigned char*)calloc(tot, 1);
+    if (!macbuf) return -1;
+    if (aadlen) memcpy(macbuf, aad, aadlen);
+    memcpy(macbuf + mlen_p, out, mlen);
+    for (int i = 0; i < 8; i++) macbuf[mlen_p + clen_p + i] = (unsigned char)((aadlen >> (8 * i)) & 0xff);
+    for (int i = 0; i < 8; i++) macbuf[mlen_p + clen_p + 8 + i] = (unsigned char)((mlen >> (8 * i)) & 0xff);
+    nc_poly1305(tag, macbuf, tot, polykey);
+    memcpy(out + mlen, tag, 16);
+    free(macbuf);
+    memset(polykey, 0, sizeof(polykey));
+    return 0;
+}
+
+/* AEAD-open: verifieert tag in constante tijd; -1 bij tag-mismatch. */
+static inline int nc_chacha20poly1305_open(const unsigned char* c, size_t clen,
+                                           const unsigned char* aad, size_t aadlen,
+                                           const unsigned char* key,
+                                           const unsigned char* nonce,
+                                           unsigned char* out) {
+    if (clen < 16) return -1;
+    size_t plen = clen - 16;
+    if (plen > NC_CRYPTO_MAX_BYTES) return -1;
+    unsigned int in[16];
+    unsigned char block[64];
+    unsigned char polykey[32] = {0};
+    unsigned char tag[16];
+    in[0] = 0x61707865; in[1] = 0x3320646e; in[2] = 0x79622d32; in[3] = 0x6b206574;
+    for (int i = 0; i < 8; i++) in[4 + i] = nc_chacha_u8to32(key + 4 * i);
+    in[12] = 0;
+    for (int i = 0; i < 3; i++) in[13 + i] = nc_chacha_u8to32(nonce + 4 * i);
+    nc_chacha20_block(block, in);
+    for (int i = 0; i < 32; i++) polykey[i] = block[i];
+    /* MAC over aad || pad || ct || pad || lens (8+8 = 16 bytes totaal). */
+    size_t mlen_p = ((aadlen + 15) / 16) * 16;
+    size_t clen_p = ((plen + 15) / 16) * 16;
+    size_t tot = mlen_p + clen_p + 16;
+    unsigned char* macbuf = (unsigned char*)calloc(tot, 1);
+    if (!macbuf) return -1;
+    if (aadlen) memcpy(macbuf, aad, aadlen);
+    memcpy(macbuf + mlen_p, c, plen);
+    for (int i = 0; i < 8; i++) macbuf[mlen_p + clen_p + i] = (unsigned char)((aadlen >> (8 * i)) & 0xff);
+    for (int i = 0; i < 8; i++) macbuf[mlen_p + clen_p + 8 + i] = (unsigned char)((plen >> (8 * i)) & 0xff);
+    nc_poly1305(tag, macbuf, tot, polykey);
+    free(macbuf);
+    /* constante-tijd vergelijking (crypto_verify_16-semantiek) */
+    unsigned int diff = 0;
+    for (int i = 0; i < 16; i++) diff |= (unsigned int)tag[i] ^ (unsigned int)c[plen + i];
+    if (diff != 0) { memset(polykey, 0, sizeof(polykey)); return -1; }
+    /* plaintext: XOR met keystream vanaf counter 1 */
+    size_t off = 0;
+    unsigned int ctr = 1;
+    while (off < plen) {
+        in[12] = ctr++;
+        nc_chacha20_block(block, in);
+        size_t take = plen - off; if (take > 64) take = 64;
+        for (size_t i = 0; i < take; i++) out[off + i] = c[off + i] ^ block[i];
+        off += take;
+    }
+    memset(polykey, 0, sizeof(polykey));
+    return 0;
+}
+
+
+/* NOO-2456 TREDE 0 forward-declaraties (implementatie staat na het X25519-blok). */
+static inline int nc_chacha20poly1305_seal(const unsigned char* m, size_t mlen,
+                                           const unsigned char* aad, size_t aadlen,
+                                           const unsigned char* key,
+                                           const unsigned char* nonce,
+                                           unsigned char* out);
+static inline int nc_chacha20poly1305_open(const unsigned char* c, size_t clen,
+                                           const unsigned char* aad, size_t aadlen,
+                                           const unsigned char* key,
+                                           const unsigned char* nonce,
+                                           unsigned char* out);
+
+/* NOO-3873: ChaCha20-Poly1305 met willekeurige nonce, formaat
+ * hex(nonce12 || ct || tag16) — spiegelt de GCM-conventie. */
+static inline int64_t nc_chacha_encrypt_hex(const unsigned char* key32,
+                                            const unsigned char* nonce12,
+                                            const char* pt, size_t ptlen) {
+    if (ptlen > NC_CRYPTO_MAX_BYTES) return (int64_t)(intptr_t)"";
+    size_t tot = 12 + ptlen + 16;
+    unsigned char* work = (unsigned char*)malloc(tot);
+    char* hex = (char*)malloc(tot * 2 + 1);
+    if (!work || !hex) { free(work); free(hex); return (int64_t)(intptr_t)""; }
+    memcpy(work, nonce12, 12);
+    if (nc_chacha20poly1305_seal((const unsigned char*)pt, ptlen, NULL, 0,
+                                 key32, nonce12, work + 12) != 0) {
+        free(work); free(hex); return (int64_t)(intptr_t)"";
+    }
+    nc_hex_encode_buf(work, tot, hex);
+    free(work);
+    return (int64_t)(intptr_t)hex;
+}
+
+static inline int64_t nc_chacha_decrypt_hex(const unsigned char* key32,
+                                            const char* hex) {
+    size_t inlen = strlen(hex);
+    if (inlen < 56 || (inlen & 1)) return (int64_t)(intptr_t)"";
+    size_t tot = inlen / 2;
+    unsigned char* work = (unsigned char*)malloc(tot);
+    if (!work) return (int64_t)(intptr_t)"";
+    if (nc_hex_decode_buf(hex, inlen, work) != tot) { free(work); return (int64_t)(intptr_t)""; }
+    size_t ctlen = tot - 28;
+    if (ctlen > NC_CRYPTO_MAX_BYTES) { free(work); return (int64_t)(intptr_t)""; }
+    char* pt = (char*)malloc(ctlen + 1);
+    if (!pt) { free(work); return (int64_t)(intptr_t)""; }
+    if (nc_chacha20poly1305_open(work + 12, ctlen + 16, NULL, 0, key32, work,
+                                 (unsigned char*)pt) != 0) {
+        free(work); free(pt); return (int64_t)(intptr_t)"";
+    }
+    free(work);
+    pt[ctlen] = 0;
+    return (int64_t)(intptr_t)pt;
+}
+
+/* NOO-3873: AES-CBC met PKCS#7, formaat hex(iv16 || ct). Legacy-compat
+ * (geen authenticatie — alleen voor bestaande CBC-flows). */
+static inline int64_t nc_cbc_encrypt_hex(const unsigned char* key,
+                                         size_t keylen,
+                                         const unsigned char* iv16,
+                                         const char* pt, size_t ptlen) {
+    if (ptlen > NC_CRYPTO_MAX_BYTES) return (int64_t)(intptr_t)"";
+#if defined(__APPLE__)
+    size_t padded = ((ptlen / 16) + 1) * 16;
+    unsigned char* work = (unsigned char*)malloc(16 + padded);
+    char* hex = (char*)malloc((16 + padded) * 2 + 1);
+    if (!work || !hex) { free(work); free(hex); return (int64_t)(intptr_t)""; }
+    memcpy(work, iv16, 16);
+    CCCryptorRef cref = NULL;
+    size_t outlen = 0, finlen = 0;
+    int st = CCCryptorCreate(kCCEncrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding,
+                             key, (int)keylen, iv16, &cref);
+    if (st == kCCSuccess && cref) {
+        st = CCCryptorUpdate(cref, (unsigned char*)pt, ptlen, work + 16, padded, &outlen);
+        if (st == kCCSuccess)
+            st = CCCryptorFinal(cref, work + 16 + outlen, padded - outlen, &finlen);
+        CCCryptorRelease(cref);
+    }
+    if (st != kCCSuccess || outlen + finlen != padded) { free(work); free(hex); return (int64_t)(intptr_t)""; }
+    nc_hex_encode_buf(work, 16 + padded, hex);
+    free(work);
+    return (int64_t)(intptr_t)hex;
+#elif !defined(_WIN32)
+    size_t padded = ((ptlen / 16) + 1) * 16;
+    unsigned char* work = (unsigned char*)malloc(16 + padded);
+    char* hex = (char*)malloc((16 + padded) * 2 + 1);
+    if (!work || !hex) { free(work); free(hex); return (int64_t)(intptr_t)""; }
+    memcpy(work, iv16, 16);
+    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+    if (!ctx) { free(work); free(hex); return (int64_t)(intptr_t)""; }
+    const EVP_CIPHER* cip = (keylen == 16) ? EVP_aes_128_cbc() : EVP_aes_256_cbc();
+    int ok = -1, outlen = 0;
+    if (EVP_EncryptInit_ex(ctx, cip, NULL, key, iv16) == 1 &&
+        (ptlen == 0 || EVP_EncryptUpdate(ctx, work + 16, &outlen,
+                                         (const unsigned char*)pt, (int)ptlen) == 1) &&
+        EVP_EncryptFinal_ex(ctx, work + 16 + outlen, &outlen) == 1) ok = 0;
+    EVP_CIPHER_CTX_free(ctx);
+    if (ok != 0) { free(work); free(hex); return (int64_t)(intptr_t)""; }
+    nc_hex_encode_buf(work, 16 + padded, hex);
+    free(work);
+    return (int64_t)(intptr_t)hex;
+#else
+    (void)key; (void)keylen; (void)iv16; (void)pt; (void)ptlen;
+    return (int64_t)(intptr_t)"";
+#endif
+}
+
+static inline int64_t nc_cbc_decrypt_hex(const unsigned char* key,
+                                         size_t keylen, const char* hex) {
+    size_t inlen = strlen(hex);
+    if (inlen < 64 || (inlen & 1)) return (int64_t)(intptr_t)"";
+    size_t tot = inlen / 2;
+    if (tot < 32 || (tot % 16) != 0) return (int64_t)(intptr_t)"";
+    size_t ctlen = tot - 16;
+    unsigned char* work = (unsigned char*)malloc(tot);
+    if (!work) return (int64_t)(intptr_t)"";
+    if (nc_hex_decode_buf(hex, inlen, work) != tot) { free(work); return (int64_t)(intptr_t)""; }
+#if defined(__APPLE__)
+    char* pt = (char*)malloc(ctlen + 1);
+    if (!pt) { free(work); return (int64_t)(intptr_t)""; }
+    CCCryptorRef cref = NULL;
+    size_t outlen = 0, finlen = 0;
+    int st = CCCryptorCreate(kCCDecrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding,
+                             key, (int)keylen, work, &cref);
+    if (st == kCCSuccess && cref) {
+        st = CCCryptorUpdate(cref, work + 16, ctlen, (unsigned char*)pt, ctlen, &outlen);
+        if (st == kCCSuccess)
+            st = CCCryptorFinal(cref, (unsigned char*)pt + outlen, ctlen - outlen, &finlen);
+        CCCryptorRelease(cref);
+    }
+    free(work);
+    if (st != kCCSuccess) { free(pt); return (int64_t)(intptr_t)""; }
+    pt[outlen + finlen] = 0;
+    return (int64_t)(intptr_t)pt;
+#elif !defined(_WIN32)
+    char* pt = (char*)malloc(ctlen + 1);
+    if (!pt) { free(work); return (int64_t)(intptr_t)""; }
+    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+    if (!ctx) { free(work); free(pt); return (int64_t)(intptr_t)""; }
+    const EVP_CIPHER* cip = (keylen == 16) ? EVP_aes_128_cbc() : EVP_aes_256_cbc();
+    int ok = -1, outlen = 0, finlen = 0;
+    if (EVP_DecryptInit_ex(ctx, cip, NULL, key, work) == 1 &&
+        EVP_DecryptUpdate(ctx, (unsigned char*)pt, &outlen, work + 16, (int)ctlen) == 1 &&
+        EVP_DecryptFinal_ex(ctx, (unsigned char*)pt + outlen, &finlen) == 1) ok = 0;
+    EVP_CIPHER_CTX_free(ctx);
+    free(work);
+    if (ok != 0) { free(pt); return (int64_t)(intptr_t)""; }
+    pt[outlen + finlen] = 0; /* EVP stripte PKCS#7 al */
+    return (int64_t)(intptr_t)pt;
+#else
+    (void)key; (void)keylen;
+    free(work);
+    return (int64_t)(intptr_t)"";
+#endif
+}
+
+/* args: (data, key, nonce_hex, cipher). Output hex(ct||tag) — de nonce
+ * zit er NIET in: de caller kent/berust de nonce zelf (seccure-formaat:
+ * seal() pakt nonce buiten de ciphertext). NOO-2459.
+ * NOO-2456 TREDE 0: cipher 3 = ChaCha20-Poly1305 (crypto.nc-codering;
+ * seccure.nc gebruikt 5 — gealigneerd in seccure.nc zelf). */
+static inline int64_t __builtin_crypto_encrypt_with_nonce(int64_t data, ...) {
+#if !defined(_WIN32)
+    va_list ap; va_start(ap, data);
+    int64_t key = va_arg(ap, int64_t);
+    int64_t nonce = va_arg(ap, int64_t);
+    int64_t cipher = va_arg(ap, int64_t);
+    va_end(ap);
+    if (cipher != 1 && cipher != 2 && cipher != 3) return (int64_t)(intptr_t)"";
+    const char* k = (const char*)(intptr_t)key;
+    const char* nhex = (const char*)(intptr_t)nonce;
+    const char* pt = (const char*)(intptr_t)data;
+    if (!k || !nhex || !pt) return (int64_t)(intptr_t)"";
+    unsigned char nb[12];
+    if (nc_hex_decode_buf(nhex, strlen(nhex), nb) != 12) return (int64_t)(intptr_t)"";
+    size_t ptlen = strlen(pt);
+    if (ptlen > NC_CRYPTO_MAX_BYTES) return (int64_t)(intptr_t)"";
+    if (cipher == 3) {
+        /* ChaCha20-Poly1305: pure C, platform-onafhankelijk (NOO-2456 TREDE 0). */
+        unsigned char kb[32];
+        nc_derive_aes_key(k, 32, kb); /* string-key -> 32-byte sleutel (zelfde route als AES) */
+        unsigned char* out = (unsigned char*)malloc(ptlen + 16);
+        char* hex = (char*)malloc((ptlen + 16) * 2 + 1);
+        if (!out || !hex) { free(out); free(hex); return (int64_t)(intptr_t)""; }
+        if (nc_chacha20poly1305_seal((const unsigned char*)pt, ptlen, NULL, 0, kb, nb, out) != 0) {
+            free(out); free(hex); return (int64_t)(intptr_t)"";
+        }
+        nc_hex_encode_buf(out, ptlen + 16, hex);
+        free(out);
+        return (int64_t)(intptr_t)hex;
+    }
+#if defined(__APPLE__)
+    size_t klen = (cipher == 1) ? 16 : 32;
+    unsigned char kb[32];
+    nc_derive_aes_key(k, klen, kb);
+    unsigned char* ct = (unsigned char*)malloc(ptlen + 16);
+    char* hex = (char*)malloc((ptlen + 16) * 2 + 1);
+    if (!ct || !hex) { free(ct); free(hex); return (int64_t)(intptr_t)""; }
+    int st = CCCryptorGCMOneshotEncrypt(0, kb, klen, nb, 12, NULL, 0,
+                                        pt, ptlen, ct, ct + ptlen, 16);
+    if (st != 0) { free(ct); free(hex); return (int64_t)(intptr_t)""; }
+    nc_hex_encode_buf(ct, ptlen + 16, hex);
+    free(ct);
+    return (int64_t)(intptr_t)hex;
+#elif !defined(_WIN32)
+    size_t klen = (cipher == 1) ? 16 : 32;
+    unsigned char kb[32];
+    nc_derive_aes_key(k, klen, kb);
+    return nc_gcm_encrypt_ct_tag(kb, klen, nb, pt, ptlen);
+#else
+    return (int64_t)(intptr_t)""; /* Windows: geen libcrypto */
+#endif
+#else
+    (void)data; return (int64_t)(intptr_t)"";
+#endif
+}
+
+static inline int64_t __builtin_crypto_decrypt_with_nonce(int64_t data, ...) {
+#if !defined(_WIN32)
+    va_list ap; va_start(ap, data);
+    int64_t key = va_arg(ap, int64_t);
+    int64_t nonce = va_arg(ap, int64_t);
+    int64_t cipher = va_arg(ap, int64_t);
+    va_end(ap);
+    if (cipher != 1 && cipher != 2 && cipher != 3) return (int64_t)(intptr_t)"";
+    const char* k = (const char*)(intptr_t)key;
+    const char* nhex = (const char*)(intptr_t)nonce;
+    const char* hex = (const char*)(intptr_t)data;
+    if (!k || !nhex || !hex) return (int64_t)(intptr_t)"";
+    unsigned char nb[12];
+    if (nc_hex_decode_buf(nhex, strlen(nhex), nb) != 12) return (int64_t)(intptr_t)"";
+    /* Input = hex(ct||tag). */
+    size_t inlen = strlen(hex);
+    if (inlen < 32 || (inlen & 1)) return (int64_t)(intptr_t)""; /* min tag16 */
+    size_t ctlen = inlen / 2 - 16;
+    if (ctlen > NC_CRYPTO_MAX_BYTES) return (int64_t)(intptr_t)"";
+    unsigned char* cttag = (unsigned char*)malloc(inlen / 2);
+    char* pt = (char*)malloc(ctlen + 1);
+    if (!cttag || !pt) { free(cttag); free(pt); return (int64_t)(intptr_t)""; }
+    if (nc_hex_decode_buf(hex, inlen, cttag) != inlen / 2) { free(cttag); free(pt); return (int64_t)(intptr_t)""; }
+    if (cipher == 3) {
+        /* ChaCha20-Poly1305: pure C, platform-onafhankelijk (NOO-2456 TREDE 0). */
+        unsigned char kb[32];
+        nc_derive_aes_key(k, 32, kb);
+        if (nc_chacha20poly1305_open(cttag, inlen / 2, NULL, 0, kb, nb, (unsigned char*)pt) != 0) {
+            free(cttag); free(pt); return (int64_t)(intptr_t)"";
+        }
+        free(cttag);
+        pt[ctlen] = 0;
+        return (int64_t)(intptr_t)pt;
+    }
+#if defined(__APPLE__)
+    size_t klen = (cipher == 1) ? 16 : 32;
+    unsigned char kb[32];
+    nc_derive_aes_key(k, klen, kb);
+    int st = CCCryptorGCMOneshotDecrypt(0, kb, klen, nb, 12, NULL, 0,
+                                        cttag, ctlen, pt, cttag + ctlen, 16);
+    free(cttag);
+    if (st != 0) { free(pt); return (int64_t)(intptr_t)""; }
+    pt[ctlen] = 0;
+    return (int64_t)(intptr_t)pt;
+#elif !defined(_WIN32)
+    size_t klen = (cipher == 1) ? 16 : 32;
+    unsigned char kb[32];
+    nc_derive_aes_key(k, klen, kb);
+    int64_t res = nc_gcm_decrypt_ct_tag(kb, klen, nb, cttag, inlen / 2);
+    free(cttag); free(pt);
+    return res;
+#else
+    free(cttag); free(pt);
+    return (int64_t)(intptr_t)""; /* Windows: geen libcrypto */
+#endif
+#else
+    (void)data; return (int64_t)(intptr_t)"";
+#endif
+}
+
+/* Eigen PBKDF2 (RFC 8018) boven raw HMAC. Reden: CCKeyDerivationPBKDF
+ * gaf op deze macOS 15.8-runtime voor PRF>=SHA224 afwijkende output
+ * (bewezen 15nov: alleen SHA1-PRF matcht het Python-orakel), en op
+ * Linux is de PBKDF-symbol ook niet gegarandeerd. Eigen loop boven de
+ * bewezen CCHmac/HMAC-route = platform-gelijk en orakel-verifieerbaar.
+ * args: (password, salt, iterations, dklen[, alg]) - alg 1..4, default 3.
+ * Retourneert hex(dk). */
+static inline int64_t __builtin_crypto_pbkdf2(int64_t a, ...) {
+#if !defined(_WIN32)
+    va_list ap; va_start(ap, a);
+    int64_t salt = va_arg(ap, int64_t);
+    int64_t iters = va_arg(ap, int64_t);
+    int64_t dklen = va_arg(ap, int64_t);
+    int64_t alg = va_arg(ap, int64_t); /* 5e arg is VERPLICHT sinds NOO-2459 */
+    va_end(ap);
+    const char* pw = (const char*)(intptr_t)a;
+    const char* slt = (const char*)(intptr_t)salt;
+    if (!pw || !slt) return (int64_t)(intptr_t)"";
+    if (dklen <= 0 || dklen > 512) return (int64_t)(intptr_t)"";
+    if (iters <= 0 || iters > NC_CRYPTO_PBKDF2_MAX_ITERS) return (int64_t)(intptr_t)"";
+    if (alg < 1 || alg > 4) return (int64_t)(intptr_t)"";
+    size_t pwlen = strlen(pw), saltlen = strlen(slt);
+    unsigned char* dk = (unsigned char*)malloc((size_t)dklen);
+    char* hex = (char*)malloc((size_t)dklen * 2 + 1);
+    unsigned char* sbuf = (unsigned char*)malloc(saltlen + 4);
+    if (!dk || !hex || !sbuf) { free(dk); free(hex); free(sbuf); return (int64_t)(intptr_t)""; }
+    int hlen = 0;
+    unsigned char u[64]; unsigned char t[64];
+    nc_hmac_alg_raw((int)alg, (const unsigned char*)pw, pwlen,
+                    (const unsigned char*)"", 0, u, &hlen); /* warm-up voor hlen */
+    size_t done = 0; unsigned int block = 1;
+    while (done < (size_t)dklen) {
+        sbuf[0] = (unsigned char)(block >> 24); sbuf[1] = (unsigned char)(block >> 16);
+        sbuf[2] = (unsigned char)(block >> 8);  sbuf[3] = (unsigned char)block;
+        memcpy(sbuf + 4, slt, saltlen); /* let op: INT-32 BE hoort ACHTER salt */
+        memcpy(sbuf, slt, saltlen);
+        sbuf[saltlen] = (unsigned char)(block >> 24); sbuf[saltlen+1] = (unsigned char)(block >> 16);
+        sbuf[saltlen+2] = (unsigned char)(block >> 8); sbuf[saltlen+3] = (unsigned char)block;
+        nc_hmac_alg_raw((int)alg, (const unsigned char*)pw, pwlen, sbuf, saltlen + 4, u, &hlen);
+        memcpy(t, u, (size_t)hlen);
+        for (int64_t i = 1; i < iters; i++) {
+            nc_hmac_alg_raw((int)alg, (const unsigned char*)pw, pwlen, u, (size_t)hlen, u, &hlen);
+            for (int j = 0; j < hlen; j++) t[j] ^= u[j];
+        }
+        size_t take = (size_t)dklen - done; if (take > (size_t)hlen) take = (size_t)hlen;
+        memcpy(dk + done, t, take);
+        done += take;
+        block++;
+    }
+    memset(u, 0, sizeof(u)); memset(t, 0, sizeof(t));
+    nc_hex_encode_buf(dk, (size_t)dklen, hex);
+    free(dk); free(sbuf);
+    return (int64_t)(intptr_t)hex;
+#else
+    (void)a; return (int64_t)(intptr_t)"";
+#endif
+}
+
+/* HKDF (RFC 5869) boven raw HMAC.
+ * args: (alg, ikm, salt, info, length). alg 3=SHA256, 4=SHA512. */
+static inline int64_t __builtin_crypto_hkdf(int64_t a, ...) {
+#if !defined(_WIN32)
+    va_list ap; va_start(ap, a);
+    int64_t ikm = va_arg(ap, int64_t);
+    int64_t salt = va_arg(ap, int64_t);
+    int64_t info = va_arg(ap, int64_t);
+    int64_t length = va_arg(ap, int64_t);
+    va_end(ap);
+    int alg = (int)a;
+    const char* ikms = (const char*)(intptr_t)ikm;
+    const char* salts = (const char*)(intptr_t)salt;
+    const char* infos = (const char*)(intptr_t)info;
+    if (!ikms || !salts || !infos) return (int64_t)(intptr_t)"";
+    if (alg != 3 && alg != 4) return (int64_t)(intptr_t)"";
+    if (length <= 0 || length > 512) return (int64_t)(intptr_t)"";
+    size_t ikmlen = strlen(ikms), saltlen = strlen(salts), infolen = strlen(infos);
+    int hlen = 0;
+    unsigned char prk[64]; unsigned char zeros[64] = {0};
+    /* Extract: PRK = HMAC(salt, IKM); lege salt = HashLen nul-bytes. */
+    nc_hmac_alg_raw(alg, (const unsigned char*)ikms, ikmlen, (const unsigned char*)"", 0, prk, &hlen);
+    nc_hmac_alg_raw(alg, saltlen ? (const unsigned char*)salts : zeros,
+                    saltlen ? saltlen : (size_t)hlen,
+                    (const unsigned char*)ikms, ikmlen, prk, &hlen);
+    /* Expand: T(i) = HMAC(PRK, T(i-1) || info || byte(i)) */
+    unsigned char* okm = (unsigned char*)malloc((size_t)length);
+    char* hex = (char*)malloc((size_t)length * 2 + 1);
+    unsigned char* tb = (unsigned char*)malloc(infolen + hlen + 1);
+    if (!okm || !hex || !tb) { free(okm); free(hex); free(tb); return (int64_t)(intptr_t)""; }
+    size_t done = 0; unsigned int counter = 1; size_t tlen = 0;
+    unsigned char t[64];
+    while (done < (size_t)length) {
+        size_t o = 0;
+        if (tlen) { memcpy(tb, t, tlen); o = tlen; }
+        memcpy(tb + o, infos, infolen); o += infolen;
+        tb[o] = (unsigned char)counter; o++;
+        nc_hmac_alg_raw(alg, prk, (size_t)hlen, tb, o, t, &hlen);
+        size_t take = (size_t)length - done; if (take > (size_t)hlen) take = (size_t)hlen;
+        memcpy(okm + done, t, take);
+        done += take;
+        tlen = (size_t)hlen;
+        counter++;
+    }
+    memset(prk, 0, sizeof(prk)); memset(t, 0, sizeof(t));
+    nc_hex_encode_buf(okm, (size_t)length, hex);
+    free(okm); free(tb);
+    return (int64_t)(intptr_t)hex;
+#else
+    (void)a; return (int64_t)(intptr_t)"";
+#endif
+}
+
+static inline int64_t __builtin_crypto_scrypt(int64_t a, ...) { (void)a; return (int64_t)(intptr_t)""; /* NOO-2459 stap 2 */ }
 
 static inline int64_t __builtin_crypto_bcrypt_generate_salt(int64_t a, ...) { return 0; }
 
@@ -4358,8 +5362,46 @@ static inline int64_t __builtin_crypto_random_bytes(int64_t count) {
     fclose(f);
     return (int64_t)(intptr_t)buf;
 }
-static inline int64_t __builtin_crypto_encrypt(int64_t data, int64_t key) { return data; /* stub */ }
-static inline int64_t __builtin_crypto_decrypt(int64_t data, int64_t key) { return data; /* stub */ }
+static inline int64_t __builtin_crypto_encrypt(int64_t data, int64_t key) {
+#if defined(__APPLE__)
+    const char* k = (const char*)(intptr_t)key;
+    const char* pt = (const char*)(intptr_t)data;
+    if (!k || !pt) return (int64_t)(intptr_t)"";
+    unsigned char kb[32]; unsigned char nonce[12];
+    nc_derive_aes_key(k, 32, kb);
+    arc4random_buf(nonce, 12);
+    return nc_gcm_encrypt_hex(kb, 32, nonce, pt, strlen(pt));
+#elif !defined(_WIN32)
+    const char* k = (const char*)(intptr_t)key;
+    const char* pt = (const char*)(intptr_t)data;
+    if (!k || !pt) return (int64_t)(intptr_t)"";
+    unsigned char kb[32]; unsigned char nonce[12];
+    nc_derive_aes_key(k, 32, kb);
+    if (RAND_bytes(nonce, 12) != 1) return (int64_t)(intptr_t)"";
+    return nc_gcm_encrypt_hex(kb, 32, nonce, pt, strlen(pt));
+#else
+    (void)data; (void)key; return (int64_t)(intptr_t)""; /* Windows: geen libcrypto */
+#endif
+}
+static inline int64_t __builtin_crypto_decrypt(int64_t data, int64_t key) {
+#if defined(__APPLE__)
+    const char* k = (const char*)(intptr_t)key;
+    const char* hex = (const char*)(intptr_t)data;
+    if (!k || !hex) return (int64_t)(intptr_t)"";
+    unsigned char kb[32];
+    nc_derive_aes_key(k, 32, kb);
+    return nc_gcm_decrypt_hex(kb, 32, hex);
+#elif !defined(_WIN32)
+    const char* k = (const char*)(intptr_t)key;
+    const char* hex = (const char*)(intptr_t)data;
+    if (!k || !hex) return (int64_t)(intptr_t)"";
+    unsigned char kb[32];
+    nc_derive_aes_key(k, 32, kb);
+    return nc_gcm_decrypt_hex(kb, 32, hex);
+#else
+    (void)data; (void)key; return (int64_t)(intptr_t)"";
+#endif
+}
 
 // System
 static inline int64_t __builtin_syscall(int64_t num, ...) { return -1; /* stub */ }

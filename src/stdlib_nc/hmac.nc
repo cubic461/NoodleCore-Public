@@ -181,8 +181,9 @@ fn hkdf_sha512(ikm: str, salt: str, info: str, length: int): str
 // ============================================
 
 // Derive key from password using PBKDF2-HMAC
+// NOO-2459: alg doorgeven aan de builtin (was 4-arg -> return-0 stub)
 fn pbkdf2(password: str, salt: str, iterations: int, key_length: int, algorithm: int): str
-    return __builtin_crypto_pbkdf2(password, salt, iterations, key_length)
+    return __builtin_crypto_pbkdf2(password, salt, iterations, key_length, algorithm)
 
 // PBKDF2 with SHA-256
 fn pbkdf2_sha256(password: str, salt: str, iterations: int, key_length: int): str
