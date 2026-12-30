@@ -7962,9 +7962,9 @@ fn ndb_ast_children(ast: *AstNode) -> *AstNode {
 
 pub fn ndb_ast_child_at(arr: *AstNode, idx: int64) -> *AstNode {
     // Use ndb_ptr_add_bytes for correct byte offset
-    // internal-ref: stride 544 — sync met _AST_NODE_BYTES (internal-ref: 520) (was 480, veróud sinds
-    // internal-ref 496-byte struct; parser-kant is nu ook 520)
-    return ndb_ptr_add_bytes(arr, idx * 544) as *AstNode
+    // NOO-1410-transport: stride 552 — sync met _AST_NODE_BYTES (NOO-1410) (was 544, veróud —
+    // 1 slot te klein sinds tsamp-velden; parser-kant is nu ook 552)
+    return ndb_ptr_add_bytes(arr, idx * 552) as *AstNode
 }
 
 fn ndb_ast_name_ptr(node: *AstNode) -> *int8 {
@@ -48503,7 +48503,7 @@ pub fn ndb_exec_select(db: *SqlDatabase, ast: *AstNode,
                     }
                     cnt439 = cnt439 + 1
                 }
-                let newch439: *AstNode = ndb_arena_alloc(newn439 * 544) as *AstNode
+                let newch439: *AstNode = ndb_arena_alloc(newn439 * 552) as *AstNode
                 if newch439 != null_ptr() {
                     let w439: int64 = 0
                     let r439: int64 = 0
@@ -48528,7 +48528,7 @@ pub fn ndb_exec_select(db: *SqlDatabase, ast: *AstNode,
                                     while cc439 < scn439 {
                                         let col439: *SqlColumn = ndb_ptr_add_bytes(st439.columns, cc439 * sizeof(SqlColumn)) as *SqlColumn
                                         if w439 < newn439 {
-                                            noo439_fill_colref(ndb_ptr_add_bytes(newch439, w439 * 544) as *AstNode, col439, it439.table_name, it439.table_name_len)
+                                            noo439_fill_colref(ndb_ptr_add_bytes(newch439, w439 * 552) as *AstNode, col439, it439.table_name, it439.table_name_len)
                                             w439 = w439 + 1
                                         }
                                         cc439 = cc439 + 1
@@ -48536,7 +48536,7 @@ pub fn ndb_exec_select(db: *SqlDatabase, ast: *AstNode,
                                 }
                             } else {
                                 if w439 < newn439 {
-                                    noo439_copy_node(ndb_ptr_add_bytes(newch439, w439 * 544) as *AstNode, it439)
+                                    noo439_copy_node(ndb_ptr_add_bytes(newch439, w439 * 552) as *AstNode, it439)
                                     w439 = w439 + 1
                                 }
                             }
@@ -61030,7 +61030,7 @@ fn ndb_exec_insert(db: *SqlDatabase, ast: *AstNode,
                         let set_n659: int64 = ast.offset_val
                         let si659: int64 = 0
                         while si659 < set_n659 {
-                            let assign659: *AstNode = ndb_ptr_add_bytes(set_items659 as int64, si659 * 544) as *AstNode
+                            let assign659: *AstNode = ndb_ptr_add_bytes(set_items659 as int64, si659 * 552) as *AstNode
                             if assign659.left != null_ptr() {
                                 let cname659: *int8 = assign659.left.name
                                 let clen659: int64 = assign659.left.name_len
@@ -71936,7 +71936,7 @@ fn ndb750_exec_insert_select(db: *SqlDatabase, ast: *AstNode,
         ins.op = 0
         ins.children = ast.children
         ins.num_children = ast.num_children
-        let vals: *AstNode = ndb_arena_alloc(ncols * 544) as *AstNode
+        let vals: *AstNode = ndb_arena_alloc(ncols * 552) as *AstNode
         let ci750: int64 = 0
         while ci750 < ncols {
             let val_i64: int64 = ndb_arr_get(sub_rs.data, ri * ncols + ci750)
@@ -71945,7 +71945,7 @@ fn ndb750_exec_insert_select(db: *SqlDatabase, ast: *AstNode,
             if sub_rs.null_masks != null_ptr() {
                 nullbit = ndb_arr_get(sub_rs.null_masks, ri * ncols + ci750)
             }
-            let vn: *AstNode = ndb_ptr_add_bytes(vals as int64, ci750 * 544) as *AstNode
+            let vn: *AstNode = ndb_ptr_add_bytes(vals as int64, ci750 * 552) as *AstNode
             ndb750_zero_node(vn)
             if nullbit == 1 {
                 vn.node_type = AST_EXPR_NULL
@@ -71998,7 +71998,7 @@ fn ndb750_zero_node(n: *AstNode) {
     // rest van elk slot staan (stale garbage -> walk_fns op 0x2afa-achtige
     // node_pointers = SEGV in elke INSERT..SELECT warmup).
     let zi: int64 = 0
-    while zi < 544 {
+    while zi < 552 {
         ndb_struct_set_int64(n as int64, zi, 0)
         zi = zi + 8
     }

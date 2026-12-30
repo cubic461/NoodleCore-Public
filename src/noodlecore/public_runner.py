@@ -495,8 +495,12 @@ def build_binary(c_path: str, output_path: Optional[str] = None,
                 continue
             candidates.append(companion)
         # runtime .c-bestanden zijn ook kandidaten (prims, vector, tensor...)
+        # 30dec NOO-4133: noodledb_bench_c.c erbij — provider voor de
+        # ndb_bench_*-externs die noodledb_bench*.nc declareren (zonder
+        # deze kandidaat linkt elke bench-gebaseerde NC-bank niet).
         for rt in ("nc_runtime_prims.c", "noodledb_vector.c",
-                   "noodledb_tensor.c", "noodledb_stensor.c"):
+                   "noodledb_tensor.c", "noodledb_stensor.c",
+                   "noodledb_bench_c.c"):
             p = os.path.join(runtime_dir, rt)
             if os.path.isfile(p):
                 candidates.append(p)

@@ -3982,10 +3982,10 @@ pub fn ndb_ast_copy(dst: *AstNode, src: *AstNode) {
 
 // Copy AstNode to array element at given index (avoids pointer arithmetic bug)
 fn ndb_ast_copy_to(arr: *AstNode, idx: int64, src: *AstNode) {
-    // internal-ref: stride 520 (like_escape-slots; internal-ref: was 480 — veróud,
-    // overlap-gevaar sinds internal-ref/698-velden; expliciet sync'd met
+    // NOO-1410-transport: stride 552 (NOO-1410; was 544 in de publieke boom — 1 slot te klein,
+    // overlap-gevaar sinds tsamp-velden; expliciet sync'd met
     // _AST_NODE_BYTES)
-    let dst: *AstNode = ndb_ptr_add_bytes(arr, idx * 544) as *AstNode
+    let dst: *AstNode = ndb_ptr_add_bytes(arr, idx * 552) as *AstNode
     ndb_ast_copy(dst, src)
 }
 
@@ -4520,7 +4520,7 @@ pub fn ndb_arena_alloc_for_qb(size: int64) -> int64 {
     return ndb_arena_alloc(size)
 }
 
-const _AST_NODE_BYTES: int64 = 544  // internal-ref: +24 tsamp-slots (internal-ref: 520): +24 like_escape_char/_len/_mode (internal-ref: 496; internal-ref: 480)
+const _AST_NODE_BYTES: int64 = 552  // NOO-1410-transport: 69 slots (NOO-754 voegde 4 tsamp-velden toe = +32 bytes; 544 was 1 slot te klein -> stride-overlap, SEGV standalone warmup)
 
 pub fn sql_ast_alloc(node_type: int64): *AstNode {
     let node: *AstNode = ndb_arena_alloc(_AST_NODE_BYTES) as *AstNode
@@ -6749,7 +6749,7 @@ fn noo706_has_window_items(node: *AstNode) -> int64 {
     if node.children == null_ptr() as *AstNode { return 0 }
     let i: int64 = 0
     while i < node.num_children {
-        let it: *AstNode = ndb_ptr_add_bytes(node.children, i * 544) as *AstNode
+        let it: *AstNode = ndb_ptr_add_bytes(node.children, i * 552) as *AstNode
         if noo706_expr_has_window(it, 0) == 1 { return 1 }
         i = i + 1
     }
@@ -6761,7 +6761,7 @@ fn noo706_has_agg_items(node: *AstNode) -> int64 {
     if node.children == null_ptr() as *AstNode { return 0 }
     let i: int64 = 0
     while i < node.num_children {
-        let it: *AstNode = ndb_ptr_add_bytes(node.children, i * 544) as *AstNode
+        let it: *AstNode = ndb_ptr_add_bytes(node.children, i * 552) as *AstNode
         if noo706_expr_has_agg(it, 0) == 1 { return 1 }
         i = i + 1
     }
@@ -15954,8 +15954,8 @@ fn sql_parse_values_stmt(p: *SqlParser): *AstNode {
                 let grown: *AstNode = ndb_arena_alloc(m_cap2 * sizeof(AstNode)) as *AstNode
                 let gi: int64 = 0
                 while gi < m_cap {
-                    let src_n: *AstNode = ndb_ptr_add_bytes(m_val_list as int64, gi * 544) as *AstNode
-                    let dst_n: *AstNode = ndb_ptr_add_bytes(grown as int64, gi * 544) as *AstNode
+                    let src_n: *AstNode = ndb_ptr_add_bytes(m_val_list as int64, gi * 552) as *AstNode
+                    let dst_n: *AstNode = ndb_ptr_add_bytes(grown as int64, gi * 552) as *AstNode
                     ndb_ast_copy(dst_n, src_n)
                     gi = gi + 1
                 }
@@ -16240,8 +16240,8 @@ fn sql_parse_insert(p: *SqlParser): *AstNode {
                     let grown_arr: *AstNode = ndb_arena_alloc(m_cap2 * sizeof(AstNode)) as *AstNode
                     let gi: int64 = 0
                     while gi < m_cap {
-                        let src_n: *AstNode = ndb_ptr_add_bytes(m_val_list as int64, gi * 544) as *AstNode
-                        let dst_n: *AstNode = ndb_ptr_add_bytes(grown_arr as int64, gi * 544) as *AstNode
+                        let src_n: *AstNode = ndb_ptr_add_bytes(m_val_list as int64, gi * 552) as *AstNode
+                        let dst_n: *AstNode = ndb_ptr_add_bytes(grown_arr as int64, gi * 552) as *AstNode
                         ndb_ast_copy(dst_n, src_n)
                         gi = gi + 1
                     }

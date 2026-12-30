@@ -1797,6 +1797,12 @@ def cmd_native_build(args) -> int:
                     _stdlib / 'ndb_gpu.c',
                     _stdlib / 'ndb_security.c' if sys.platform == 'darwin' else _stdlib / 'ndb_security_linux.c',
                     _stdlib / 'ndb_vector_group.c',
+                    # internal-ref (30dec, NOO-4133): bench-externs provider
+                    # (ndb_bench_now/print/print_int/strlen/build_insert_sql/
+                    # build_select_pk) — zonder deze file linkt elke
+                    # noodledb_bench*.nc-bank niet (publiek gat: provider
+                    # bestond alleen intern).
+                    _rt_dir / 'noodledb_bench_c.c',
                     _rt_dir / 'noodledb_stensor.c',
                     _rt_dir / 'noodledb_tensor.c',
                     _rt_dir / 'noodledb_vector.c',
@@ -2227,6 +2233,12 @@ def cmd_native_build(args) -> int:
                     _stdlib / 'ndb_gpu.c',
                     _stdlib / 'ndb_security.c' if sys.platform == 'darwin' else _stdlib / 'ndb_security_linux.c',
                     _stdlib / 'ndb_vector_group.c',
+                    # internal-ref (30dec, NOO-4133): bench-externs provider
+                    # (ndb_bench_now/print/print_int/strlen/build_insert_sql/
+                    # build_select_pk) — zonder deze file linkt elke
+                    # noodledb_bench*.nc-bank niet (publiek gat: provider
+                    # bestond alleen intern).
+                    _rt_dir / 'noodledb_bench_c.c',
                     _rt_dir / 'noodledb_stensor.c',
                     _rt_dir / 'noodledb_tensor.c',
                     _rt_dir / 'noodledb_vector.c',
