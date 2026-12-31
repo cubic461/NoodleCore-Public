@@ -876,6 +876,47 @@ static inline int64_t __builtin_stack_trace(void) { return 0; }
  * tempfile '< '). timeout_ms is NOG GENEGERD (system() blokkeert tot het kind
  * klaar is; geen kill-timer) -- open punt, zo op het bord gemeld. use_shell/hide_window
  * zijn shell-/Windows-keuzes die op POSIX geen effect hebben (altijd /bin/sh). */
+#ifdef _WIN32
+/* NOO-4133: Windows-implementatie via system() + mkstemp-tempbestanden.
+ * Exitcode komt direct uit system() (MinGW/MSVCRT: geen wait-status-encoding). */
+static inline int64_t __builtin_subprocess_run(int64_t cmd, int64_t cwd, int64_t stdin_data,
+                                               int64_t timeout_ms, int64_t use_shell, int64_t hide_window) {
+    (void)timeout_ms; (void)use_shell; (void)hide_window;
+    static char result[65536];
+    const char* sc = (const char*)(intptr_t)cmd; if (!sc) return 0;
+    result[0] = 0;
+    char out_t[] = "nc_sub_out_XXXXXX"; char err_t[] = "nc_sub_err_XXXXXX"; char in_t[] = "nc_sub_in_XXXXXX";
+    int has_in = 0;
+    const char* sd = (const char*)(intptr_t)stdin_data;
+    if (sd && sd[0]) {
+        int fd = mkstemp(in_t);
+        if (fd >= 0) { ssize_t w = write(fd, sd, strlen(sd)); (void)w; close(fd); has_in = 1; }
+    }
+    int fo = mkstemp(out_t), fe = mkstemp(err_t);
+    if (fo < 0 || fe < 0) { if (fo >= 0) { close(fo); unlink(out_t); } if (fe >= 0) { close(fe); unlink(err_t); } if (has_in) unlink(in_t); return (int64_t)(intptr_t)result; }
+    close(fo); close(fe);
+    const char* sw = (const char*)(intptr_t)cwd;
+    size_t n = strlen(sc) + (sw ? strlen(sw) : 0) + (has_in ? strlen(in_t) : 0) + strlen(out_t) + strlen(err_t) + 64;
+    char* line = (char*)malloc(n);
+    if (!line) { unlink(out_t); unlink(err_t); if (has_in) unlink(in_t); return (int64_t)(intptr_t)result; }
+    if (sw && sw[0]) snprintf(line, n, "(cd /d \"%s\" && %s) > \"%s\" 2> \"%s\"", sw, sc, out_t, err_t);
+    else snprintf(line, n, "(%s) > \"%s\" 2> \"%s\"", sc, out_t, err_t);
+    if (has_in) { size_t l = strlen(line); snprintf(line + l, n - l, " < \"%s\"", in_t); }
+    int st = system(line);
+    free(line);
+    int code = (st < 0) ? -1 : st;
+    size_t off = (size_t)snprintf(result, sizeof(result), "%d|", code);
+    const char* files[2] = { out_t, err_t };
+    for (int k = 0; k < 2 && off + 1 < sizeof(result); k++) {
+        if (k == 1 && off + 1 < sizeof(result)) result[off++] = '|';
+        FILE* f = fopen(files[k], "rb");
+        if (f) { size_t r; while ((r = fread(result + off, 1, sizeof(result) - off - 1, f)) > 0) off += r; fclose(f); }
+    }
+    result[off] = 0;
+    unlink(out_t); unlink(err_t); if (has_in) unlink(in_t);
+    return (int64_t)(intptr_t)result;
+}
+#else
 static inline int64_t __builtin_subprocess_run(int64_t cmd, int64_t cwd, int64_t stdin_data,
                                                int64_t timeout_ms, int64_t use_shell, int64_t hide_window) {
     (void)timeout_ms; (void)use_shell; (void)hide_window;
@@ -917,6 +958,7 @@ static inline int64_t __builtin_subprocess_run(int64_t cmd, int64_t cwd, int64_t
     unlink(out_t); unlink(err_t); if (has_in) unlink(in_t);
     return (int64_t)(intptr_t)result;
 }
+#endif  /* !_WIN32 */
 
 // =====================================================================
 // NC Random Runtime
@@ -1618,12 +1660,17 @@ struct nc_sp_ent { FILE* f; pid_t pid; };
 static struct nc_sp_ent nc_sp_reg[64];
 static pid_t nc_sp_pid_of(FILE* f) { if (!f) return -1; for (int i = 0; i < 64; i++) if (nc_sp_reg[i].f == f && nc_sp_reg[i].pid > 0) return nc_sp_reg[i].pid; return -1; }
 static void nc_sp_forget(FILE* f) { for (int i = 0; i < 64; i++) if (nc_sp_reg[i].f == f) { nc_sp_reg[i].pid = -1; } }
+#ifdef _WIN32
+static int64_t nc_sp_end(FILE* f, int sig) { (void)sig; if (!f) return 0; int rc = pclose(f)==0 ? 1 : 0; nc_sp_forget(f); return rc; }
+static inline int64_t __builtin_subprocess_kill(int64_t p) { FILE* f=(FILE*)(intptr_t)p; if (!f) return 0; return nc_sp_end(f, 0); }
+#else
 static int64_t nc_sp_end(FILE* f, int sig) {
     pid_t pid = nc_sp_pid_of(f); if (pid <= 0) return pclose(f)==0 ? 1 : 0;
     kill(pid, sig); int st = 0; while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
     fclose(f); nc_sp_forget(f); return 1;
 }
 static inline int64_t __builtin_subprocess_kill(int64_t p) { FILE* f=(FILE*)(intptr_t)p; if (!f) return 0; return nc_sp_end(f, SIGKILL); }
+#endif  /* !_WIN32 */
 
 #ifdef _WIN32
 static inline int64_t __builtin_subprocess_poll(int64_t p) { (void)p; return -1; }
@@ -1645,6 +1692,10 @@ static inline int64_t __builtin_subprocess_poll(int64_t p) {
  * (poll/kill/terminate nemen die handle; zoals __builtin_subprocess_spawn), pipes = FILE*
  * voor __builtin_pipe_read / __builtin_pipe_write. Zonder stdout-redirect wordt stdout alsnog gepipt
  * (anders is er geen handle). POSIX: fork + pipe + dup2 + execl(sh -c cmd). */
+#ifdef _WIN32
+/* NOO-4133: fork/pipe-popen niet op Windows; subprocess.nc gebruikt spawn() (_popen) als pad. */
+static inline int64_t __builtin_subprocess_popen(int64_t cmd, int64_t rstdin, int64_t rstdout, int64_t rstderr) { (void)cmd; (void)rstdin; (void)rstdout; (void)rstderr; return 0; }
+#else
 static inline int64_t __builtin_subprocess_popen(int64_t cmd, int64_t rstdin, int64_t rstdout, int64_t rstderr) {
     static int64_t res[6];
     const char* sc = (const char*)(intptr_t)cmd; if (!sc) return 0;
@@ -1690,6 +1741,7 @@ static inline int64_t __builtin_subprocess_popen(int64_t cmd, int64_t rstdin, in
     res[5] = (int64_t)(intptr_t)ferr;
     return (int64_t)(intptr_t)res;
 }
+#endif  /* !_WIN32 */
 
 static inline int64_t __builtin_subprocess_signal(int64_t p, int64_t sig) { return 0; }
 
@@ -5322,6 +5374,10 @@ static inline int64_t __builtin_get_hostname(void) {
 
 // internal-ref: net.nc is_reachable(host, timeout_ms) — DNS-resolutie als
 // bereikbaarheidstest (hostnaam moet resolven); timeout_ms gereserveerd.
+#ifdef _WIN32
+/* NOO-4133: DNS-resolutie als bereikbaarheidstest niet op Windows (zelfde als __builtin_dns_resolve). */
+static inline int64_t __builtin_is_reachable(int64_t host, int64_t timeout_ms) { (void)host; (void)timeout_ms; return 0; }
+#else
 static inline int64_t __builtin_is_reachable(int64_t host, int64_t timeout_ms) {
     (void)timeout_ms;
     const char* h = (const char*)(intptr_t)host;
@@ -5334,6 +5390,7 @@ static inline int64_t __builtin_is_reachable(int64_t host, int64_t timeout_ms) {
     freeaddrinfo(res);
     return 1;
 }
+#endif  /* !_WIN32 */
 
 // Crypto extras
 static inline int64_t __builtin_crypto_crc32(int64_t data, ...) {
