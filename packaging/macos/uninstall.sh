@@ -14,7 +14,7 @@ else
     echo "[uninstall] framework niet gevonden (niets te doen)"
 fi
 
-for b in noodle noolec; do
+for b in noodle noodlec; do
     if [ -e "/usr/local/bin/$b" ]; then
         rm -f "/usr/local/bin/$b"
         echo "[uninstall] launcher verwijderd: /usr/local/bin/$b"
