@@ -137,11 +137,34 @@ jobs:
       # Install-test Windows-zip: unzip de pasgebouwde distributie, draai
       # install.ps1 (met eigen zelftest: versie + hello.nc compileren mits
       # gcc aanwezig), uninstal met uninstall.ps1, bewijs dat de map weg is.
-      - name: Install-test Windows-zip
+      - name: "Install-test Windows-zip: gcc-check"
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          if (Get-Command gcc -ErrorAction SilentlyContinue) {
+            Write-Host "gcc aanwezig: $((Get-Command gcc).Source)"
+            gcc --version | Select-Object -First 1
+          } else {
+            Write-Host "gcc ontbreekt: installeer MinGW-w64 via choco"
+            choco install -y mingw --no-progress
+            $mingwBin = "C:\mingw-w64\x86_64-8.1.0-posix-seh-rt_v6-rev0\mingw64\bin"
+            $env:PATH = "$mingwBin;$env:PATH"
+            [Environment]::SetEnvironmentVariable("Path", "$mingwBin;$([Environment]::GetEnvironmentVariable('Path','Machine'))", "Machine")
+            if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
+              Write-Host "FAIL: gcc nog steeds niet gevonden na choco install"; exit 1
+            }
+            gcc --version | Select-Object -First 1
+          }
+
+      - name: "Install-test Windows-zip: install.ps1"
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          # MinGW-pad uit de gcc-check-stap opnieuw meenemen (nieuwe shell).
+          $mingwBin = "C:\mingw-w64\x86_64-8.1.0-posix-seh-rt_v6-rev0\mingw64\bin"
+          if (Test-Path $mingwBin) { $env:PATH = "$mingwBin;$env:PATH" }
           $zip = Get-ChildItem dist/*.zip | Select-Object -First 1
           Write-Host "== uitpakken: $($zip.FullName)"
           $dest = Join-Path $env:RUNNER_TEMP "noodlecore-zip"
@@ -159,7 +182,16 @@ jobs:
           $installDir = Join-Path $env:RUNNER_TEMP "noodlecore-install"
           & powershell -ExecutionPolicy Bypass -File (Join-Path $inner.FullName "install.ps1") -InstallDir $installDir
           if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: install.ps1 exit $LASTEXITCODE"; exit 1 }
-          Write-Host "== uninstall.ps1"
+          Write-Host "PASS: install.ps1 (met zelftest) groen"
+
+      - name: "Install-test Windows-zip: uninstall + bewijs"
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dest = Join-Path $env:RUNNER_TEMP "noodlecore-zip"
+          $inner = Get-Item $dest
+          $installDir = Join-Path $env:RUNNER_TEMP "noodlecore-install"
           & powershell -ExecutionPolicy Bypass -File (Join-Path $inner.FullName "uninstall.ps1") -InstallDir $installDir
           if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: uninstall.ps1 exit $LASTEXITCODE"; exit 1 }
           if (Test-Path $installDir) { Write-Host "FAIL: $installDir bestaat nog na uninstall"; exit 1 }
