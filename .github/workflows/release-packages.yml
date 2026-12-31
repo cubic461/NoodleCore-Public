@@ -97,18 +97,28 @@ jobs:
       # eigen uninstall-script, bewijs dat het framework en de launchers weg
       # zijn. Unsigned pkg installeert lokaal gewoon (Gatekeeper geldt voor
       # gedownloade packages, niet voor lokaal gebouwde in CI).
-      - name: Install-test .pkg (macos)
+      - name: "Install-test .pkg (macos): installer"
         if: runner.os == 'macOS'
         run: |
           set -e
           PKG=$(ls dist/*.pkg)
           echo "== installeren: $PKG"
           sudo installer -pkg "$PKG" -target /
-          echo "== zelftest tegen geinstalleerde toolchain"
+          echo "== postinstall-bewijs"
+          ls -la /usr/local/bin/noodle /usr/local/bin/noodlec
+          /usr/local/bin/noodle --version
+
+      - name: "Install-test .pkg (macos): zelftest"
+        if: runner.os == 'macOS'
+        run: |
+          set -e
           PATH="/usr/local/bin:$PATH" sh packaging/common/selftest.sh /usr/local/bin/noodle
-          echo "== uninstall"
+
+      - name: "Install-test .pkg (macos): uninstall + bewijs"
+        if: runner.os == 'macOS'
+        run: |
+          set -e
           sudo sh packaging/macos/uninstall.sh
-          echo "== uninstall-bewijs"
           if [ -e /Library/Frameworks/NoodleCore.framework ]; then
             echo "FAIL: framework bestaat nog na uninstall"; exit 1
           fi
@@ -137,8 +147,14 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP "noodlecore-zip"
           if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
           Expand-Archive -Path $zip.FullName -DestinationPath $dest
-          $inner = Get-ChildItem $dest | Where-Object { $_.PSIsContainer } | Select-Object -First 1
-          if (-not $inner) { $inner = Get-Item $dest }
+          # Zip is plat: install.ps1 staat in $dest zelf. Alleen als hij
+          # daar niet staat (andere zip-vorm), val terug op eerste submap.
+          if (Test-Path (Join-Path $dest "install.ps1")) {
+            $inner = Get-Item $dest
+          } else {
+            $inner = Get-ChildItem $dest | Where-Object { $_.PSIsContainer } | Select-Object -First 1
+            if (-not $inner) { Write-Host "FAIL: geen install.ps1 in $dest"; exit 1 }
+          }
           Write-Host "== install.ps1 draaien uit $($inner.FullName)"
           $installDir = Join-Path $env:RUNNER_TEMP "noodlecore-install"
           & powershell -ExecutionPolicy Bypass -File (Join-Path $inner.FullName "install.ps1") -InstallDir $installDir
